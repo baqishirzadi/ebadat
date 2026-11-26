@@ -1,4 +1,4 @@
-export type NaatLanguage = 'fa' | 'ps' | 'ar';
+export type NaatLanguage = 'fa' | 'ps' | 'en' | 'ar' | 'tr' | 'ur';
 
 // Supabase catalog record
 export type Naat = {
@@ -8,6 +8,9 @@ export type Naat = {
   reciter_name: string;
   description?: string | null;
   audio_url: string;
+  language?: NaatLanguage | string;
+  mime_type?: string | null;
+  file_size_bytes?: number | null;
   duration_seconds?: number | null;
   file_size_mb?: number | null;
   created_at: string;

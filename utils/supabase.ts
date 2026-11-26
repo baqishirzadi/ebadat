@@ -18,6 +18,34 @@ const supabaseConfig = {
   anonKey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || extra.supabaseAnonKey || '',
 };
 
+export function getSupabaseUrl(): string {
+  return supabaseConfig.url.replace(/\/+$/, '');
+}
+
+export function getSupabaseAnonKey(): string {
+  return supabaseConfig.anonKey;
+}
+
+export function getSupabaseRequestHeaders(
+  targetUrl?: string,
+  includeJsonContentType = true,
+): Record<string, string> {
+  if (!supabaseConfig.anonKey) return {};
+  if (targetUrl) {
+    try {
+      if (new URL(targetUrl).origin !== new URL(getSupabaseUrl()).origin) return {};
+    } catch {
+      return {};
+    }
+  }
+  const headers: Record<string, string> = {
+    apikey: supabaseConfig.anonKey,
+    Authorization: 'Bearer ' + supabaseConfig.anonKey,
+  };
+  if (includeJsonContentType) headers['Content-Type'] = 'application/json';
+  return headers;
+}
+
 let supabaseClient: SupabaseClient | null = null;
 
 /**

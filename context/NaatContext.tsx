@@ -5,10 +5,9 @@ import * as FileSystem from 'expo-file-system/legacy';
 import TrackPlayer, { Event, State, type AddTrack } from 'react-native-track-player';
 import { useStartupPhase } from '@/context/StartupPhaseContext';
 import { useApp } from '@/context/AppContext';
-import { Naat, NaatDraft } from '@/types/naat';
+import { Naat } from '@/types/naat';
 import type { AppLanguage } from '@/types/quran';
 import {
-  createDraftPayload,
   ensureNaatDirectory,
   getNaatDirectory,
   loadCatalog,
@@ -16,10 +15,10 @@ import {
   mergeCatalogWithLocal,
   saveCatalog,
   upsertLocalMeta,
-  deleteLocalMeta,
   verifyDownloads,
 } from '@/utils/naatStorage';
-import { getSupabaseClient, isSupabaseConfigured } from '@/utils/supabase';
+import { getSupabaseRequestHeaders, isSupabaseConfigured } from '@/utils/supabase';
+import { fetchNaatCatalog, getNaatCatalogLanguage } from '@/utils/naatCatalogApi';
 import fallbackNaatsData from '@/data/naats.fallback.json';
 import { ensureSharedTrackPlayerReady } from '@/utils/sharedTrackPlayer';
 import { shouldAutoDownloadCompletedNaat } from '@/utils/naatCompletion';
@@ -46,11 +45,8 @@ type NaatCatalogContextValue = {
   naats: Naat[];
   loading: boolean;
   syncError: string | null;
-  syncSource: 'supabase' | 'cache' | 'fallback';
+  syncSource: 'remote' | 'cache' | 'fallback';
   refresh: () => Promise<void>;
-  createItem: (draft: NaatDraft) => Promise<void>;
-  updateItem: (id: string, patch: Partial<Naat>) => Promise<void>;
-  removeItem: (id: string) => Promise<void>;
   download: (naat: Naat) => Promise<void>;
 };
 
@@ -100,7 +96,6 @@ const PLAYER_PROGRESS_QUANTIZE_MS = Platform.OS === 'android' ? 250 : 100;
 const PROGRESS_EVENT_STALE_MS = 350;
 const RESUME_TAIL_RESET_MS = 3000;
 const DOWNLOAD_PROGRESS_THROTTLE_MS = 350;
-const SUPABASE_FETCH_TIMEOUT_MS = 8000;
 const PLAYBACK_START_TIMEOUT_MS = 12000;
 const PLAYBACK_START_POLL_MS = 300;
 const REMOTE_AUDIO_PROBE_TIMEOUT_MS = 6000;
@@ -142,7 +137,8 @@ function isRemoteAudioUrl(uri: string): boolean {
   return /^https?:\/\//i.test(uri);
 }
 
-function getAudioContentType(uri: string): string {
+function getAudioContentType(uri: string, mimeType?: string | null): string {
+  if (mimeType) return mimeType;
   const cleanUri = uri.split('?')[0].toLowerCase();
   if (cleanUri.endsWith('.m4a') || cleanUri.endsWith('.mp4')) {
     return 'audio/mp4';
@@ -167,6 +163,7 @@ async function probeRemoteAudio(uri: string): Promise<void> {
     const response = await fetch(uri, {
       method: 'GET',
       headers: {
+        ...getSupabaseRequestHeaders(uri, false),
         Range: 'bytes=0-1023',
       },
       signal: controller?.signal,
@@ -320,7 +317,7 @@ export function NaatProvider({ children }: { children: React.ReactNode }) {
   const [naats, setNaats] = useState<Naat[]>([]);
   const [loading, setLoading] = useState(true);
   const [syncError, setSyncError] = useState<string | null>(null);
-  const [syncSource, setSyncSource] = useState<'supabase' | 'cache' | 'fallback'>('cache');
+  const [syncSource, setSyncSource] = useState<'remote' | 'cache' | 'fallback'>('cache');
   const [playerReady, setPlayerReady] = useState(false);
   const [player, setPlayer] = useState<PlayerState>({
     current: null,
@@ -360,8 +357,9 @@ export function NaatProvider({ children }: { children: React.ReactNode }) {
         await verifyDownloads();
       }
 
+      const catalogLanguage = getNaatCatalogLanguage(language);
       const [cachedCatalog, localMeta] = await Promise.all([
-        loadCatalog(),
+        loadCatalog(catalogLanguage),
         loadLocalMeta(),
       ]);
 
@@ -371,38 +369,15 @@ export function NaatProvider({ children }: { children: React.ReactNode }) {
       }
 
       let catalog: StoredCatalog = cachedCatalog;
-      let source: 'supabase' | 'cache' | 'fallback' = cachedCatalog.length > 0 ? 'cache' : 'fallback';
+      let source: 'remote' | 'cache' | 'fallback' = cachedCatalog.length > 0 ? 'cache' : 'fallback';
       let errorMessage: string | null = null;
 
       if (isSupabaseConfigured()) {
         try {
-          const supabase = getSupabaseClient();
-          const fetchPromise = supabase
-            .from('naats')
-            .select('*')
-            .order('created_at', { ascending: false });
-          const timeoutPromise = new Promise<never>((_, reject) => {
-            setTimeout(
-              () => reject(new Error(`supabase-timeout-${SUPABASE_FETCH_TIMEOUT_MS}`)),
-              SUPABASE_FETCH_TIMEOUT_MS
-            );
-          });
-
-          const { data, error } = (await Promise.race([
-            fetchPromise,
-            timeoutPromise,
-          ])) as { data: Naat[] | null; error: { message?: string } | null };
-
-          if (error) {
-            throw new Error(error.message || 'supabase-fetch-failed');
-          }
-          if (!data || data.length === 0) {
-            throw new Error('supabase-empty-catalog');
-          }
-
-          catalog = data as StoredCatalog;
-          source = 'supabase';
-          await saveCatalog(catalog);
+          const data = await fetchNaatCatalog(catalogLanguage);
+          catalog = data;
+          source = 'remote';
+          await saveCatalog(catalog, catalogLanguage);
         } catch (remoteError) {
           // A provider error can contain an internal URL or database detail.
           // The catalogue has already fallen back safely, so give the listener
@@ -413,7 +388,7 @@ export function NaatProvider({ children }: { children: React.ReactNode }) {
         errorMessage = 'اتصال آنلاین نعت تنظیم نشده است.';
       }
 
-      if (source !== 'supabase') {
+      if (source !== 'remote') {
         if (cachedCatalog.length > 0) {
           catalog = cachedCatalog;
           source = 'cache';
@@ -432,7 +407,7 @@ export function NaatProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [language]);
 
   useEffect(() => {
     if (!isAdhanSettled) {
@@ -580,7 +555,9 @@ export function NaatProvider({ children }: { children: React.ReactNode }) {
       // Continue with a fresh download.
     }
 
-    const result = await FileSystem.downloadAsync(sourceUri, target);
+    const result = await FileSystem.downloadAsync(sourceUri, target, {
+      headers: getSupabaseRequestHeaders(sourceUri, false),
+    });
     if (!result?.uri) {
       throw new Error('cache-download-empty');
     }
@@ -690,8 +667,9 @@ export function NaatProvider({ children }: { children: React.ReactNode }) {
         title: item.title_fa || item.title_ps || 'نعت',
         artist: item.reciter_name || undefined,
         duration: item.duration_seconds && item.duration_seconds > 0 ? item.duration_seconds : undefined,
-        contentType: getAudioContentType(uri),
+        contentType: getAudioContentType(uri, item.mime_type),
         mediaType: 'naat',
+        headers: getSupabaseRequestHeaders(uri, false),
       });
 
       seen.add(item.id);
@@ -706,8 +684,9 @@ export function NaatProvider({ children }: { children: React.ReactNode }) {
         duration: selectedNaat.duration_seconds && selectedNaat.duration_seconds > 0
           ? selectedNaat.duration_seconds
           : undefined,
-        contentType: getAudioContentType(selectedUri),
+        contentType: getAudioContentType(selectedUri, selectedNaat.mime_type),
         mediaType: 'naat',
+        headers: getSupabaseRequestHeaders(selectedUri, false),
       });
     }
 
@@ -1018,38 +997,6 @@ export function NaatProvider({ children }: { children: React.ReactNode }) {
       }
     };
   }, [playerReady, activeTrackId, findNaatByTrack]);
-
-  const createItem = useCallback(async (draft: NaatDraft) => {
-    if (!isSupabaseConfigured()) {
-      throw new Error('supabase-not-configured');
-    }
-    const supabase = getSupabaseClient();
-    const payload = createDraftPayload(draft);
-    const { error } = await supabase.from('naats').insert(payload);
-    if (error) throw error;
-    await refresh();
-  }, [refresh]);
-
-  const updateItem = useCallback(async (id: string, patch: Partial<Naat>) => {
-    if (!isSupabaseConfigured()) {
-      throw new Error('supabase-not-configured');
-    }
-    const supabase = getSupabaseClient();
-    const { error } = await supabase.from('naats').update(patch).eq('id', id);
-    if (error) throw error;
-    await refresh();
-  }, [refresh]);
-
-  const removeItem = useCallback(async (id: string) => {
-    if (!isSupabaseConfigured()) {
-      throw new Error('supabase-not-configured');
-    }
-    const supabase = getSupabaseClient();
-    const { error } = await supabase.from('naats').delete().eq('id', id);
-    if (error) throw error;
-    await deleteLocalMeta(id);
-    await refresh();
-  }, [refresh]);
 
   const playFromQueue = useCallback(async (
     items: Naat[],
@@ -1402,7 +1349,7 @@ export function NaatProvider({ children }: { children: React.ReactNode }) {
       const resumable = FileSystem.createDownloadResumable(
         source.uri,
         target,
-        {},
+        { headers: getSupabaseRequestHeaders(source.uri, false) },
         (progress) => {
           const pct = progress.totalBytesExpectedToWrite
             ? progress.totalBytesWritten / progress.totalBytesExpectedToWrite
@@ -1420,7 +1367,9 @@ export function NaatProvider({ children }: { children: React.ReactNode }) {
       try {
         result = await resumable.downloadAsync();
       } catch {
-        result = await FileSystem.downloadAsync(source.uri, target);
+        result = await FileSystem.downloadAsync(source.uri, target, {
+          headers: getSupabaseRequestHeaders(source.uri, false),
+        });
       }
       if (!result?.uri) throw new Error('download-empty');
       if (result.status && result.status >= 400) throw new Error(`download-status-${result.status}`);
@@ -1509,11 +1458,8 @@ export function NaatProvider({ children }: { children: React.ReactNode }) {
     syncError,
     syncSource,
     refresh,
-    createItem,
-    updateItem,
-    removeItem,
     download,
-  }), [naats, loading, syncError, syncSource, refresh, createItem, updateItem, removeItem, download]);
+  }), [naats, loading, syncError, syncSource, refresh, download]);
 
   const playbackValue = useMemo<NaatPlaybackContextValue>(() => ({
     player,

@@ -3,13 +3,13 @@ import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
-import { updateUserMetadata } from '@/utils/duaService';
+import { registerPushToken } from '@/utils/duaService';
+import * as duaStorage from '@/utils/duaStorage';
 
 const STORAGE_KEYS = {
   PROMPT_SHOWN: '@ebadat/push_prompt_shown',
-  TOKEN_HASH: '@ebadat/push_token_hash',
+  TOKEN_HASH: '@ebadat/push_token_hash_v2',
   LEGACY_PROMPT_SHOWN: '@ebadat/articles_push_prompt_shown',
-  LEGACY_TOKEN_HASH: '@ebadat/articles_push_token_hash',
 };
 
 let registrationInFlight: Promise<void> | null = null;
@@ -61,21 +61,11 @@ async function writePromptShown(): Promise<void> {
 }
 
 async function readTokenHash(): Promise<string | null> {
-  const next = await AsyncStorage.getItem(STORAGE_KEYS.TOKEN_HASH);
-  if (next) return next;
-
-  const legacy = await AsyncStorage.getItem(STORAGE_KEYS.LEGACY_TOKEN_HASH);
-  if (legacy) {
-    await AsyncStorage.setItem(STORAGE_KEYS.TOKEN_HASH, legacy);
-    return legacy;
-  }
-
-  return null;
+  return AsyncStorage.getItem(STORAGE_KEYS.TOKEN_HASH);
 }
 
 async function writeTokenHash(value: string): Promise<void> {
   await AsyncStorage.setItem(STORAGE_KEYS.TOKEN_HASH, value);
-  await AsyncStorage.setItem(STORAGE_KEYS.LEGACY_TOKEN_HASH, value);
 }
 
 async function registerTokenIfChanged(projectId: string): Promise<void> {
@@ -95,10 +85,10 @@ async function registerTokenIfChanged(projectId: string): Promise<void> {
     return;
   }
 
-  await updateUserMetadata({
-    deviceToken: token.data,
-    notificationEnabled: true,
-  });
+  if (Platform.OS !== 'ios' && Platform.OS !== 'android') return;
+  const clientToken = await duaStorage.getOrCreateUserId();
+  await registerPushToken(clientToken, token.data, Platform.OS);
+  await duaStorage.saveDeviceToken(token.data);
   await writeTokenHash(tokenHash);
 }
 

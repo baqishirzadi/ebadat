@@ -4,6 +4,9 @@
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Crypto from 'expo-crypto';
+import * as SecureStore from 'expo-secure-store';
+import { Platform } from 'react-native';
 import { DuaRequest } from '@/types/dua';
 
 const STORAGE_KEYS = {
@@ -11,26 +14,54 @@ const STORAGE_KEYS = {
   CACHED_REQUESTS: '@ebadat/dua_cached_requests',
   SYNC_QUEUE: '@ebadat/dua_sync_queue',
   USER_ID: '@ebadat/dua_user_id',
+  CLIENT_TOKEN: '@ebadat/client_token',
+  CLIENT_TOKEN_SECURE: 'ebadat.client_token',
   DEVICE_TOKEN: '@ebadat/dua_device_token',
 };
 
-/**
- * Generate a unique user ID (stored locally)
- */
-export async function getOrCreateUserId(): Promise<string> {
-  try {
-    let userId = await AsyncStorage.getItem(STORAGE_KEYS.USER_ID);
-    if (!userId) {
-      // Generate a unique ID
-      userId = `user_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-      await AsyncStorage.setItem(STORAGE_KEYS.USER_ID, userId);
-    }
-    return userId;
-  } catch (error) {
-    console.error('Failed to get/create user ID:', error);
-    // Fallback ID
-    return `user_${Date.now()}`;
+let clientTokenPromise: Promise<string> | null = null;
+
+function createClientToken(bytes: Uint8Array): string {
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+async function loadOrCreateClientToken(): Promise<string> {
+  const readSecure = Platform.OS === 'web'
+    ? AsyncStorage.getItem(STORAGE_KEYS.CLIENT_TOKEN)
+    : SecureStore.getItemAsync(STORAGE_KEYS.CLIENT_TOKEN_SECURE);
+  let token = await readSecure;
+
+  if (!token) {
+    // Recover a persisted token first, then preserve IDs from earlier app versions.
+    token = await AsyncStorage.getItem(STORAGE_KEYS.CLIENT_TOKEN)
+      ?? await AsyncStorage.getItem(STORAGE_KEYS.USER_ID);
   }
+
+  if (!token) {
+    token = createClientToken(await Crypto.getRandomBytesAsync(32));
+  }
+
+  if (Platform.OS === 'web') {
+    await AsyncStorage.setItem(STORAGE_KEYS.CLIENT_TOKEN, token);
+  } else {
+    await SecureStore.setItemAsync(STORAGE_KEYS.CLIENT_TOKEN_SECURE, token);
+  }
+  // Keep the old key mirrored so locally cached requests retain their owner ID.
+  await AsyncStorage.multiSet([
+    [STORAGE_KEYS.CLIENT_TOKEN, token],
+    [STORAGE_KEYS.USER_ID, token],
+  ]);
+  return token;
+}
+
+/** Generate and permanently store the anonymous client token. */
+export function getOrCreateUserId(): Promise<string> {
+  if (!clientTokenPromise) {
+    clientTokenPromise = loadOrCreateClientToken().finally(() => {
+      clientTokenPromise = null;
+    });
+  }
+  return clientTokenPromise;
 }
 
 /**

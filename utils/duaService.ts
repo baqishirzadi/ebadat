@@ -1,280 +1,312 @@
-/**
- * Dua Request Service
- * Handles API calls to Supabase
- */
+/** Dua requests API client with an offline submission queue. */
 
 import NetInfo from '@react-native-community/netinfo';
 import Constants from 'expo-constants';
-import { DuaRequest, UserMetadata } from '@/types/dua';
+import type { DuaCategory, DuaRequest, RequestStatus, UserGender } from '@/types/dua';
 import { getResponder, type ResponderId } from '@/constants/responders';
+import { getSupabaseRequestHeaders, getSupabaseUrl, isSupabaseConfigured } from './supabase';
 import * as duaStorage from './duaStorage';
 
-/**
- * Check if online and Supabase is configured
- */
 const extra = (Constants.expoConfig?.extra || (Constants as any).manifest?.extra || {}) as {
-  supabaseUrl?: string;
-  duaClientUrl?: string;
+  duaRequestsUrl?: string;
 };
-const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL || extra.supabaseUrl || '';
-const DUA_CLIENT_URL =
-  process.env.EXPO_PUBLIC_DUA_CLIENT_URL ||
-  extra.duaClientUrl ||
-  (SUPABASE_URL ? `${SUPABASE_URL}/functions/v1/dua-client` : '');
+const DUA_REQUESTS_URL =
+  process.env.EXPO_PUBLIC_DUA_REQUESTS_URL ||
+  extra.duaRequestsUrl ||
+  (getSupabaseUrl() ? `${getSupabaseUrl()}/functions/v1/dua-requests` : '');
+
+type DuaApiRequest = {
+  id: string;
+  name?: string | null;
+  category?: string | null;
+  gender?: string | null;
+  responder?: string | null;
+  responder_name?: string | null;
+  message?: string | null;
+  reply?: string | null;
+  replied_at?: string | null;
+  status?: string | null;
+  created_at?: string | null;
+};
 
 function isAvailable(): boolean {
-  return !!DUA_CLIENT_URL;
-}
-
-async function callDuaClient<T>(action: string, payload?: Record<string, unknown>): Promise<T> {
-  if (!DUA_CLIENT_URL) {
-    throw new Error('DUA_CLIENT_URL_MISSING');
-  }
-
-  const response = await fetch(DUA_CLIENT_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action, ...payload }),
-  });
-
-  if (!response.ok) {
-    if (response.status === 401) {
-      throw new Error('DUA_CLIENT_UNAUTHORIZED');
-    }
-    const text = await response.text().catch(() => '');
-    throw new Error(text || 'Dua client request failed');
-  }
-  return (await response.json()) as T;
+  return Boolean(DUA_REQUESTS_URL && isSupabaseConfigured());
 }
 
 async function hasNetwork(): Promise<boolean> {
   const netInfo = await NetInfo.fetch();
-  if (!netInfo.isConnected) return false;
-  if (netInfo.isInternetReachable === false) return false;
-  return true;
+  return Boolean(netInfo.isConnected && netInfo.isInternetReachable !== false);
 }
 
 function isNetworkError(error: unknown): boolean {
-  return (
-    error instanceof TypeError &&
-    typeof error.message === 'string' &&
-    /network request failed|failed to fetch|networkerror/i.test(error.message)
-  );
+  return error instanceof TypeError && /network request failed|failed to fetch|networkerror/i.test(error.message);
 }
 
-/**
- * Convert Supabase row to DuaRequest
- */
-function rowToRequest(row: any): DuaRequest {
+async function callDuaRequests<T>(body: Record<string, unknown>): Promise<T> {
+  if (!isAvailable()) throw new Error('DUA_REQUESTS_URL_MISSING');
+
+  const response = await fetch(DUA_REQUESTS_URL, {
+    method: 'POST',
+    headers: getSupabaseRequestHeaders(DUA_REQUESTS_URL),
+    body: JSON.stringify(body),
+  });
+
+  const text = await response.text().catch(() => '');
+  if (response.status === 429) throw new Error('DUA_RATE_LIMITED');
+  if (!response.ok) {
+    if (response.status === 401) throw new Error('DUA_REQUESTS_UNAUTHORIZED');
+    let message = text;
+    try {
+      const parsed = JSON.parse(text) as { error?: string; message?: string };
+      message = parsed.message || parsed.error || text;
+    } catch {
+      // Keep the response text when the function did not return JSON.
+    }
+    throw new Error(message || `DUA_REQUESTS_HTTP_${response.status}`);
+  }
+
+  if (!text.trim()) return null as T;
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new Error('DUA_REQUESTS_INVALID_RESPONSE');
+  }
+}
+
+function normalizeCategory(value: unknown): DuaCategory {
+  return value === 'dua' || value === 'advice' || value === 'personal' || value === 'other'
+    ? value
+    : 'other';
+}
+
+function normalizeGender(value: unknown): UserGender {
+  return value === 'male' || value === 'female' ? value : 'unspecified';
+}
+
+function normalizeStatus(value: unknown): RequestStatus {
+  if (value === 'replied' || value === 'answered') return 'answered';
+  if (value === 'archived' || value === 'closed') return 'closed';
+  return 'pending';
+}
+
+function rowToRequest(row: DuaApiRequest, clientToken: string): DuaRequest {
+  const responderIdValue = typeof row.responder === 'string' ? row.responder : '';
+  const responder = getResponder(responderIdValue);
+  const createdAt = row.created_at ? new Date(row.created_at) : new Date();
   return {
     id: row.id,
-    userId: row.user_id,
-    category: row.category,
-    message: row.message,
-    gender: row.gender || 'unspecified',
-    isAnonymous: row.is_anonymous || false,
-    responderId: getResponder(row.responder_id)?.id,
-    responderName: row.responder_name || getResponder(row.responder_id)?.nameDari,
-    status: row.status || 'pending',
-    createdAt: row.created_at ? new Date(row.created_at) : new Date(),
-    answeredAt: row.answered_at ? new Date(row.answered_at) : undefined,
-    response: row.response || undefined,
-    reviewerId: row.reviewer_id || undefined,
-    reviewerName: row.reviewer_name || undefined,
+    userId: clientToken,
+    category: normalizeCategory(row.category),
+    message: typeof row.message === 'string' ? row.message : '',
+    gender: normalizeGender(row.gender),
+    isAnonymous: !row.name,
+    responderId: responder?.id,
+    responderName: row.responder_name || responder?.nameDari || undefined,
+    status: normalizeStatus(row.status),
+    createdAt: Number.isNaN(createdAt.getTime()) ? new Date() : createdAt,
+    answeredAt: row.replied_at ? new Date(row.replied_at) : undefined,
+    response: row.reply || undefined,
   };
 }
 
-/**
- * Convert DuaRequest to Supabase format
- */
-function requestToRow(request: DuaRequest): any {
-  return {
-    user_id: request.userId,
+function asRequestRow(result: unknown): DuaApiRequest | null {
+  if (!result || typeof result !== 'object') return null;
+  const data = result as { request?: unknown; id?: unknown };
+  const row = data.request && typeof data.request === 'object'
+    ? data.request as DuaApiRequest
+    : result as DuaApiRequest;
+  return typeof row.id === 'string' ? row : null;
+}
+
+async function fetchRemoteRequests(clientToken: string): Promise<DuaRequest[]> {
+  const data = await callDuaRequests<{ requests?: DuaApiRequest[] }>({
+    action: 'list',
+    client_token: clientToken,
+  });
+  if (!Array.isArray(data.requests)) throw new Error('DUA_REQUESTS_INVALID_LIST');
+  return data.requests
+    .filter((row) => typeof row?.id === 'string')
+    .map((row) => rowToRequest(row, clientToken));
+}
+
+async function createRemoteRequest(
+  request: Omit<DuaRequest, 'id' | 'createdAt' | 'status'>,
+  clientToken: string,
+): Promise<DuaRequest> {
+  const cachedBefore = await duaStorage.getCachedRequests();
+  const previousIds = new Set(cachedBefore.map((item) => item.id));
+  const createdAt = new Date();
+  const result = await callDuaRequests<unknown>({
+    action: 'create',
+    client_token: clientToken,
+    name: null,
     category: request.category,
-    message: request.message,
-    gender: request.gender || 'unspecified',
-    is_anonymous: request.isAnonymous,
-    responder_id: request.responderId || null,
-    responder_name: request.responderName || (request.responderId ? getResponder(request.responderId)?.nameDari : null),
-    status: request.status,
-    created_at: request.createdAt instanceof Date ? request.createdAt.toISOString() : new Date().toISOString(),
-    answered_at: request.answeredAt ? request.answeredAt.toISOString() : null,
-    response: request.response || null,
-    reviewer_id: request.reviewerId || null,
-    reviewer_name: request.reviewerName || null,
+    gender: request.gender === 'unspecified' ? 'male' : request.gender,
+    responder: request.responderId ?? null,
+    message: request.message.trim(),
+  });
+
+  const directRow = asRequestRow(result);
+  if (directRow) {
+    return rowToRequest({
+      ...directRow,
+      category: directRow.category ?? request.category,
+      gender: directRow.gender ?? request.gender,
+      responder: directRow.responder ?? request.responderId ?? null,
+      message: directRow.message ?? request.message.trim(),
+      created_at: directRow.created_at ?? createdAt.toISOString(),
+    }, clientToken);
+  }
+
+  // Some deployments return only { ok: true }; list again to resolve the new ID.
+  let remoteRequests: DuaRequest[] = [];
+  try {
+    remoteRequests = await fetchRemoteRequests(clientToken);
+  } catch (error) {
+    if (!isNetworkError(error)) throw error;
+  }
+  const candidates = remoteRequests
+    .filter((item) => !previousIds.has(item.id) && item.message === request.message.trim())
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+  const matched = candidates[0] || remoteRequests
+    .filter((item) => item.message === request.message.trim())
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0];
+
+  if (matched) return matched;
+
+  // The create request was acknowledged, so keep it locally without queueing a duplicate.
+  return {
+    ...request,
+    userId: clientToken,
+    id: `accepted_${createdAt.getTime()}`,
+    status: 'pending',
+    createdAt,
   };
 }
 
-/**
- * Submit a new request
- */
-export async function submitRequest(request: Omit<DuaRequest, 'id' | 'createdAt' | 'status'> & { responderId: ResponderId }): Promise<DuaRequest> {
+async function saveOfflineRequest(
+  request: Omit<DuaRequest, 'id' | 'createdAt' | 'status'>,
+  clientToken: string,
+): Promise<DuaRequest> {
+  const offlineRequest: DuaRequest = {
+    ...request,
+    userId: clientToken,
+    id: `offline_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`,
+    status: 'pending',
+    createdAt: new Date(),
+  };
+  await duaStorage.savePendingRequest(offlineRequest);
+  await duaStorage.addToSyncQueue(offlineRequest.id);
+  await duaStorage.cacheRequest(offlineRequest);
+  return offlineRequest;
+}
+
+export async function submitRequest(
+  request: Omit<DuaRequest, 'id' | 'createdAt' | 'status'> & { responderId: ResponderId },
+): Promise<DuaRequest> {
+  const clientToken = await duaStorage.getOrCreateUserId();
   const normalizedRequest = {
     ...request,
+    userId: clientToken,
     responderName: request.responderName || getResponder(request.responderId)?.nameDari,
+    message: request.message.trim(),
   };
+
   if (!isAvailable() || !(await hasNetwork())) {
-    // Save offline and return
-    const userId = await duaStorage.getOrCreateUserId();
-    const offlineRequest: DuaRequest = {
-      ...normalizedRequest,
-      id: `offline_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-      status: 'pending',
-      createdAt: new Date(),
-    };
-    await duaStorage.savePendingRequest(offlineRequest);
-    await duaStorage.addToSyncQueue(offlineRequest.id);
-    return offlineRequest;
+    return saveOfflineRequest(normalizedRequest, clientToken);
   }
 
   try {
-    const userId = await duaStorage.getOrCreateUserId();
-    const requestData: DuaRequest = {
-      ...normalizedRequest,
-      id: `temp_${Date.now()}`,
-      userId,
-      status: 'pending',
-      createdAt: new Date(),
-    };
-
-    const data = await callDuaClient<{ request: any }>('submit', {
-      request: requestToRow(requestData),
-    });
-
-    const submittedRequest = rowToRequest(data.request);
-    await duaStorage.cacheRequest(submittedRequest);
-    return submittedRequest;
+    const submitted = await createRemoteRequest(normalizedRequest, clientToken);
+    await duaStorage.cacheRequest(submitted);
+    return submitted;
   } catch (error) {
     if (isNetworkError(error) || !(await hasNetwork())) {
-      // Fallback to offline storage for network issues
-      const userId = await duaStorage.getOrCreateUserId();
-      const offlineRequest: DuaRequest = {
-        ...request,
-        id: `offline_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-        status: 'pending',
-        createdAt: new Date(),
-      };
-      await duaStorage.savePendingRequest(offlineRequest);
-      await duaStorage.addToSyncQueue(offlineRequest.id);
-      return offlineRequest;
+      return saveOfflineRequest(normalizedRequest, clientToken);
     }
-
-    console.error('Failed to submit request:', error);
     throw error;
   }
 }
 
-/**
- * Get user's requests
- */
-export async function getUserRequests(userId: string): Promise<DuaRequest[]> {
-  // Try to get from cache first
-  const cached = await duaStorage.getCachedRequests();
-  const userCached = cached.filter((r) => r.userId === userId);
+export async function getUserRequests(clientToken: string): Promise<DuaRequest[]> {
+  const [cached, pending] = await Promise.all([
+    duaStorage.getCachedRequests(),
+    duaStorage.getPendingRequests(),
+  ]);
+  const local = [...cached, ...pending]
+    .filter((request) => request.userId === clientToken)
+    .reduce<DuaRequest[]>((items, request) => {
+      if (!items.some((item) => item.id === request.id)) items.push(request);
+      return items;
+    }, []);
 
-  if (!isAvailable() || !(await hasNetwork())) {
-    return userCached;
-  }
+  if (!isAvailable() || !(await hasNetwork())) return local;
 
   try {
-    const data = await callDuaClient<{ requests: any[] }>('list', { user_id: userId });
-    const requests = (data.requests || []).map(rowToRequest);
-
-    // Cache all requests
-    for (const request of requests) {
-      await duaStorage.cacheRequest(request);
-    }
-
-    return requests;
+    const remote = await fetchRemoteRequests(clientToken);
+    for (const request of remote) await duaStorage.cacheRequest(request);
+    const remoteIds = new Set(remote.map((request) => request.id));
+    return [
+      ...remote,
+      ...local.filter((request) => {
+        const isLocalSubmission = request.id.startsWith('offline_') || request.id.startsWith('accepted_');
+        const alreadyOnServer = remote.some((item) =>
+          item.message === request.message && item.category === request.category,
+        );
+        return isLocalSubmission && !remoteIds.has(request.id) && !alreadyOnServer;
+      }),
+    ];
   } catch (error) {
-    if (!isNetworkError(error)) {
-      console.error('Failed to get user requests:', error);
-    }
-    return userCached;
+    if (!isNetworkError(error)) console.error('Failed to get user requests:', error);
+    return local;
   }
 }
 
-/**
- * Get request by ID
- */
 export async function getRequestById(requestId: string): Promise<DuaRequest | null> {
   const cached = await duaStorage.getCachedRequestById(requestId);
-  const online = isAvailable() && (await hasNetwork());
-  if (!online) {
-    return cached ?? null;
-  }
+  const clientToken = await duaStorage.getOrCreateUserId();
+  if (!isAvailable() || !(await hasNetwork())) return cached;
 
   try {
-    const data = await callDuaClient<{ request: any }>('get', {
-      id: requestId,
-      user_id: (await duaStorage.getOrCreateUserId()),
-    });
-    if (!data.request) return cached ?? null;
-    const request = rowToRequest(data.request);
-    await duaStorage.cacheRequest(request);
-    return request;
+    const requests = await fetchRemoteRequests(clientToken);
+    const request = requests.find((item) => item.id === requestId) || null;
+    if (request) await duaStorage.cacheRequest(request);
+    return request || cached;
   } catch (error) {
-    if (!isNetworkError(error)) {
-      console.error('Failed to get request:', error);
-    }
-    return cached ?? null;
+    if (!isNetworkError(error)) console.error('Failed to get request:', error);
+    return cached;
   }
 }
 
-/**
- * Update user metadata (device token, notification settings)
- */
-export async function updateUserMetadata(metadata: Partial<UserMetadata>): Promise<void> {
-  if (!isAvailable() || !(await hasNetwork())) {
-    return;
-  }
-
-  try {
-    const userId = await duaStorage.getOrCreateUserId();
-    await callDuaClient('metadata', {
-      user_id: userId,
-      device_token: metadata.deviceToken ?? null,
-      notification_enabled: metadata.notificationEnabled ?? true,
-    });
-  } catch (error) {
-    if (!isNetworkError(error)) {
-      console.error('Failed to update user metadata:', error);
-    }
-  }
+export async function registerPushToken(
+  clientToken: string,
+  pushToken: string,
+  platform: 'ios' | 'android',
+): Promise<void> {
+  if (!isAvailable() || !(await hasNetwork())) throw new Error('DUA_PUSH_REGISTRATION_OFFLINE');
+  await callDuaRequests({
+    action: 'register_push',
+    client_token: clientToken,
+    push_token: pushToken,
+    platform,
+  });
 }
 
-/**
- * Sync pending requests (called when coming online)
- */
+/** Sync queued offline submissions without discarding rate limited requests. */
 export async function syncPendingRequests(): Promise<void> {
-  if (!isAvailable() || !(await hasNetwork())) {
-    return;
-  }
+  if (!isAvailable() || !(await hasNetwork())) return;
 
-  try {
-    const pending = await duaStorage.getPendingRequests();
-    const queue = await duaStorage.getSyncQueue();
-
-    for (const request of pending) {
-      if (queue.includes(request.id)) {
-        try {
-          const data = await callDuaClient<{ request: any }>('submit', {
-            request: requestToRow(request),
-          });
-          const syncedRequest = rowToRequest(data.request);
-          await duaStorage.cacheRequest(syncedRequest);
-          await duaStorage.removePendingRequest(request.id);
-          await duaStorage.removeFromSyncQueue(request.id);
-        } catch (error) {
-          if (!isNetworkError(error)) {
-            console.error(`Failed to sync request ${request.id}:`, error);
-          }
-        }
-      }
-    }
-  } catch (error) {
-    if (!isNetworkError(error)) {
-      console.error('Failed to sync pending requests:', error);
+  const pending = await duaStorage.getPendingRequests();
+  const queue = await duaStorage.getSyncQueue();
+  for (const request of pending) {
+    if (!queue.includes(request.id)) continue;
+    try {
+      const synced = await createRemoteRequest(request, request.userId);
+      await duaStorage.cacheRequest(synced);
+      await duaStorage.removePendingRequest(request.id);
+      await duaStorage.removeFromSyncQueue(request.id);
+    } catch (error) {
+      if (!isNetworkError(error)) console.error(`Failed to sync request ${request.id}:`, error);
     }
   }
 }

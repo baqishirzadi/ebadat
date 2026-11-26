@@ -2,7 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as FileSystem from 'expo-file-system/legacy';
 import { Naat, NaatDraft } from '@/types/naat';
 
-const CATALOG_KEY = '@ebadat/naat_catalog_v2';
+const LEGACY_CATALOG_KEY = '@ebadat/naat_catalog_v2';
+const CATALOG_KEY_PREFIX = '@ebadat/naat_catalog_v3_';
 const LOCAL_KEY = '@ebadat/naat_local_v2';
 const NAAT_DIR = `${FileSystem.documentDirectory ?? ''}naats/`;
 
@@ -34,9 +35,10 @@ export function getNaatDirectory(): string {
   return NAAT_DIR;
 }
 
-export async function loadCatalog(): Promise<StoredCatalog> {
+export async function loadCatalog(language = 'default'): Promise<StoredCatalog> {
   try {
-    const raw = await AsyncStorage.getItem(CATALOG_KEY);
+    const raw = await AsyncStorage.getItem(`${CATALOG_KEY_PREFIX}${language}`)
+      ?? await AsyncStorage.getItem(LEGACY_CATALOG_KEY);
     if (!raw) return [];
     return JSON.parse(raw) as StoredCatalog;
   } catch {
@@ -44,8 +46,8 @@ export async function loadCatalog(): Promise<StoredCatalog> {
   }
 }
 
-export async function saveCatalog(items: StoredCatalog): Promise<void> {
-  await AsyncStorage.setItem(CATALOG_KEY, JSON.stringify(items));
+export async function saveCatalog(items: StoredCatalog, language = 'default'): Promise<void> {
+  await AsyncStorage.setItem(`${CATALOG_KEY_PREFIX}${language}`, JSON.stringify(items));
 }
 
 export async function loadLocalMeta(): Promise<StoredLocal> {

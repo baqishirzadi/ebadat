@@ -2,15 +2,17 @@
   "expo": {
     "name": "عبادت | ibadet",
     "slug": "NamazAfghanistan",
-    "version": "2.0.4",
+    "version": "2.0.5",
     "icon": "./assets/images/icon.png",
     "scheme": "ebadat",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "extra": {
       "router": {},
-      "supabaseUrl": "https://igsmyoghkkyetsyqbqlm.supabase.co",
-      "supabaseAnonKey": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imlnc215b2doa2t5ZXRzeXFicWxtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njk3NjAxNzAsImV4cCI6MjA4NTMzNjE3MH0.zml0JOZenwBARf_AX9T1lY0R2cnDN2aRHiJZyu_Xcz8",
+      "supabaseUrl": "https://sifmemjhejnopduwoajr.supabase.co",
+      "supabaseAnonKey": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNpZm1lbWpoZWpub3BkdXdvYWpyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njc3MDYyODEsImV4cCI6MjA4MzI4MjI4MX0.aTKRvCMSab7bA1t0m9b2C7xwF26WExZ55BPkae_FkmY",
+      "naatCatalogUrl": "https://sifmemjhejnopduwoajr.supabase.co/functions/v1/naat-catalog",
+      "duaRequestsUrl": "https://sifmemjhejnopduwoajr.supabase.co/functions/v1/dua-requests",
       "hanafiMuftiUrl": "https://sifmemjhejnopduwoajr.supabase.co/functions/v1/hanafi-mufti",
       "hanafiMuftiAnonKey": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNpZm1lbWpoZWpub3BkdXdvYWpyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njc3MDYyODEsImV4cCI6MjA4MzI4MjI4MX0.aTKRvCMSab7bA1t0m9b2C7xwF26WExZ55BPkae_FkmY",
       "eas": {
@@ -50,12 +52,12 @@
         "NSLocationAlwaysUsageDescription": "برای یادآوری نماز به موقعیت شما نیاز داریم",
         "NSLocationAlwaysAndWhenInUseUsageDescription": "برای یادآوری نماز به موقعیت شما نیاز داریم",
         "ITSAppUsesNonExemptEncryption": false,
-        "CFBundleShortVersionString": "2.0.4"
+        "CFBundleShortVersionString": "2.0.5"
       },
       "config": {
         "usesNonExemptEncryption": false
       },
-      "buildNumber": "20"
+      "buildNumber": "21"
     },
     "android": {
       "package": "com.afghandev.ebadat",
@@ -308,7 +310,8 @@
       ],
       "expo-asset",
       "expo-background-task",
-      "expo-sqlite"
+      "expo-sqlite",
+      "expo-secure-store"
     ],
     "experiments": {
       "typedRoutes": true

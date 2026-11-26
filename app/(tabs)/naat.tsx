@@ -5,7 +5,7 @@
 
 import React, { useMemo, useState, useRef, useCallback } from 'react';
 
-import { View, StyleSheet, Pressable, ActivityIndicator, FlatList, Modal, Alert, ScrollView } from 'react-native';
+import { View, StyleSheet, Pressable, ActivityIndicator, FlatList, ScrollView } from 'react-native';
 import { LocalizedTextInput } from '@/components/ui/LocalizedText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -23,8 +23,6 @@ import { NaatQueueSheet } from '@/components/naat/NaatQueueSheet';
 import { RtlText } from '@/components/ui/RtlText';
 import { tUi } from '@/utils/i18n/ui';
 
-const ADMIN_ENABLED = true;
-const NAAT_ADMIN_PIN = '0852';
 const HEADER_TITLE = 'نعت و مناجات — یادگار لنگر شیرزاد';
 const HEADER_DESCRIPTION =
   'این بخش الهام‌گرفته از محافل نعت، ذکر و خدمت در لنگر شیرزاد است؛\n'
@@ -115,8 +113,6 @@ export default function NaatScreen() {
   );
 
   const [selectedReciter, setSelectedReciter] = useState(ALL_RECITER_FILTER);
-  const [showNaatAdminPinModal, setShowNaatAdminPinModal] = useState(false);
-  const [naatAdminPin, setNaatAdminPin] = useState('');
   const [queueVisible, setQueueVisible] = useState(false);
   const [playerDockHeight, setPlayerDockHeight] = useState(0);
 
@@ -166,21 +162,6 @@ export default function NaatScreen() {
     const source: NaatQueueSource = session.source ?? 'catalog';
     const sourceItems = queueItems.length > 0 ? queueItems : filtered;
     playFromQueue(sourceItems, id, source).catch(() => {});
-  };
-
-  const handleNaatAdminPinSubmit = () => {
-    if (naatAdminPin.trim() === NAAT_ADMIN_PIN) {
-      setShowNaatAdminPinModal(false);
-      setNaatAdminPin('');
-      router.push('/naat/admin');
-    } else {
-      Alert.alert(tUi('خطا', language), tUi('PIN اشتباه است', language));
-    }
-  };
-
-  const closeNaatAdminPinModal = () => {
-    setShowNaatAdminPinModal(false);
-    setNaatAdminPin('');
   };
 
   const renderNaatItem = useCallback(({ item }: { item: Naat }) => {
@@ -244,10 +225,8 @@ export default function NaatScreen() {
                       <RtlText align="center" wrap={false} style={[styles.downloadsText, isEnglish && styles.downloadsTextEnglish, { color: theme.surahHeaderText }]}>{tUi('دانلودها', state.preferences.appLanguage)}</RtlText>
                     </Pressable>
                   </View>
-                  <Pressable
+                  <View
                     testID="naat-header-content"
-                    onLongPress={() => ADMIN_ENABLED && setShowNaatAdminPinModal(true)}
-                    delayLongPress={600}
                     style={styles.headerBody}
                   >
                     <RtlText
@@ -291,7 +270,7 @@ export default function NaatScreen() {
                       <View style={[styles.motifLine, { backgroundColor: theme.bookmark }]} />
                       <View style={[styles.motifDot, { backgroundColor: theme.bookmark }]} />
                     </View>
-                  </Pressable>
+                  </View>
                 </View>
               </LinearGradient>
 
@@ -363,9 +342,6 @@ export default function NaatScreen() {
             <View style={styles.section}>
               <View style={[styles.emptyCard, { backgroundColor: theme.card, borderColor: theme.cardBorder }]}>
                 <RtlText align="center" style={[styles.emptyTitle, { color: theme.text }]}>{tUi('هیچ نعتی ثبت نشده است', state.preferences.appLanguage)}</RtlText>
-                <RtlText align="center" style={[styles.emptySubtitle, { color: theme.textSecondary }]}>
-                  {tUi('برای افزودن، هدر را طولانی لمس کنید', state.preferences.appLanguage)}
-                </RtlText>
               </View>
             </View>
           )}
@@ -398,44 +374,6 @@ export default function NaatScreen() {
         onSelect={handleQueueSelect}
       />
 
-      {/* Naat Admin PIN Modal */}
-      <Modal
-        visible={showNaatAdminPinModal}
-        transparent
-        animationType="fade"
-        onRequestClose={closeNaatAdminPinModal}
-      >
-        <View style={styles.pinModalOverlay}>
-          <View style={[styles.pinModalContent, { backgroundColor: theme.card, borderColor: theme.cardBorder }]}>
-            <RtlText style={[styles.pinModalTitle, { color: theme.text }]}>{tUi('ورود به مدیریت نعت', language)}</RtlText>
-            <LocalizedTextInput
-              style={[styles.pinModalInput, { color: theme.text, borderColor: theme.cardBorder }]}
-              placeholder={tUi('PIN را وارد کنید', language)}
-              placeholderTextColor={theme.textSecondary}
-              value={naatAdminPin}
-              onChangeText={setNaatAdminPin}
-              secureTextEntry
-              keyboardType="number-pad"
-              maxLength={4}
-              textAlign="center"
-            />
-            <View style={styles.pinModalButtons}>
-              <Pressable
-                onPress={handleNaatAdminPinSubmit}
-                style={[styles.pinModalButton, styles.pinModalButtonPrimary, { backgroundColor: theme.tint }]}
-              >
-                <RtlText style={[styles.pinModalButtonText, { color: theme.onTint }]}>{tUi('تأیید', language)}</RtlText>
-              </Pressable>
-              <Pressable
-                onPress={closeNaatAdminPinModal}
-                style={[styles.pinModalButton, styles.pinModalButtonSecondary, { backgroundColor: theme.backgroundSecondary, borderColor: theme.cardBorder }]}
-              >
-                <RtlText style={[styles.pinModalButtonTextSecondary, { color: theme.text }]}>{tUi('انصراف', language)}</RtlText>
-              </Pressable>
-            </View>
-          </View>
-        </View>
-      </Modal>
     </View>
   );
 }
@@ -782,65 +720,6 @@ const styles = StyleSheet.create({
     fontSize: Typography.ui.subtitle,
     fontFamily: 'Vazirmatn',
     textAlign: 'center',
-  },
-  emptySubtitle: {
-    marginTop: Spacing.sm,
-    fontSize: Typography.ui.caption,
-    fontFamily: 'Vazirmatn',
-    textAlign: 'center',
-  },
-  pinModalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: Spacing.lg,
-  },
-  pinModalContent: {
-    width: '100%',
-    maxWidth: 320,
-    padding: Spacing.xl,
-    borderRadius: BorderRadius.xl,
-    borderWidth: 1,
-  },
-  pinModalTitle: {
-    fontSize: Typography.ui.title,
-    fontWeight: '700',
-    fontFamily: 'Vazirmatn',
-    textAlign: 'center',
-    marginBottom: Spacing.lg,
-  },
-  pinModalInput: {
-    fontFamily: 'Vazirmatn',
-    fontSize: Typography.ui.subtitle,
-    borderWidth: 1,
-    borderRadius: BorderRadius.lg,
-    padding: Spacing.md,
-    marginBottom: Spacing.lg,
-  },
-  pinModalButtons: {
-    flexDirection: 'column',
-    gap: Spacing.sm,
-  },
-  pinModalButton: {
-    padding: Spacing.md,
-    borderRadius: BorderRadius.lg,
-    alignItems: 'center',
-  },
-  pinModalButtonPrimary: {},
-  pinModalButtonSecondary: {
-    borderWidth: 1,
-  },
-  pinModalButtonText: {
-    color: '#fff',
-    fontSize: Typography.ui.body,
-    fontWeight: '600',
-    fontFamily: 'Vazirmatn',
-  },
-  pinModalButtonTextSecondary: {
-    fontSize: Typography.ui.body,
-    fontWeight: '600',
-    fontFamily: 'Vazirmatn',
   },
   playerDock: {
     position: 'absolute',

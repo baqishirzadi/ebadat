@@ -18,6 +18,9 @@
 		A1B2C3D4E5F60718293A4B5C /* barakatullah_salim_18sec.caf in Resources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F60718293A4B5C6D /* barakatullah_salim_18sec.caf */; };
 		A1C0N160X60RES001 /* AppIcon60x60@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = A1C0N160X60FIL001 /* AppIcon60x60@2x.png */; };
 		A1C0N176X76RES001 /* AppIcon76x76@2x~ipad.png in Resources */ = {isa = PBXBuildFile; fileRef = A1C0N176X76FIL001 /* AppIcon76x76@2x~ipad.png */; };
+		AMRI0BF0W1DG0000000000B1 /* Amiri-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = EAA20087D1EB4669933289B6 /* Amiri-Bold.ttf */; };
+		AMRI0BF0W1DG0000000000R1 /* Amiri-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 25348C55611241EFBD8E0EFC /* Amiri-Regular.ttf */; };
+		AQRN0BF00000000000000001 /* AmiriQuran-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = AQRN0FR00000000000000001 /* AmiriQuran-Regular.ttf */; };
 		B24E2E79751F4483B6CDEB2C /* ScheherazadeNew-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = E336123CAA1B4B59BF86DE6A /* ScheherazadeNew-Bold.ttf */; };
 		B37A6A0FC4628FFA7ACA03C4 /* ExpoModulesProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 005447E1C111337BBF55F6D8 /* ExpoModulesProvider.swift */; };
 		BB2F792D24A3F905000567C9 /* Expo.plist in Resources */ = {isa = PBXBuildFile; fileRef = BB2F792C24A3F905000567C9 /* Expo.plist */; };
@@ -28,26 +31,23 @@
 		F11748422D0307B40044C1D9 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = F11748412D0307B40044C1D9 /* AppDelegate.swift */; };
 		F4E774B4891047A89D9DC004 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 9035DA2D9AF546ECB81744CF /* InfoPlist.strings */; };
 		FA8AC0BB6ED241E7B6C25557 /* Amiri-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 25348C55611241EFBD8E0EFC /* Amiri-Regular.ttf */; };
-		AQRN0BF00000000000000001 /* AmiriQuran-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = AQRN0FR00000000000000001 /* AmiriQuran-Regular.ttf */; };
+		HIFZ16BF0000000000000001 /* Hifz16PageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = HIFZ16FR0000000000000001 /* Hifz16PageView.swift */; };
+		HIFZ16BF0000000000000002 /* Hifz16PageManager.m in Sources */ = {isa = PBXBuildFile; fileRef = HIFZ16FR0000000000000002 /* Hifz16PageManager.m */; };
+		NKSH0BF0A1PP0000000000B1 /* NotoNaskhArabic-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = NKSH0FR0000000000000BLD1 /* NotoNaskhArabic-Bold.ttf */; };
+		NKSH0BF0A1PP0000000000R1 /* NotoNaskhArabic-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = NKSH0FR0000000000000REG1 /* NotoNaskhArabic-Regular.ttf */; };
+		NKSH0BF0W1DG0000000000B1 /* NotoNaskhArabic-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = NKSH0FR0000000000000BLD1 /* NotoNaskhArabic-Bold.ttf */; };
+		NKSH0BF0W1DG0000000000R1 /* NotoNaskhArabic-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = NKSH0FR0000000000000REG1 /* NotoNaskhArabic-Regular.ttf */; };
 		W1D2G3E4XT001 /* EbadatPrayerWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = W1D2G3E4XFR001 /* EbadatPrayerWidget.swift */; };
 		W1D2G3E4XT002 /* PrayerTimesWidgetProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = W1D2G3E4XFR002 /* PrayerTimesWidgetProvider.swift */; };
 		W1D2G3E4XT003 /* PrayerTimesWidgetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = W1D2G3E4XFR003 /* PrayerTimesWidgetView.swift */; };
 		W1D2G3E4XT004 /* WidgetShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = W1D2G3E4XFR004 /* WidgetShared.swift */; };
 		W1D2G3E4XT005 /* Vazirmatn-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = C7AAF416978A422FB6AE300F /* Vazirmatn-Regular.ttf */; };
 		W1D2G3E4XT006 /* Vazirmatn-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A49739E0C47249188274C1F8 /* Vazirmatn-Bold.ttf */; };
-		NKSH0BF0A1PP0000000000R1 /* NotoNaskhArabic-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = NKSH0FR0000000000000REG1 /* NotoNaskhArabic-Regular.ttf */; };
-		NKSH0BF0A1PP0000000000B1 /* NotoNaskhArabic-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = NKSH0FR0000000000000BLD1 /* NotoNaskhArabic-Bold.ttf */; };
-		NKSH0BF0W1DG0000000000R1 /* NotoNaskhArabic-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = NKSH0FR0000000000000REG1 /* NotoNaskhArabic-Regular.ttf */; };
-		NKSH0BF0W1DG0000000000B1 /* NotoNaskhArabic-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = NKSH0FR0000000000000BLD1 /* NotoNaskhArabic-Bold.ttf */; };
-		AMRI0BF0W1DG0000000000R1 /* Amiri-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 25348C55611241EFBD8E0EFC /* Amiri-Regular.ttf */; };
-		AMRI0BF0W1DG0000000000B1 /* Amiri-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = EAA20087D1EB4669933289B6 /* Amiri-Bold.ttf */; };
 		W1D2G3E4XT007 /* EbadatPrayerWidget.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = W1D2G3E4XPRD01 /* EbadatPrayerWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		W1D2G3E4XT008 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = W1D2G3E4XFR007 /* PrivacyInfo.xcprivacy */; };
 		W1D2G3E4XT009 /* WidgetPrayerCalculator.swift in Sources */ = {isa = PBXBuildFile; fileRef = W1D2G3E4XFR008 /* WidgetPrayerCalculator.swift */; };
 		W1D2G3T4A5M6O7D8U9L0E1F2 /* WidgetDataModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = W1D2G3T4A5M6O7D8U9L0E1S1 /* WidgetDataModule.swift */; };
 		W1D2G3T4A5M6O7D8U9L0E1M3 /* WidgetDataModule.m in Sources */ = {isa = PBXBuildFile; fileRef = W1D2G3T4A5M6O7D8U9L0E1M1 /* WidgetDataModule.m */; };
-		HIFZ16BF0000000000000001 /* Hifz16PageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = HIFZ16FR0000000000000001 /* Hifz16PageView.swift */; };
-		HIFZ16BF0000000000000002 /* Hifz16PageManager.m in Sources */ = {isa = PBXBuildFile; fileRef = HIFZ16FR0000000000000002 /* Hifz16PageManager.m */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -82,16 +82,14 @@
 		1D5F85730D754E9A9C3DF240 /* InfoPlist.strings */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = text.plist.strings; name = InfoPlist.strings; path = ps.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		24618AC3ED0BFBE7DEFCD0CE /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; name = PrivacyInfo.xcprivacy; path = abadt/PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		25348C55611241EFBD8E0EFC /* Amiri-Regular.ttf */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = undefined; includeInIndex = 0; lastKnownFileType = unknown; name = "Amiri-Regular.ttf"; path = "../assets/fonts/Amiri-Regular.ttf"; sourceTree = "<group>"; };
-		AQRN0FR00000000000000001 /* AmiriQuran-Regular.ttf */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = undefined; includeInIndex = 0; lastKnownFileType = unknown; name = "AmiriQuran-Regular.ttf"; path = "../assets/fonts/AmiriQuran-Regular.ttf"; sourceTree = "<group>"; };
 		36FD6C85C92A47DABA7ACD38 /* barakatullah_salim_18sec.mp3 */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = undefined; includeInIndex = 0; lastKnownFileType = unknown; name = barakatullah_salim_18sec.mp3; path = abadt/barakatullah_salim_18sec.mp3; sourceTree = "<group>"; };
 		9035DA2D9AF546ECB81744CF /* InfoPlist.strings */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = text.plist.strings; name = InfoPlist.strings; path = fa.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		961C4D789D714B179CF85826 /* NotoNastaliqUrdu-Regular.ttf */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = undefined; includeInIndex = 0; lastKnownFileType = unknown; name = "NotoNastaliqUrdu-Regular.ttf"; path = "../assets/fonts/NotoNastaliqUrdu-Regular.ttf"; sourceTree = "<group>"; };
-		NKSH0FR0000000000000REG1 /* NotoNaskhArabic-Regular.ttf */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = undefined; includeInIndex = 0; lastKnownFileType = unknown; name = "NotoNaskhArabic-Regular.ttf"; path = "../assets/fonts/NotoNaskhArabic-Regular.ttf"; sourceTree = "<group>"; };
-		NKSH0FR0000000000000BLD1 /* NotoNaskhArabic-Bold.ttf */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = undefined; includeInIndex = 0; lastKnownFileType = unknown; name = "NotoNaskhArabic-Bold.ttf"; path = "../assets/fonts/NotoNaskhArabic-Bold.ttf"; sourceTree = "<group>"; };
 		A1C0N160X60FIL001 /* AppIcon60x60@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = "AppIcon60x60@2x.png"; path = "abadt/AppIcon60x60@2x.png"; sourceTree = "<group>"; };
 		A1C0N176X76FIL001 /* AppIcon76x76@2x~ipad.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = "AppIcon76x76@2x~ipad.png"; path = "abadt/AppIcon76x76@2x~ipad.png"; sourceTree = "<group>"; };
 		A49739E0C47249188274C1F8 /* Vazirmatn-Bold.ttf */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = undefined; includeInIndex = 0; lastKnownFileType = unknown; name = "Vazirmatn-Bold.ttf"; path = "../assets/fonts/Vazirmatn-Bold.ttf"; sourceTree = "<group>"; };
 		AA286B85B6C04FC6940260E9 /* SplashScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; name = SplashScreen.storyboard; path = abadt/SplashScreen.storyboard; sourceTree = "<group>"; };
+		AQRN0FR00000000000000001 /* AmiriQuran-Regular.ttf */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = undefined; includeInIndex = 0; lastKnownFileType = unknown; name = "AmiriQuran-Regular.ttf"; path = "../assets/fonts/AmiriQuran-Regular.ttf"; sourceTree = "<group>"; };
 		B2C3D4E5F60718293A4B5C6D /* barakatullah_salim_18sec.caf */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = undefined; includeInIndex = 0; lastKnownFileType = unknown; name = barakatullah_salim_18sec.caf; path = abadt/barakatullah_salim_18sec.caf; sourceTree = "<group>"; };
 		B526AFC308BE3B53D0D36606 /* libPods-abadt.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-abadt.a"; sourceTree = BUILT_PRODUCTS_DIR; };
 		BB2F792C24A3F905000567C9 /* Expo.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; path = Expo.plist; sourceTree = "<group>"; };
@@ -105,6 +103,10 @@
 		F11748412D0307B40044C1D9 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppDelegate.swift; path = abadt/AppDelegate.swift; sourceTree = "<group>"; };
 		F11748442D0722820044C1D9 /* abadt-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "abadt-Bridging-Header.h"; path = "abadt/abadt-Bridging-Header.h"; sourceTree = "<group>"; };
 		FDF95EC0DE1241C5B75B47AC /* QPCHafs18.ttf */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = undefined; includeInIndex = 0; lastKnownFileType = unknown; name = QPCHafs18.ttf; path = ../assets/fonts/QPCHafs18.ttf; sourceTree = "<group>"; };
+		HIFZ16FR0000000000000001 /* Hifz16PageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Hifz16PageView.swift; path = abadt/Hifz16PageView.swift; sourceTree = "<group>"; };
+		HIFZ16FR0000000000000002 /* Hifz16PageManager.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; name = Hifz16PageManager.m; path = abadt/Hifz16PageManager.m; sourceTree = "<group>"; };
+		NKSH0FR0000000000000BLD1 /* NotoNaskhArabic-Bold.ttf */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = undefined; includeInIndex = 0; lastKnownFileType = unknown; name = "NotoNaskhArabic-Bold.ttf"; path = "../assets/fonts/NotoNaskhArabic-Bold.ttf"; sourceTree = "<group>"; };
+		NKSH0FR0000000000000REG1 /* NotoNaskhArabic-Regular.ttf */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = undefined; includeInIndex = 0; lastKnownFileType = unknown; name = "NotoNaskhArabic-Regular.ttf"; path = "../assets/fonts/NotoNaskhArabic-Regular.ttf"; sourceTree = "<group>"; };
 		W1D2G3E4XFR001 /* EbadatPrayerWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EbadatPrayerWidget.swift; sourceTree = "<group>"; };
 		W1D2G3E4XFR002 /* PrayerTimesWidgetProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrayerTimesWidgetProvider.swift; sourceTree = "<group>"; };
 		W1D2G3E4XFR003 /* PrayerTimesWidgetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrayerTimesWidgetView.swift; sourceTree = "<group>"; };
@@ -116,8 +118,6 @@
 		W1D2G3E4XPRD01 /* EbadatPrayerWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = EbadatPrayerWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		W1D2G3T4A5M6O7D8U9L0E1M1 /* WidgetDataModule.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; name = WidgetDataModule.m; path = abadt/WidgetDataModule.m; sourceTree = "<group>"; };
 		W1D2G3T4A5M6O7D8U9L0E1S1 /* WidgetDataModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WidgetDataModule.swift; path = abadt/WidgetDataModule.swift; sourceTree = "<group>"; };
-		HIFZ16FR0000000000000001 /* Hifz16PageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Hifz16PageView.swift; path = abadt/Hifz16PageView.swift; sourceTree = "<group>"; };
-		HIFZ16FR0000000000000002 /* Hifz16PageManager.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; name = Hifz16PageManager.m; path = abadt/Hifz16PageManager.m; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -594,7 +594,7 @@
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = abadt/abadt.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 20;
+				CURRENT_PROJECT_VERSION = 21;
 				DEVELOPMENT_TEAM = 598LGYF8JQ;
 				ENABLE_BITCODE = NO;
 				GCC_PREPROCESSOR_DEFINITIONS = (
@@ -607,7 +607,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 2.0.4;
+				MARKETING_VERSION = 2.0.5;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",
@@ -633,7 +633,7 @@
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = abadt/abadt.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 20;
+				CURRENT_PROJECT_VERSION = 21;
 				DEVELOPMENT_TEAM = 598LGYF8JQ;
 				INFOPLIST_FILE = abadt/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.4;
@@ -641,7 +641,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 2.0.4;
+				MARKETING_VERSION = 2.0.5;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",
@@ -782,7 +782,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = EbadatPrayerWidget/EbadatPrayerWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 20;
+				CURRENT_PROJECT_VERSION = 21;
 				DEVELOPMENT_TEAM = 598LGYF8JQ;
 				INFOPLIST_FILE = EbadatPrayerWidget/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.4;
@@ -791,7 +791,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 2.0.4;
+				MARKETING_VERSION = 2.0.5;
 				OTHER_SWIFT_FLAGS = "$(inherited) -D EXPO_CONFIGURATION_DEBUG";
 				PRODUCT_BUNDLE_IDENTIFIER = com.afghandev.ebadat.EbadatPrayerWidget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -806,7 +806,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = EbadatPrayerWidget/EbadatPrayerWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 20;
+				CURRENT_PROJECT_VERSION = 21;
 				DEVELOPMENT_TEAM = 598LGYF8JQ;
 				INFOPLIST_FILE = EbadatPrayerWidget/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.4;
@@ -815,7 +815,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 2.0.4;
+				MARKETING_VERSION = 2.0.5;
 				OTHER_SWIFT_FLAGS = "$(inherited) -D EXPO_CONFIGURATION_RELEASE";
 				PRODUCT_BUNDLE_IDENTIFIER = com.afghandev.ebadat.EbadatPrayerWidget;
 				PRODUCT_NAME = "$(TARGET_NAME)";

@@ -6,10 +6,7 @@
 import { Platform } from 'react-native';
 import * as Device from 'expo-device';
 import * as duaStorage from './duaStorage';
-import { getSupabaseClient, isSupabaseConfigured } from './supabase';
-import { updateUserMetadata } from './duaService';
-import { translateUi } from './i18n/catalog';
-import { readPersistedAppLanguage } from './i18n/languages';
+import { registerPushToken } from './duaService';
 
 // Conditional import - only load on native platforms, not in Expo Go
 // We also need to completely skip ALL notification logic in Expo Go (SDK 53+),
@@ -32,101 +29,9 @@ const isExpoGo = (): boolean => {
 };
 
 /**
- * Send notification to user when their request is answered
- * This is called from Edge Function or admin interface
- */
-export async function sendNotificationToUser(userId: string, requestId: string): Promise<void> {
-  // Skip all notification work in Expo Go (no remote push support)
-  if (isExpoGo()) {
-    console.log('Skipping sendNotificationToUser: Expo Go detected (no remote push)');
-    return;
-  }
-
-  if (!isSupabaseConfigured()) {
-    console.log('Supabase not configured, skipping notification');
-    return;
-  }
-
-  try {
-    const supabase = getSupabaseClient();
-    
-    // Get user metadata to find device token
-    const { data: userData, error: userError } = await supabase
-      .from('user_metadata')
-      .select('device_token, notification_enabled')
-      .eq('user_id', userId)
-      .single();
-    
-    if (userError || !userData) {
-      console.log('User not found for notification');
-      return;
-    }
-
-    const deviceToken = userData.device_token;
-    const notificationEnabled = userData.notification_enabled !== false; // Default to true
-
-    if (!deviceToken || !notificationEnabled) {
-      console.log('User has no device token or notifications disabled');
-      return;
-    }
-
-    // Get request details
-    const { data: requestData, error: requestError } = await supabase
-      .from('dua_requests')
-      .select('*')
-      .eq('id', requestId)
-      .single();
-    
-    if (requestError || !requestData) {
-      console.log('Request not found');
-      return;
-    }
-
-    // Load Notifications module if not already loaded
-    if (!Notifications) {
-      try {
-        Notifications = await import('expo-notifications');
-      } catch (error) {
-        console.error('Failed to load expo-notifications:', error);
-        return;
-      }
-    }
-
-    if (!Notifications) {
-      return;
-    }
-
-    // Send notification via Expo Notifications
-    // Note: For production, you'd use Supabase Edge Functions or Expo Push API
-    // For now, we'll schedule a local notification
-    const language = await readPersistedAppLanguage();
-    await Notifications.scheduleNotificationAsync({
-      content: {
-        title: translateUi('dua.notify.title', language),
-        body: translateUi('dua.notify.body', language),
-        data: {
-          type: 'dua_response',
-          requestId,
-          userId,
-          responderId: requestData.responder_id || requestData.reviewer_id || null,
-          responderName: requestData.responder_name || requestData.reviewer_name || null,
-        },
-        sound: true,
-      },
-      trigger: null, // Show immediately
-    });
-
-    console.log('Notification sent to user:', userId);
-  } catch (error) {
-    console.error('Failed to send notification:', error);
-    throw error;
-  }
-}
-
-/**
  * Register device token for notifications
  */
-export async function registerDeviceToken(userId: string): Promise<void> {
+export async function registerDeviceToken(clientToken: string): Promise<void> {
   if (Platform.OS === 'web') {
     return; // Notifications not supported on web
   }
@@ -204,18 +109,12 @@ export async function registerDeviceToken(userId: string): Promise<void> {
       return;
     }
 
-    // Save locally
-    await duaStorage.saveDeviceToken(token.data);
+    const platform = Platform.OS === 'ios' || Platform.OS === 'android' ? Platform.OS : null;
+    if (!platform) return;
 
-    // Update via Edge Function (bypasses RLS)
-    try {
-      await updateUserMetadata({
-        deviceToken: token.data,
-        notificationEnabled: true,
-      });
-    } catch (metadataError: any) {
-      console.error('Failed to sync device token via Edge Function:', metadataError);
-    }
+    if ((await duaStorage.getDeviceToken()) === token.data) return;
+    await registerPushToken(clientToken, token.data, platform);
+    await duaStorage.saveDeviceToken(token.data);
   } catch (error: any) {
     console.error('Failed to register device token:', error);
   }
@@ -261,31 +160,31 @@ export async function setupNotificationListener(
     }
   };
 
+  const getReplyRequestId = (data: Record<string, unknown> | undefined): string | null => {
+    if (data?.type === 'dua_reply' && data.id) return String(data.id);
+    // Keep compatibility with already delivered notifications during rollout.
+    if (data?.type === 'dua_response' && data.requestId) return String(data.requestId);
+    return null;
+  };
+
   // Listen for notification received (foreground)
   const receivedSubscription = Notifications.addNotificationReceivedListener((notification) => {
-    const { type, requestId } = notification.request.content.data || {};
-    if (type === 'dua_response' && requestId) {
-      console.log('Dua response notification received:', requestId);
-      onNotificationReceived(String(requestId));
-    }
+    const requestId = getReplyRequestId(notification.request.content.data || undefined);
+    if (requestId) void openDuaRequest(requestId);
   });
 
   // Listen for notification response (user tapped)
   const responseSubscription = Notifications.addNotificationResponseReceivedListener((response) => {
-    const { type, requestId } = response.notification.request.content.data || {};
-    if (type === 'dua_response' && requestId) {
-      console.log('Dua response notification tapped:', requestId);
-      void openDuaRequest(String(requestId));
-    }
+    const requestId = getReplyRequestId(response.notification.request.content.data || undefined);
+    if (requestId) void openDuaRequest(requestId);
   });
 
   // Cold start: app opened from a dua notification
   try {
     const last = await Notifications.getLastNotificationResponseAsync();
     const data = last?.notification?.request?.content?.data;
-    if (data?.type === 'dua_response' && data?.requestId) {
-      void openDuaRequest(String(data.requestId));
-    }
+    const requestId = getReplyRequestId(data || undefined);
+    if (requestId) void openDuaRequest(requestId);
   } catch {
     // ignore
   }

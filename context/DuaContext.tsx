@@ -9,7 +9,6 @@ import { useStartupPhase } from '@/context/StartupPhaseContext';
 import * as duaService from '@/utils/duaService';
 import * as duaStorage from '@/utils/duaStorage';
 import * as duaSync from '@/utils/duaSync';
-import { processDueDuaAnswers } from '@/utils/duaAgent';
 import {
   getSeenDuaRequestIds,
   getUnreadDuaCount,
@@ -139,8 +138,6 @@ export function DuaProvider({ children }: { children: ReactNode }) {
       if (!silent) {
         dispatch({ type: 'SET_LOADING', payload: true });
       }
-      // Throttled: publish due answers without spamming on every sync/tab focus
-      void processDueDuaAnswers();
       const userId = stateRef.current.userId || (await duaStorage.getOrCreateUserId());
       const requests = await duaService.getUserRequests(userId);
       dispatch({ type: 'SET_REQUESTS', payload: requests });
@@ -176,11 +173,11 @@ export function DuaProvider({ children }: { children: ReactNode }) {
     };
   }, [isAdhanSettled, refreshRequests]);
 
-  // Ping scheduler when app returns to foreground (throttled process_due + silent refresh)
+  // Refresh requests when the app returns to foreground.
   useEffect(() => {
     const sub = AppState.addEventListener('change', (next) => {
       if (next === 'active') {
-        void processDueDuaAnswers().then(() => refreshRequests({ silent: true }));
+        void refreshRequests({ silent: true });
       }
     });
     return () => sub.remove();
