@@ -289,6 +289,10 @@ const AFGHAN_HIJRI_CORRECTIONS: HijriCorrectionRange[] = [
   { startGregorian: '2026-01-20', endGregorian: '2026-02-17', shiftDays: 2 },
   { startGregorian: '2026-04-18', endGregorian: '2026-05-17', shiftDays: 2 },
   { startGregorian: '2026-06-27', endGregorian: '2026-09-12', shiftDays: 1 },
+  // User-confirmed Afghan calendar anchor: 2026-11-26 is 15 Jumada al-Thani
+  // 1448. Start the one-day adjustment at the local month opening so the
+  // fallback dates remain continuous before and after the anchor.
+  { startGregorian: '2026-11-12', shiftDays: 1 },
 ];
 
 // The user-confirmed 2026-09-23 Rabi al-Thani 10 anchor, combined with the

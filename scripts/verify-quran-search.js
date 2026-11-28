@@ -108,6 +108,21 @@ function main() {
   assert(columns.includes('arabic_meaning_text') && columns.includes('arabic_meaning_norm'), 'ayahs table missing Arabic meaning');
   assert(meta.version === 3, `Expected meta.version 3, got ${meta.version}`);
 
+  const sourceSurah5 = JSON.parse(
+    fs.readFileSync(path.join(ROOT, 'data', 'surahs', '005.json'), 'utf8'),
+  );
+  const sourceAyah83 = sourceSurah5.ayahs.find((ayah) => ayah.number === 83);
+  const indexedAyah83 = db
+    .prepare('SELECT dari_text FROM ayahs WHERE surah_number = 5 AND ayah_number = 83')
+    .get();
+  assert(sourceAyah83, 'Source Surah 5:83 is missing');
+  assert(indexedAyah83, 'Indexed Surah 5:83 is missing');
+  assert(indexedAyah83.dari_text === sourceAyah83.translation_dari,
+    'Search index Dari text for 5:83 differs from the source translation');
+  assert(!indexedAyah83.dari_text.includes('محمد ج'), 'Surah 5:83 still contains the incorrect honorific');
+  assert((indexedAyah83.dari_text.match(/پیغمبر \(ص\)/g) || []).length === 2,
+    'Surah 5:83 should show the correct Prophet honorific in both references');
+
   const prefixedPashto = db
     .prepare(`SELECT COUNT(*) AS c FROM ayahs WHERE pashto_text GLOB '[0-9]*-[0-9]* *'`)
     .get().c;

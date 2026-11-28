@@ -5,7 +5,7 @@
  */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, StyleSheet, Text, Dimensions, Image } from 'react-native';
+import { View, StyleSheet, Text, Dimensions, Image, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
   Easing,
@@ -72,7 +72,7 @@ function phraseForHour(hour: number) {
   return PHRASES[3];
 }
 
-const SPLASH_VISIBLE_MS = 2800;
+const SPLASH_VISIBLE_MS = Platform.OS === 'ios' ? 700 : 2800;
 const SPLASH_FADE_MS = 400;
 
 type SplashScreenPhase = 'greeting' | 'loading';

@@ -660,7 +660,7 @@ export const UI_MESSAGES = {
   'prayer.prayerName.asr': { dari: 'نمازدیگر', pashto: 'مازدیګر', english: 'Asr', turkish: 'İkindi', arabic: 'العصر' },
   'prayer.prayerName.maghrib': { dari: 'شام', pashto: 'ماښام', english: 'Maghrib', turkish: 'Akşam', arabic: 'المغرب' },
   'prayer.prayerName.isha': { dari: 'خفتن', pashto: 'ماسخوتن', english: 'Isha', turkish: 'Yatsı', arabic: 'العشاء' },
-  'prayer.prayerName.sunrise': { dari: 'آفتاب', pashto: 'لمر ختل', english: 'Sunrise', turkish: 'Güneş', arabic: 'الشروق' },
+  'prayer.prayerName.sunrise': { dari: 'طلوع آفتاب', pashto: 'لمر ختل', english: 'Sunrise', turkish: 'Güneş', arabic: 'الشروق' },
   'dua.category.goodPrayer': { dari: 'دعای خیر', pashto: 'د خیر دعا', english: 'Dua request', turkish: 'Dua isteği', arabic: 'طلب الدعاء' },
   'dua.category.shariaAdvice': { dari: 'مشورت شرعی', pashto: 'شرعي مشوره', english: 'Religious guidance', turkish: 'Dinî rehberlik', arabic: 'مشورة شرعية' },
   'dua.category.personal': { dari: 'مسائل شخصی', pashto: 'شخصي مسایل', english: 'Personal matters', turkish: 'Kişisel konular', arabic: 'مسائل شخصية' },

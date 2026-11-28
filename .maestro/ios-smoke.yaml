@@ -6,20 +6,18 @@ appId: com.afghandev.ebadat
     timeout: 15000
 - extendedWaitUntil:
       visible:
-        text: "به عبادت خوش آمدید"
+        text: "زبان برنامه"
       timeout: 20000
 - assertNotVisible:
     id: "spiritual-splash-overlay"
-- waitForAnimationToEnd:
-    timeout: 3000
 - tapOn:
-    point: "50%,94%"
+    id: "onboarding-primary-button-1"
 - extendedWaitUntil:
     visible:
-      text: "زبان برنامه"
+      id: "onboarding-madhhab"
     timeout: 15000
 - tapOn:
-    point: "50%,94%"
+    id: "onboarding-primary-button-2"
 - extendedWaitUntil:
     visible:
       text: "انتخاب کشور و شهر"
@@ -27,7 +25,7 @@ appId: com.afghandev.ebadat
 - tapOn:
     text: "کابل"
 - tapOn:
-    text: "ادامه با کابل"
+    id: "onboarding-primary-button-3"
 - extendedWaitUntil:
     visible:
       text: "اجازهٔ اطلاعیه‌ها"
@@ -47,6 +45,23 @@ appId: com.afghandev.ebadat
     visible:
       text: "مفتی هوشمند حنفی"
     timeout: 40000
+- scrollUntilVisible:
+    element:
+      id: "home-quick-support"
+    direction: DOWN
+    timeout: 15000
+- tapOn:
+    id: "home-quick-support"
+- extendedWaitUntil:
+    visible:
+      id: "support-screen-ready"
+    timeout: 15000
+- assertVisible:
+    id: "support-app-whatsapp-button"
+- assertVisible:
+    id: "support-sadaqah-whatsapp-button"
+- assertNotVisible: "Console Error"
+- takeScreenshot: ios-support
 - assertNotVisible: "Console Error"
 - assertNotVisible: "Console Warning"
 - takeScreenshot: ios-naat-home

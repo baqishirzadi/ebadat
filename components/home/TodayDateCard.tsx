@@ -173,7 +173,7 @@ function TodayDateCardInner() {
         </View>
         <View style={[styles.secondaryDivider, isRtlHome && styles.secondaryDividerPashto, { backgroundColor: theme.divider }]} />
         <View style={[styles.secondaryItem, isRtlHome && styles.sunriseItemPashto]}>
-          <RtlText align="center" style={[styles.secondaryLabel, pashtoFontMetrics?.secondaryLabel, { color: theme.textSecondary }]}>{t('prayer.prayerName.sunrise')}</RtlText>
+          <RtlText align="center" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.75} style={[styles.secondaryLabel, pashtoFontMetrics?.secondaryLabel, { color: theme.textSecondary }]}>{t('prayer.prayerName.sunrise')}</RtlText>
           <RtlText align="center" numberOfLines={1} style={[styles.sunriseValue, pashtoFontMetrics?.sunriseValue ?? pashtoFontMetrics?.secondaryValue, { color: theme.text }]}>
             {sunriseDisplay}
           </RtlText>

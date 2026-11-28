@@ -16,7 +16,7 @@ struct EbadatPrayerWidget: Widget {
       PrayerTimesWidgetView(entry: entry)
     }
     .configurationDisplayName("اوقات نماز")
-    .description("تاریخ امروز و اوقات نماز")
+    .description("طلوع آفتاب و اوقات نماز")
     .supportedFamilies(Self.supportedFamilies)
     .contentMarginsDisabled()
   }
@@ -24,7 +24,7 @@ struct EbadatPrayerWidget: Widget {
   private static var supportedFamilies: [WidgetFamily] {
     var families: [WidgetFamily] = [.systemMedium]
     if #available(iOSApplicationExtension 16.0, *) {
-      families.append(contentsOf: [.accessoryRectangular, .accessoryCircular])
+      families.append(contentsOf: [.accessoryRectangular, .accessoryCircular, .accessoryInline])
     }
     return families
   }

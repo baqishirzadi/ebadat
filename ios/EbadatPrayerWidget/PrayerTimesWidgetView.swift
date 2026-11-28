@@ -196,12 +196,30 @@ struct PrayerTimesWidgetView: View {
     if isTurkish { return "Güneş" }
     if isEnglish { return "Sunrise" }
     if isArabic { return "الشروق" }
-    return isPashto ? "لمر" : "طلوع"
+    return isPashto ? "لمر" : "طلوع آفتاب"
   }
 
   private func sunriseCell(_ value: WidgetSnapshot) -> String {
     let time = sunriseTime(value)
     return time.isEmpty ? sunriseCaption : "\(sunriseCaption) \(time)"
+  }
+
+  /// Compact Naskh fonts fit the lock-screen accessory bounds; Nastaliq is not
+  /// in the widget bundle and its line height overflows ~72pt rectangles.
+  private var accessoryFontBold: String {
+    isLatin ? "Vazirmatn-Bold" : "NotoNaskhArabic-Bold"
+  }
+
+  private var isAccessoryFamily: Bool {
+    if #available(iOSApplicationExtension 16.0, *) {
+      switch family {
+      case .accessoryRectangular, .accessoryCircular, .accessoryInline:
+        return true
+      default:
+        return false
+      }
+    }
+    return false
   }
 
   private func hijriCell(_ value: WidgetSnapshot) -> String {
@@ -249,18 +267,23 @@ struct PrayerTimesWidgetView: View {
   private var accent: Color { palette.accent }
 
   var body: some View {
-    ZStack {
-      switch family {
-      case .accessoryRectangular:
-        accessoryRectangular
-      case .accessoryCircular:
-        accessoryCircular
-      default:
+    Group {
+      if #available(iOSApplicationExtension 16.0, *) {
+        switch family {
+        case .accessoryRectangular:
+          accessoryRectangular
+        case .accessoryCircular:
+          accessoryCircular
+        case .accessoryInline:
+          accessoryInline
+        default:
+          homeMedium
+        }
+      } else {
         homeMedium
       }
     }
-    .ifAvailableWidgetBackground(widgetBackground)
-    .background(widgetBackground)
+    .widgetFamilyBackground(isAccessory: isAccessoryFamily, homeGradient: widgetBackground)
     .widgetURL(URL(string: "ebadat:///(tabs)/jantari"))
   }
 
@@ -315,30 +338,32 @@ struct PrayerTimesWidgetView: View {
   @ViewBuilder
   private var accessoryRectangular: some View {
     if let snapshot {
-      VStack(alignment: .leading, spacing: 2) {
-        Text(headerTitle(snapshot))
-          .font(.custom(uiFontBold, size: 13 * pashtoGlyphScale))
-          .lineLimit(1)
-          .minimumScaleFactor(0.7)
-        if !sunriseTime(snapshot).isEmpty {
-          Text(sunriseCell(snapshot))
-            .font(.custom(isPashto ? uiFontBold : uiFontRegular, size: 11 * pashtoGlyphScale))
-            .foregroundColor(.secondary)
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
-        }
-        if let next = nextPrayer(from: snapshot) {
-          Text("\(label(next)) \(prayerTime(next))")
-            .font(.custom(uiFontBold, size: 12 * pashtoGlyphScale))
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
+      let cells = accessoryGridCells(from: snapshot)
+      VStack(spacing: 1) {
+        ForEach(0..<3, id: \.self) { row in
+          HStack(spacing: 4) {
+            ForEach(0..<2, id: \.self) { col in
+              let index = row * 2 + col
+              if index < cells.count {
+                Text(cells[index])
+                  .font(.custom(accessoryFontBold, size: 11))
+                  .lineLimit(1)
+                  .minimumScaleFactor(0.55)
+                  .allowsTightening(true)
+                  .frame(maxWidth: .infinity, alignment: .leading)
+              }
+            }
+          }
         }
       }
-      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.horizontal, 4)
+      .padding(.vertical, 3)
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
       .environment(\.layoutDirection, isLatin ? .leftToRight : .rightToLeft)
     } else {
       Text("عبادت")
-        .font(.custom(uiFontBold, size: 13))
+        .font(.custom(accessoryFontBold, size: 13))
+        .padding(4)
     }
   }
 
@@ -347,26 +372,64 @@ struct PrayerTimesWidgetView: View {
     if let snapshot, let next = nextPrayer(from: snapshot) {
       VStack(spacing: 1) {
         Text(label(next))
-          .font(.custom(uiFontBold, size: 10))
+          .font(.custom(accessoryFontBold, size: 10))
           .lineLimit(1)
           .minimumScaleFactor(0.62)
           .allowsTightening(true)
         Text(prayerTime(next))
-          .font(.custom(uiFontBold, size: 12))
+          .font(.custom(accessoryFontBold, size: 12))
           .lineLimit(1)
           .minimumScaleFactor(0.7)
       }
+      .padding(2)
       .environment(\.layoutDirection, isLatin ? .leftToRight : .rightToLeft)
     } else if let snapshot, !sunriseTime(snapshot).isEmpty {
       Text(sunriseTime(snapshot))
-        .font(.custom(uiFontBold, size: 12))
+        .font(.custom(accessoryFontBold, size: 12))
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .padding(2)
+        .environment(\.layoutDirection, isLatin ? .leftToRight : .rightToLeft)
+    } else {
+      Text("عبادت")
+        .font(.custom(accessoryFontBold, size: 11))
+        .padding(2)
+    }
+  }
+
+  @ViewBuilder
+  private var accessoryInline: some View {
+    if let snapshot {
+      Text(accessoryInlineText(from: snapshot))
+        .font(.custom(accessoryFontBold, size: 12))
         .lineLimit(1)
         .minimumScaleFactor(0.7)
         .environment(\.layoutDirection, isLatin ? .leftToRight : .rightToLeft)
     } else {
       Text("عبادت")
-        .font(.custom("Vazirmatn-Bold", size: 11))
+        .font(.custom(accessoryFontBold, size: 12))
     }
+  }
+
+  /// Sunrise plus the five daily prayers in reading order for a 3×2 grid.
+  private func accessoryGridCells(from snapshot: WidgetSnapshot) -> [String] {
+    var cells: [String] = []
+    let sunrise = sunriseCell(snapshot)
+    if !sunrise.isEmpty { cells.append(sunrise) }
+    for prayer in snapshot.prayers {
+      cells.append("\(label(prayer)) \(prayerTime(prayer))")
+    }
+    return cells
+  }
+
+  private func accessoryInlineText(from snapshot: WidgetSnapshot) -> String {
+    let sunrise = sunriseCell(snapshot)
+    if let next = nextPrayer(from: snapshot) {
+      let nextLine = "\(label(next)) \(prayerTime(next))"
+      if sunrise.isEmpty { return nextLine }
+      return "\(sunrise) · \(nextLine)"
+    }
+    return sunrise.isEmpty ? "عبادت" : sunrise
   }
 
   private var emptyState: some View {
@@ -500,14 +563,27 @@ private struct PrayerChipView: View {
 }
 
 private extension View {
+  /// Home-screen medium keeps the themed gradient. Lock-screen accessories
+  /// stay vibrant via AccessoryWidgetBackground — a solid fill breaks the
+  /// system mask and hides the widget from the lock-screen gallery.
   @ViewBuilder
-  func ifAvailableWidgetBackground(_ background: LinearGradient) -> some View {
-    if #available(iOSApplicationExtension 17.0, *) {
-      self.containerBackground(for: .widget) {
-        background
+  func widgetFamilyBackground(isAccessory: Bool, homeGradient: LinearGradient) -> some View {
+    if isAccessory {
+      if #available(iOSApplicationExtension 17.0, *) {
+        self.containerBackground(for: .widget) {
+          AccessoryWidgetBackground()
+        }
+      } else if #available(iOSApplicationExtension 16.0, *) {
+        self.background(AccessoryWidgetBackground())
+      } else {
+        self
       }
-    } else {
+    } else if #available(iOSApplicationExtension 17.0, *) {
       self
+        .containerBackground(for: .widget) { homeGradient }
+        .background(homeGradient)
+    } else {
+      self.background(homeGradient)
     }
   }
 }

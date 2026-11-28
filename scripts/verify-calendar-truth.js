@@ -89,6 +89,23 @@ for (const [dateKey, day] of [
     `${dateKey}: expected ${day} Rabi al-Thani 1448, got ${truth.hijri.day}/${truth.hijri.month}/${truth.hijri.year}`);
 }
 
+for (const [dateKey, month, day] of [
+  ['2026-11-12', 6, 1],
+  ['2026-11-25', 6, 14],
+  ['2026-11-26', 6, 15],
+  ['2026-11-27', 6, 16],
+]) {
+  const hijri = getCalendarTruth(new Date(`${dateKey}T12:00:00+04:30`)).hijri;
+  assert(hijri.year === 1448 && hijri.month === month && hijri.day === day,
+    `${dateKey}: expected Jumada al-Thani ${day}/1448, got ${hijri.day}/${hijri.month}/${hijri.year}`);
+}
+
+const correctedDate = new Date('2026-11-26T12:00:00+04:30');
+assert(getCalendarTruth(correctedDate, 1).hijri.day === 16,
+  'positive user Hijri offset was not applied on top of the Afghan correction');
+assert(getCalendarTruth(correctedDate, -1).hijri.day === 14,
+  'negative user Hijri offset was not applied on top of the Afghan correction');
+
 for (const [dateKey, year, month, day] of [
   ['2026-02-17', 1447, 8, 29],
   ['2026-02-18', 1447, 9, 1],

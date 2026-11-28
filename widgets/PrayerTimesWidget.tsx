@@ -339,7 +339,7 @@ export function PrayerTimesWidget({ snapshot, width = 320, height = 110 }: Praye
         ? 'الشروق'
         : isPashto
           ? 'لمر'
-          : 'طلوع';
+          : 'طلوع آفتاب';
 
   const solarDisplay = shamsiLabel || snapshot.shamsiDisplay || '';
   const gregorianText = gregorianCell(snapshot.gregorianDisplay || '', language);

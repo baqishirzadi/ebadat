@@ -58,6 +58,8 @@ export interface PrayerSection {
   qunoot_arabic?: string;
   qunoot_dari?: string;
   qunoot_pashto?: string;
+  qunoot_english?: string;
+  qunoot_turkish?: string;
   for_adult?: { arabic?: string; translation_dari?: string; translation_pashto?: string };
   for_child?: { arabic?: string; translation_dari?: string; translation_pashto?: string };
   response_arabic?: string;
