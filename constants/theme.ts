@@ -264,8 +264,8 @@ export type DariFontFamily = 'vazirmatn' | 'amiri';
 export type PashtoFontFamily = 'naskh' | 'amiri';
 
 // Font configuration
-/** Indo-Pak 16-line mushaf faces. Kept separate from the translation-reader fonts. */
-export type HifzFontFamily = 'amiriQuran' | 'scheherazade';
+/** The Qudratullah Indo-Pak 15-line mushaf face. Kept separate from translation fonts. */
+export type HifzFontFamily = 'indopak';
 
 export const HifzFonts: Record<HifzFontFamily, {
   name: string;
@@ -273,17 +273,11 @@ export const HifzFonts: Record<HifzFontFamily, {
   displayName: string;
   displayNameDari: string;
 }> = {
-  amiriQuran: {
-    name: 'AmiriQuran',
-    iosName: 'Amiri Quran',
-    displayName: 'Amiri Quran',
-    displayNameDari: 'امیری قرآن',
-  },
-  scheherazade: {
-    name: 'ScheherazadeNew',
-    iosName: 'Scheherazade New',
-    displayName: 'Uthmani Taha',
-    displayNameDari: 'عثمان طه',
+  indopak: {
+    name: 'IndopakNastaleeqQUL',
+    iosName: 'AlQuran IndoPak by QuranWBW',
+    displayName: 'IndoPak Nastaleeq',
+    displayNameDari: 'نستعلیق هندوپاک',
   },
 };
 

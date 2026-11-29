@@ -82,6 +82,7 @@ class MainApplication : Application(), ReactApplication {
     ReactFontManager.getInstance().addCustomFont(this, "NotoNastaliqUrdu", R.font.xml_noto_nastaliq_urdu)
     ReactFontManager.getInstance().addCustomFont(this, "NotoNaskhArabic-Regular", R.font.xml_noto_naskh_arabic)
     ReactFontManager.getInstance().addCustomFont(this, "NotoNaskhArabic-Bold", R.font.xml_noto_naskh_arabic_bold)
+    ReactFontManager.getInstance().addCustomFont(this, "IndopakNastaleeqQUL", R.font.xml_indopak_nastaleeq_qul)
     // @generated end xml-fonts-init
     ReactFontManager.getInstance().addCustomFont(this, "AmiriQuran", R.font.xml_amiri_quran)
     DefaultNewArchitectureEntryPoint.releaseLevel = try {

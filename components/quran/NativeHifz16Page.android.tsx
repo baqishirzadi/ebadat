@@ -21,6 +21,7 @@ type NativeHifz16PageProps = ViewProps & {
   accentColor: string;
   contentTop: number;
   contentBottom: number;
+  lineCount: number;
   fontFamily?: string;
   activeSurah?: number;
   activeAyah?: number;
@@ -71,6 +72,7 @@ export const NativeHifz16Page = memo(function NativeHifz16Page({
       // native view converts them to physical pixels before drawing.
       contentTop={contentTop}
       contentBottom={contentBottom}
+      lineCount={page.lines.length}
       fontFamily={fontFamily}
       activeSurah={activePlayingSurah ?? 0}
       activeAyah={activePlayingAyah ?? 0}

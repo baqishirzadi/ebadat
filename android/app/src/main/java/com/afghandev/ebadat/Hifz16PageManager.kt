@@ -17,6 +17,7 @@ class Hifz16PageManager : SimpleViewManager<Hifz16PageView>() {
   @ReactProp(name = "accentColor") fun setAccentColor(view: Hifz16PageView, value: String?) = view.setAccentColor(value)
   @ReactProp(name = "contentTop") fun setContentTop(view: Hifz16PageView, value: Float) = view.setTopInset(value)
   @ReactProp(name = "contentBottom") fun setContentBottom(view: Hifz16PageView, value: Float) = view.setBottomInset(value)
+  @ReactProp(name = "lineCount") fun setLineCount(view: Hifz16PageView, value: Int) = view.setLineCount(value)
   @ReactProp(name = "activeSurah") fun setActiveSurah(view: Hifz16PageView, value: Int) = view.setActiveSurah(value.takeIf { it > 0 })
   @ReactProp(name = "activeAyah") fun setActiveAyah(view: Hifz16PageView, value: Int) = view.setActiveAyah(value.takeIf { it > 0 })
 

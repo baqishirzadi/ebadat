@@ -10,7 +10,7 @@ import { isRtlLanguage } from '@/utils/i18n/languages';
 
 export default function QuranLayout() {
   const language = useAppLanguage();
-  // Covers the reader in translation and 16-line mode, and the juz page.
+  // Covers the reader in translation and fixed 15-line mode, and the juz page.
   usePortraitLock();
   return (
     <Stack

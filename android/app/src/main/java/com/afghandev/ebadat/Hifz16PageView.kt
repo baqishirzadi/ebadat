@@ -25,7 +25,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * A fixed 16-row Indo-Pak mushaf page.  The previous JS layout measured every
+ * A fixed-row Indo-Pak mushaf page.  The previous JS layout measured every
  * visible line repeatedly, which made pages reflow on Android.  Canvas owns
  * shaping, fitting and drawing here, so one page is drawn in one native pass.
  */
@@ -69,8 +69,10 @@ class Hifz16PageView(context: Context) : View(context) {
   private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
   private var topInset = 0f
   private var bottomInset = 0f
+  private var lineCount = 15
   private val amiriTypeface: Typeface = Typeface.createFromAsset(context.assets, "fonts/AmiriQuran-Regular.ttf")
   private val scheherazadeTypeface: Typeface = Typeface.createFromAsset(context.assets, "fonts/ScheherazadeNew-Regular.ttf")
+  private val indopakTypeface: Typeface = Typeface.createFromAsset(context.assets, "fonts/IndopakNastaleeq-QUL.ttf")
   private var maxTatweelPerWord = 4
 
   init {
@@ -84,8 +86,19 @@ class Hifz16PageView(context: Context) : View(context) {
 
   fun setFontFamily(family: String?) {
     val scheherazade = family == "ScheherazadeNew"
-    val cap = if (scheherazade) 8 else 4
-    val next = if (scheherazade) scheherazadeTypeface else amiriTypeface
+    val indopak = family == "IndopakNastaleeqQUL"
+    // Qudratullah's source layout already contains the approved word breaks.
+    // Adding synthetic kashida here would alter its printed line geometry.
+    val cap = when {
+      indopak -> 0
+      scheherazade -> 8
+      else -> 4
+    }
+    val next = when {
+      indopak -> indopakTypeface
+      scheherazade -> scheherazadeTypeface
+      else -> amiriTypeface
+    }
     if (arabicPaint.typeface === next && maxTatweelPerWord == cap) return
     arabicPaint.typeface = next
     maxTatweelPerWord = cap
@@ -157,6 +170,13 @@ class Hifz16PageView(context: Context) : View(context) {
     invalidate()
   }
 
+  fun setLineCount(value: Int) {
+    val normalized = value.coerceIn(1, 32)
+    if (lineCount == normalized) return
+    lineCount = normalized
+    invalidate()
+  }
+
   fun setActiveSurah(value: Int?) {
     if (highlightSurah == value) return
     highlightSurah = value
@@ -200,7 +220,7 @@ class Hifz16PageView(context: Context) : View(context) {
 
     val textTop = outerTop + 30f * density
     val textBottom = outerBottom - 5f * density
-    val rowHeight = (textBottom - textTop) / 16f
+    val rowHeight = (textBottom - textTop) / lineCount.toFloat()
     if (rowHeight <= 0f) return
     // Pages 1–2 sit inside the dedication page's floral frame, which React
     // Native draws over this view. The insets must match Hifz16View's OPENING_* values.
@@ -239,7 +259,7 @@ class Hifz16PageView(context: Context) : View(context) {
 
     for (line in lines) {
       if (line.type == "spacer" || line.text.isBlank()) continue
-      val top = openingRows[line.number] ?: (textTop + (line.number - 1).coerceIn(0, 15) * rowHeight)
+      val top = openingRows[line.number] ?: (textTop + (line.number - 1).coerceIn(0, lineCount - 1) * rowHeight)
       val bottom = top + rowHeight
 
       val lineSize = when (line.type) {
@@ -272,6 +292,7 @@ class Hifz16PageView(context: Context) : View(context) {
       arabicPaint.textAlign = if (centered) Paint.Align.CENTER else Paint.Align.RIGHT
       val stretched = when {
         line.type != "ayah" -> line.text
+        maxTatweelPerWord == 0 -> line.text
         centered -> HifzKashidaPolicy.apply(line.text, 0)
         else -> stretchToWidth(line.text, textWidth)
       }
@@ -313,7 +334,7 @@ class Hifz16PageView(context: Context) : View(context) {
   private fun openingRowSpan(line: Line): Float =
     if (line.type == "basmallah") 1f + OPENING_BASMALLAH_GAP else 1f
 
-  /** Surah headings that the 16-line source left without their own bismillah row. */
+  /** Surah headings that the fixed-line source left without their own bismillah row. */
   private fun needsInlineBismillah(line: Line): Boolean {
     if (line.type != "surah_name") return false
     val surah = line.surah ?: return false

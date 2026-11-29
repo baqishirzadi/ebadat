@@ -1,4 +1,8 @@
-# Quran tab — 16-line reader bug report
+# Archived — former 16-line reader bug report
+
+> The 16-line Taj layout and its source files were replaced by the Qudratullah
+> 15-line layout in November 2026. This report is retained only as historical
+> context; do not restore `data/hifz16-pages.json` or act on its page counts.
 
 Device where this is visible: Samsung Galaxy S24 Ultra, `adb` serial `R3CWC0ACVRT`, screen 1440×3120. Package `com.afghandev.ebadat`. Debug APK only. Do not build an AAB. Do not wipe app data. Do not discard unrelated uncommitted git changes.
 

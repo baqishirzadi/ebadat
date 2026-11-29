@@ -1,5 +1,5 @@
 /**
- * Fixed 16-line Indo-Pak hifz page reader (no translation).
+ * Fixed 15-line Qudratullah Indo-Pak mushaf reader (no translation).
  * One ayah font size per page; short lines stretch with measured kashida.
  * Pages 1–2 use a repeating green–blue floral tazhib border with a surah cartouche.
  */
@@ -44,6 +44,7 @@ import {
     findHifzJuzStartAyah,
     getHifzSurahStartPage,
     HIFZ16_PAGE_COUNT,
+    HIFZ16_LINES_PER_PAGE,
     hifzAyahVisibleLengthOnPage,
     hifzPageContainsAyah,
     listHifzPagesForAyah,
@@ -88,7 +89,7 @@ function mushafFontValue(id: HifzFontFamily): HifzMushafFontValue {
   return { id, family: getHifzFontFamily(id), metrics: hifzFaceMetrics(id) };
 }
 
-const HifzMushafFontContext = React.createContext<HifzMushafFontValue>(mushafFontValue('amiriQuran'));
+const HifzMushafFontContext = React.createContext<HifzMushafFontValue>(mushafFontValue('indopak'));
 
 function useHifzMushafFont(): HifzMushafFontValue {
   return React.useContext(HifzMushafFontContext);
@@ -259,7 +260,7 @@ function kashidaCacheKey(
   bodySlot = 0,
   gapReserve = 0,
   padTotal = AYAH_PAD_TOTAL,
-  fontId: HifzFontFamily = 'amiriQuran',
+  fontId: HifzFontFamily = 'indopak',
 ): string {
   // Face is part of the key so a switch does not reuse the other face's stretch.
   return `v40:${fontId}:${pageNumber}:${lineNumber}:${contentWidth}:${fontSize}:${markerWidth}:${bodySlot}:r${gapReserve}:p${padTotal}`;
@@ -338,12 +339,12 @@ type Props = {
   onPlayAyah?: (surah: number, ayah: number) => void;
   /** Visible page's play target (for dock play/bookmark). */
   onVisiblePositionChange?: (surahNumber: number, ayahNumber: number, pageNumber: number) => void;
-  /** Opens the 16-line reading settings, including the mushaf font. */
+  /** Opens the fixed 15-line reading settings, including the mushaf font. */
   onSettingsPress?: () => void;
 };
 
 function isOpeningPage(_page: number) {
-  // Pages 1–2 use the same slim 16-line frame as the rest of the mushaf.
+  // Pages 1–2 use the same slim fixed-line frame as the rest of the mushaf.
   return false;
 }
 
@@ -1896,7 +1897,7 @@ type HifzPageLayout = {
 
 /**
  * Android used to mount a measurement state machine for every visible line.
- * The 16-line source is static, so a conservative page-wide calculation is
+ * The fixed-line source is static, so a conservative page-wide calculation is
  * both safer and much faster: each line paints once and never settles again.
  */
 const pageLayoutCache = new Map<string, HifzPageLayout>();
@@ -2036,7 +2037,7 @@ const HifzOpeningOrnament = memo(function HifzOpeningOrnament({
   const frameHeight = Math.floor(pageHeight - contentPaddingTop - contentPaddingBottom);
   if (frameWidth <= 0 || frameHeight <= 0) return null;
 
-  const rowHeight = (pageHeight - contentPaddingTop - contentPaddingBottom - NATIVE_ROW_CHROME) / 16;
+  const rowHeight = (pageHeight - contentPaddingTop - contentPaddingBottom - NATIVE_ROW_CHROME) / HIFZ16_LINES_PER_PAGE;
   // Same block on page 1 and page 2, so the flowers do not move when the page turns.
   const areaTop = OPENING_TEXT_TOP;
   const areaBottom = frameHeight - OPENING_TEXT_BOTTOM;
@@ -2244,7 +2245,7 @@ const HifzDedicationPage = memo(function HifzDedicationPage({
   );
 });
 
-/** Printed dua of completing the Quran, with the same harakat as the 16-line mushaf. */
+/** Printed dua of completing the Quran, with the same harakat as the fixed-line mushaf. */
 const KHATM_TITLE = 'دُعَآءُ خَتْمِ الْقُرْاٰنِ';
 const KHATM_BODY =
   'صَدَقَ اللّٰهُ الْعَلِیُّ الْعَظِیْمُ ○ وَصَدَقَ رَسُوْلُهُ النَّبِیُّ الْكَرِیْمُ ○ وَنَحْنُ عَلَیْ ذٰلِكَ مِنَ الشّٰهِدِیْنَ ○ رَبَّنَا تَقَبَّلْ مِنَّا اِنَّكَ اَنْتَ السَّمِیْعُ الْعَلِیْمُ ○ اَللّٰهُمَّ ارْزُقْنَا بِكُلِّ حَرْفٍ مِّنَ الْقُرْاٰنِ حَلَاوَةً وَبِكُلِّ جُزْءٍ مِّنَ الْقُرْاٰنِ جَزَآءً اَللّٰهُمَّ ارْزُقْنَا بِالْاَلِفِ اُلْفَةً وَبِالْبَآءِ بَرَكَةً وَبِالتَّآءِ تَوْبَةً وَبِالثَّآءِ ثَوَابًا وَبِالْجِیْمِ جَمَالًا وَبِالْحَآءِ حِكْمَةً وَبِالْخَآءِ خَیْرًا وَبِالدَّالِ دَلِیْلًا وَبِالذَّالِ ذَكَآءً وَبِالرَّآءِ رَحْمَةً وَبِالزَّایِ زَكٰوةً وَبِالسِّیْنِ سَعَادَةً وَبِالشِّیْنِ شِفَآءً وَبِالصَّادِ صِدْقًا وَبِالضَّادِ ضِیَآءً وَبِالطَّآءِ طَرَاوَةً وَبِالظَّآءِ ظَفَرًا وَبِالْعَیْنِ عِلْمًا وَبِالْغَیْنِ غِنًی وَبِالْفَآءِ فَلَاحًا وَبِالْقَافِ قُرْبَةً وَبِالْكَافِ كَرَامَةً وَبِاللَّامِ لُطْفًا وَبِالْمِیْمِ مَوْعِظَةً وَبِالنُّوْنِ نُوْرًا وَبِالْوَاوِ وُصْلَةً وَبِالْهَآءِ هِدَایَةً وَبِالْیَآءِ یَقِیْنًا ○ اَللّٰهُمَّ انْفَعْنَا بِالْقُرْاٰنِ الْعَظِیْمِ ○ وَارْفَعْنَا بِالْاٰیَاتِ وَالذِّكْرِ الْحَكِیْمِ ○ وَتَقَبَّلْ مِنَّا قِرَآءَتَنَا وَتَجَاوَزْ عَنَّا مَا كَانَ فِیْ تِلَاوَةِ الْقُرْاٰنِ مِنْ خَطَاٍ اَوْ نِسْیَانٍ اَوْ تَحْرِیْفِ كَلِمَةٍ عَنْ مَّوَاضِعِهَا اَوْ تَقْدِیْمٍ اَوْ تَاْخِیْرٍ اَوْ زِیَادَةٍ اَوْ نُقْصَانٍ اَوْ تَاْوِیْلٍ عَلَیْ غَیْرِ مَا اَنْزَلْتَهُ عَلَیْهِ اَوْ شَكٍّ اَوْ سَهْوٍ اَوْ سُوْٓءِ اِلْحَانٍ اَوْ تَعْجِیْلٍ عِنْدَ تِلَاوَةِ الْقُرْاٰنِ اَوْ كَسَلٍ اَوْ سُرْعَةٍ اَوْ وَقْفٍ بِغَیْرِ وُقُوْفٍ اَوْ اِدْغَامٍ بِغَیْرِ مُدْغَمٍ اَوْ اِظْهَارٍ بِغَیْرِ بَیَانٍ اَوْ مَدٍّ اَوْ تَقْدِیْمٍ اَوْ هَمْزَةٍ اَوْ جَزْمٍ اَوْ اِعْرَابٍ بِغَیْرِ مَا كَتَبَهُ اَوْ قِلَّةِ رَغْبَةٍ وَّرَهْبَةٍ عِنْدَ اٰیَةِ الرَّحْمَةِ وَاٰیَةِ الْعَذَابِ فَاغْفِرْ لَنَا رَبَّنَا وَاكْتُبْنَا مَعَ الشّٰهِدِیْنَ ○ اَللّٰهُمَّ نَوِّرْ قُلُوْبَنَا بِالْقُرْاٰنِ وَزَیِّنْ اَخْلَاقَنَا بِالْقُرْاٰنِ وَنَجِّنَا مِنَ النَّارِ بِالْقُرْاٰنِ وَاَدْخِلْنَا فِی الْجَنَّةِ بِالْقُرْاٰنِ اَللّٰهُمَّ اجْعَلِ الْقُرْاٰنَ لَنَا فِی الدُّنْیَا قَرِیْنًا وَفِی الْقَبْرِ مُؤْنِسًا وَعَلَی الصِّرَاطِ نُوْرًا وَفِی الْجَنَّةِ رَفِیْقًا وَمِنَ النَّارِ سِتْرًا وَّحِجَابًا وَاِلَی الْخَیْرَاتِ كُلِّهَا دَلِیْلًا فَاكْتُبْنَا عَلَی الرَّشَادِ وَارْزُقْنَا اَدَآءَهُ بِالْقَلْبِ وَاللِّسَانِ وَحُبَّ الْخَیْرِ وَالسَّعَادَةِ وَالْبِشَارَةِ مِنَ الْاِیْمَانِ ○ وَصَلّٰی اللّٰهُ تَعَالٰی عَلٰی خَیْرِ خَلْقِهٖ مُحَمَّدٍ وَّاٰلِهٖ وَاَصْحٰبِهٖ وَاَتْبَاعِهٖ اَجْمَعِیْنَ ○ اٰمِیْنَ ○';

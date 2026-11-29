@@ -1,5 +1,5 @@
 /**
- * Idle bottom dock for the 16-line reader — play and bookmark before audio opens.
+ * Idle bottom dock for the fixed 15-line reader — play and bookmark before audio opens.
  */
 
 import React, { useCallback } from 'react';

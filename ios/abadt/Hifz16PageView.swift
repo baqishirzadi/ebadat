@@ -2,7 +2,7 @@ import UIKit
 import CoreText
 
 /**
- * Indo-Pak 16-line page drawn with Core Text. React Native Text cannot
+ * Fixed-line Indo-Pak page drawn with Core Text. React Native Text cannot
  * lengthen Arabic joins on iOS; CTLineCreateJustifiedLine uses the font's
  * kashida, and leftover width is filled with tatweel measured in Core Text.
  * Surah names stay inside the heading band, pause marks sit above the
@@ -77,6 +77,7 @@ final class Hifz16PageView: UIView {
   private var accentColor = UIColor(red: 14 / 255, green: 107 / 255, blue: 79 / 255, alpha: 1)
   private var topInset: CGFloat = 0
   private var bottomInset: CGFloat = 0
+  private var lineCount: CGFloat = 15
   private var fontFamily = "Amiri Quran"
   private var highlightSurah = 0
   private var highlightAyah = 0
@@ -149,6 +150,11 @@ final class Hifz16PageView: UIView {
     setNeedsDisplay()
   }
 
+  @objc func setLineCount(_ value: NSNumber?) {
+    lineCount = CGFloat(min(max(value?.intValue ?? 15, 1), 32))
+    setNeedsDisplay()
+  }
+
   @objc func setActiveSurah(_ value: NSNumber?) {
     highlightSurah = value?.intValue ?? 0
     setNeedsDisplay()
@@ -181,7 +187,7 @@ final class Hifz16PageView: UIView {
 
     let textTop = opening ? outerTop + 8 : outerTop + 30
     let textBottom = outerBottom - 6
-    let rowHeight = (textBottom - textTop) / 16
+    let rowHeight = (textBottom - textTop) / lineCount
     guard rowHeight > 8 else { return }
 
     let textLeft: CGFloat = opening ? 44 : left + 9
@@ -269,7 +275,9 @@ final class Hifz16PageView: UIView {
       var prepared = line.type == "ayah"
         ? prepareAyahLine(line.text)
         : PreparedAyah(text: line.text, columns: [], maddaAnchors: [], smallMeemAnchors: [], highMeemAnchors: [])
-      if line.type == "ayah" && !centered {
+      // The imported Qudratullah layout already fixes every word break.
+      // Re-applying synthetic kashida would change the printed geometry.
+      if line.type == "ayah" && !centered && !fontFamily.lowercased().contains("indopak") {
         prepared = stretchPrepared(prepared, font: font, width: textWidth)
       }
 
@@ -877,6 +885,7 @@ final class Hifz16PageView: UIView {
 
   private func resolvedFontName() -> String {
     if UIFont(name: fontFamily, size: 16) != nil { return fontFamily }
+    if fontFamily.lowercased().contains("indopak") { return "AlQuran IndoPak by QuranWBW" }
     if fontFamily.lowercased().contains("scheherazade") { return "Scheherazade New" }
     return "Amiri Quran"
   }

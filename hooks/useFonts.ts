@@ -14,9 +14,9 @@ const IOS_QURAN_FONT_FAMILIES = {
 /**
  * Get the actual font family name for Quran text
  */
-/** Family name for the 16-line mushaf. Not used by the translation reader. */
+/** Family name for the fixed 15-line mushaf. Not used by the translation reader. */
 export function getHifzFontFamily(fontKey: HifzFontFamily | undefined): string {
-  const face = fontKey && HifzFonts[fontKey] ? HifzFonts[fontKey] : HifzFonts.amiriQuran;
+  const face = fontKey && HifzFonts[fontKey] ? HifzFonts[fontKey] : HifzFonts.indopak;
   return Platform.OS === 'ios' ? face.iosName : face.name;
 }
 

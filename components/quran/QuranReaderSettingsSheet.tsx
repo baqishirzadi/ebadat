@@ -15,7 +15,7 @@ import { QuranText } from './QuranText';
 interface QuranReaderSettingsSheetProps {
   visible: boolean;
   onClose: () => void;
-  /** Hide controls that cannot change the fixed 16-line Hafiz page geometry. */
+  /** Hide controls that cannot change the fixed 15-line mushaf geometry. */
   fixedMushaf?: boolean;
 }
 
@@ -29,8 +29,7 @@ const PAGE_TONES: { id: QuranPageTone; colors: string[] }[] = [
 ];
 const TRANSLATIONS = ['none', 'dari', 'pashto', 'turkish', 'english'] as const;
 const HIFZ_FONT_LABELS: Record<HifzFontFamily, UiMessageKey> = {
-  amiriQuran: 'quran.reader.hifzFont.amiriQuran',
-  scheherazade: 'quran.reader.hifzFont.scheherazade',
+  indopak: 'quran.reader.hifzFont.indopak',
 };
 const BISMILLAH = 'بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ';
 const FONT_SAMPLE = 'بِسْمِ اللَّهِ';

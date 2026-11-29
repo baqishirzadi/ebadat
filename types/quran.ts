@@ -85,9 +85,9 @@ export interface UserPreferences {
   /** One-time migration marker for the small translation size default. */
   translationDefaultsVersion: number;
   viewMode: ViewMode;
-  /** Indo-Pak 16-line hifz mushaf (no translation). */
+  /** Qudratullah Indo-Pak 15-line mushaf (no translation). Legacy key retained for stored settings. */
   hifz16Line: boolean;
-  /** Face used only by the 16-line mushaf. Independent of `quranFont`. */
+  /** Face used only by the fixed 15-line mushaf. Independent of `quranFont`. */
   hifzFont: import('../constants/theme').HifzFontFamily;
   /** One-time migration marker for the restored primary Hafiz reader. */
   hifz16DefaultVersion: number;

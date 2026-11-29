@@ -1,10 +1,10 @@
 /**
- * Indo-Pak 16-line (Taj Company) hifz mushaf helpers.
- * Page numbers here are 1–548 and must not be mixed with Madani 1–604 pages.
+ * Indo-Pak 15-line (Qudratullah) fixed mushaf helpers.
+ * Page numbers here are 1–610 and must not be mixed with Madani 1–604 pages.
  */
 
-import hifzMeta from '@/data/hifz16-meta.json';
-import hifzPages from '@/data/hifz16-pages.json';
+import hifzMeta from '@/data/hifz15-meta.json';
+import hifzPages from '@/data/hifz15-pages.json';
 import { splitAyahSpans, visibleLength } from '@/utils/hifzKashida';
 
 export type HifzLineType = 'ayah' | 'surah_name' | 'basmallah' | 'spacer';
@@ -43,8 +43,8 @@ const payload = hifzPages as HifzPayload;
 const meta = hifzMeta as HifzMeta;
 
 /**
- * The 16-line reader navigates these relationships constantly while audio is
- * playing. Build them once with the bundled data instead of walking all 548
+ * The fixed 15-line reader navigates these relationships constantly while audio is
+ * playing. Build them once with the bundled data instead of walking all 610
  * pages for every position update.
  */
 const pageByNumber = new Map<number, HifzPage>();
@@ -89,6 +89,9 @@ for (const page of payload.pages) {
 
 export const HIFZ16_PAGE_COUNT = payload.pageCount;
 export const HIFZ16_LINES_PER_PAGE = payload.linesPerPage;
+/** Preferred names for the Qudratullah 15-line layout. */
+export const HIFZ15_PAGE_COUNT = payload.pageCount;
+export const HIFZ15_LINES_PER_PAGE = payload.linesPerPage;
 
 export function getHifzPage(pageNumber: number): HifzPage | null {
   return pageByNumber.get(pageNumber) ?? null;
@@ -98,17 +101,17 @@ export function getHifzSurahStartPage(surahNumber: number): number {
   return firstPageBySurah.get(surahNumber) ?? meta.surahFirstPage[String(surahNumber)] ?? 1;
 }
 
-/** First page of a juz in the 16-line mushaf (1–30). */
+/** First page of a juz in the fixed 15-line mushaf (1–30). */
 export function findHifzJuzStartPage(juzNumber: number): number | null {
   return juzPageRanges.get(juzNumber)?.start ?? null;
 }
 
-/** First and last 16-line page of a juz (1–30). */
+/** First and last fixed 15-line page of a juz (1–30). */
 export function getHifzJuzPageRange(juzNumber: number): { start: number; end: number } | null {
   return juzPageRanges.get(juzNumber) ?? null;
 }
 
-/** Surah and ayah that open the start of a juz in the 16-line reader. */
+/** Surah and ayah that open the start of a juz in the fixed 15-line reader. */
 export function findHifzJuzStartAyah(
   juzNumber: number
 ): { surah: number; ayah: number; page: number } | null {

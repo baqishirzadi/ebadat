@@ -49,7 +49,7 @@ const DEFAULT_PREFERENCES: UserPreferences = {
   translationDefaultsVersion: TRANSLATION_DEFAULTS_TARGET,
   viewMode: 'scroll',
   hifz16Line: true,
-  hifzFont: 'amiriQuran',
+  hifzFont: 'indopak',
   hifz16DefaultVersion: HIFZ16_DEFAULT_TARGET,
   showTranslation: 'dari',
   autoPlayAudio: true,
@@ -457,12 +457,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (!isValidHifzFontFamily(preferences.hifzFont)) {
         preferences = {
           ...preferences,
-          hifzFont: 'amiriQuran',
+          hifzFont: 'indopak',
         };
         preferencesNormalized = true;
       }
 
-      // Restore the 16-line Hafiz mushaf for existing readers once. A later
+      // Restore the fixed 15-line Qudratullah mushaf for existing readers once. A later
       // switch to Translation is saved normally and is never overridden again.
       const hifz16DefaultVersion = Number(hifz16DefaultVersionJson || 0);
       const needsHifz16DefaultMigration =

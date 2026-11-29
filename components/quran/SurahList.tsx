@@ -140,7 +140,7 @@ function themeGlassFill(tint: string): string {
   return `rgba(${lift(r)}, ${lift(g)}, ${lift(b)}, 0.94)`;
 }
 
-/** Juz / surah / 16-line / translation. The selected side uses the theme tint. */
+/** Juz / surah / fixed 15-line / translation. The selected side uses the theme tint. */
 function GlassSegment({
   options,
   direction,

@@ -102,7 +102,7 @@ export default function QuranReaderScreen() {
         : normalizedJumpParam === 'search_exact'
           ? 'search_exact'
           : 'default';
-  // The 16-line page does not use the translation file. Parsing it here, especially
+  // The fixed 15-line page does not use the translation file. Parsing it here, especially
   // Baqarah, blocked the first paint of the mushaf.
   const surah = useMemo(
     () => (hifz16Line ? undefined : getSurah(surahNumber)),
@@ -254,7 +254,7 @@ export default function QuranReaderScreen() {
       snapshot.isActive && snapshot.scopeType != null && snapshot.surah > 0 && snapshot.ayah > 0;
     const isMatchingSurah = hasAudioPosition && snapshot.surah === surahNumber;
     // A surah opened from the list stays on its own page. Audio from another
-    // surah pulls the 16-line reader only when this screen started it.
+    // surah pulls the fixed 15-line reader only when this screen started it.
     const hifzFollows = hifz16Line && hasAudioPosition && isFollowedSurah(snapshot.surah);
 
     // Translation keeps the opened surah. Playing a different surah must not
@@ -316,7 +316,7 @@ export default function QuranReaderScreen() {
     }, [navigation, router])
   );
 
-  // Horizontal page turns own both screen edges in the 16-line mushaf; an iOS
+  // Horizontal page turns own both screen edges in the fixed 15-line mushaf; an iOS
   // edge swipe must never also pop the reader or the stack beneath it.
   useEffect(() => {
     const parent = navigation.getParent();

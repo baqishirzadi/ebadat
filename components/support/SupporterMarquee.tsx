@@ -1,3 +1,4 @@
+import { LinearGradient } from 'expo-linear-gradient';
 import Animated, {
   cancelAnimation,
   Easing,
@@ -29,6 +30,9 @@ export function SupporterMarquee({ supporters, title, theme, testID }: Supporter
   const translateX = useSharedValue(0);
   const shouldAnimate = !reduceMotion && viewportWidth > 0 && runWidth > 0;
   const repeatCount = shouldAnimate ? Math.ceil(viewportWidth / runWidth) + 2 : 1;
+  const viewportFill = theme.backgroundSecondary;
+  const edgeClear = viewportFill.length === 7 ? `${viewportFill}00` : 'transparent';
+  const edgeSolid = viewportFill;
 
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: translateX.value }],
@@ -60,31 +64,42 @@ export function SupporterMarquee({ supporters, title, theme, testID }: Supporter
     setRunWidth((current) => (current === nextWidth ? current : nextWidth));
   };
 
-  const renderNameRun = (onLayout?: (event: LayoutChangeEvent) => void) => (
+  const renderNameRun = (runIndex: number, onLayout?: (event: LayoutChangeEvent) => void) => (
     <RtlView
+      key={`run-${runIndex}`}
       onLayout={onLayout}
       style={styles.nameRun}
       accessible={false}
     >
       {supporters.map((supporter, index) => (
-        <React.Fragment key={supporter.id}>
+        <React.Fragment key={`${runIndex}-${supporter.id}`}>
           {index > 0 ? (
             <RtlText
               wrap={false}
               accessible={false}
-              style={[styles.separator, { color: theme.bookmark }]}
+              style={[styles.separator, { color: theme.tint }]}
             >
               ✦
             </RtlText>
           ) : null}
-          <RtlText
-            wrap={false}
-            accessible={false}
-            numberOfLines={1}
-            style={[styles.name, { color: theme.text }]}
+          <View
+            style={[
+              styles.chip,
+              {
+                backgroundColor: `${theme.tint}14`,
+                borderColor: `${theme.tint}28`,
+              },
+            ]}
           >
-            {supporter.displayName}
-          </RtlText>
+            <RtlText
+              wrap={false}
+              accessible={false}
+              numberOfLines={1}
+              style={[styles.name, { color: theme.text }]}
+            >
+              {supporter.displayName}
+            </RtlText>
+          </View>
         </React.Fragment>
       ))}
     </RtlView>
@@ -97,7 +112,7 @@ export function SupporterMarquee({ supporters, title, theme, testID }: Supporter
       accessibilityRole="text"
       accessibilityLabel={`${title}: ${supporters.map((supporter) => supporter.displayName).join(', ')}`}
       onLayout={handleViewportLayout}
-      style={[styles.viewport, { backgroundColor: `${theme.tint}10`, borderColor: theme.cardBorder }]}
+      style={[styles.viewport, { backgroundColor: viewportFill, borderColor: theme.cardBorder }]}
     >
       <Animated.View
         style={[
@@ -107,9 +122,28 @@ export function SupporterMarquee({ supporters, title, theme, testID }: Supporter
         ]}
       >
         {Array.from({ length: repeatCount }, (_, index) =>
-          renderNameRun(index === 0 ? handleRunLayout : undefined),
+          renderNameRun(index, index === 0 ? handleRunLayout : undefined),
         )}
       </Animated.View>
+
+      {shouldAnimate ? (
+        <>
+          <LinearGradient
+            pointerEvents="none"
+            colors={[edgeSolid, edgeClear]}
+            start={{ x: 0, y: 0.5 }}
+            end={{ x: 1, y: 0.5 }}
+            style={[styles.edgeFade, styles.edgeFadeStart]}
+          />
+          <LinearGradient
+            pointerEvents="none"
+            colors={[edgeClear, edgeSolid]}
+            start={{ x: 0, y: 0.5 }}
+            end={{ x: 1, y: 0.5 }}
+            style={[styles.edgeFade, styles.edgeFadeEnd]}
+          />
+        </>
+      ) : null}
     </View>
   );
 }
@@ -118,9 +152,10 @@ const styles = StyleSheet.create({
   viewport: {
     width: '100%',
     borderWidth: 1,
-    borderRadius: BorderRadius.lg,
+    borderRadius: BorderRadius.xl,
     overflow: 'hidden',
     paddingVertical: Spacing.md,
+    position: 'relative',
   },
   track: {
     alignSelf: 'flex-start',
@@ -138,14 +173,34 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     alignSelf: 'flex-start',
     flexShrink: 0,
-    gap: Spacing.md,
-    paddingHorizontal: Spacing.lg,
+    gap: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+  },
+  chip: {
+    borderWidth: 1,
+    borderRadius: BorderRadius.lg,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.xs + 2,
   },
   name: {
     fontFamily: 'Vazirmatn-Bold',
     fontSize: Typography.ui.body,
+    lineHeight: 22,
   },
   separator: {
     fontSize: Typography.ui.caption,
+    opacity: 0.7,
+  },
+  edgeFade: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    width: 28,
+  },
+  edgeFadeStart: {
+    left: 0,
+  },
+  edgeFadeEnd: {
+    right: 0,
   },
 });

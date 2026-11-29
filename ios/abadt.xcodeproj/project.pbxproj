@@ -21,6 +21,7 @@
 		AMRI0BF0W1DG0000000000B1 /* Amiri-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = EAA20087D1EB4669933289B6 /* Amiri-Bold.ttf */; };
 		AMRI0BF0W1DG0000000000R1 /* Amiri-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 25348C55611241EFBD8E0EFC /* Amiri-Regular.ttf */; };
 		AQRN0BF00000000000000001 /* AmiriQuran-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = AQRN0FR00000000000000001 /* AmiriQuran-Regular.ttf */; };
+		1D0F15000000000000000001 /* IndopakNastaleeq-QUL.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 1D0F15000000000000000002 /* IndopakNastaleeq-QUL.ttf */; };
 		B24E2E79751F4483B6CDEB2C /* ScheherazadeNew-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = E336123CAA1B4B59BF86DE6A /* ScheherazadeNew-Bold.ttf */; };
 		B37A6A0FC4628FFA7ACA03C4 /* ExpoModulesProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 005447E1C111337BBF55F6D8 /* ExpoModulesProvider.swift */; };
 		BB2F792D24A3F905000567C9 /* Expo.plist in Resources */ = {isa = PBXBuildFile; fileRef = BB2F792C24A3F905000567C9 /* Expo.plist */; };
@@ -90,6 +91,7 @@
 		A49739E0C47249188274C1F8 /* Vazirmatn-Bold.ttf */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = undefined; includeInIndex = 0; lastKnownFileType = unknown; name = "Vazirmatn-Bold.ttf"; path = "../assets/fonts/Vazirmatn-Bold.ttf"; sourceTree = "<group>"; };
 		AA286B85B6C04FC6940260E9 /* SplashScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; name = SplashScreen.storyboard; path = abadt/SplashScreen.storyboard; sourceTree = "<group>"; };
 		AQRN0FR00000000000000001 /* AmiriQuran-Regular.ttf */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = undefined; includeInIndex = 0; lastKnownFileType = unknown; name = "AmiriQuran-Regular.ttf"; path = "../assets/fonts/AmiriQuran-Regular.ttf"; sourceTree = "<group>"; };
+		1D0F15000000000000000002 /* IndopakNastaleeq-QUL.ttf */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = undefined; includeInIndex = 0; lastKnownFileType = unknown; name = "IndopakNastaleeq-QUL.ttf"; path = "../assets/fonts/IndopakNastaleeq-QUL.ttf"; sourceTree = "<group>"; };
 		B2C3D4E5F60718293A4B5C6D /* barakatullah_salim_18sec.caf */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = undefined; includeInIndex = 0; lastKnownFileType = unknown; name = barakatullah_salim_18sec.caf; path = abadt/barakatullah_salim_18sec.caf; sourceTree = "<group>"; };
 		B526AFC308BE3B53D0D36606 /* libPods-abadt.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-abadt.a"; sourceTree = BUILT_PRODUCTS_DIR; };
 		BB2F792C24A3F905000567C9 /* Expo.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; path = Expo.plist; sourceTree = "<group>"; };
@@ -194,6 +196,7 @@
 				FDF95EC0DE1241C5B75B47AC /* QPCHafs18.ttf */,
 				25348C55611241EFBD8E0EFC /* Amiri-Regular.ttf */,
 				AQRN0FR00000000000000001 /* AmiriQuran-Regular.ttf */,
+				1D0F15000000000000000002 /* IndopakNastaleeq-QUL.ttf */,
 				EAA20087D1EB4669933289B6 /* Amiri-Bold.ttf */,
 				C7AAF416978A422FB6AE300F /* Vazirmatn-Regular.ttf */,
 				A49739E0C47249188274C1F8 /* Vazirmatn-Bold.ttf */,
@@ -388,6 +391,7 @@
 				5C1A995AA30C4CE497D5F9D9 /* QPCHafs18.ttf in Resources */,
 				FA8AC0BB6ED241E7B6C25557 /* Amiri-Regular.ttf in Resources */,
 				AQRN0BF00000000000000001 /* AmiriQuran-Regular.ttf in Resources */,
+				1D0F15000000000000000001 /* IndopakNastaleeq-QUL.ttf in Resources */,
 				3AF7E1B4280648218DDAE879 /* Amiri-Bold.ttf in Resources */,
 				C79F30A048B943ECB519CB63 /* Vazirmatn-Regular.ttf in Resources */,
 				E6DCE0B9CA9B468389137939 /* Vazirmatn-Bold.ttf in Resources */,

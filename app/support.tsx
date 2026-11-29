@@ -7,6 +7,10 @@ import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { RtlText } from '@/components/ui/RtlText';
 import { RtlView } from '@/components/ui/RtlView';
 import { SupporterMarquee } from '@/components/support/SupporterMarquee';
+import {
+  SupportersAdminModal,
+  type SupportersAdminStage,
+} from '@/components/support/SupportersAdminModal';
 import { BorderRadius, Spacing, Typography, type ThemeColors } from '@/constants/theme';
 import { useApp } from '@/context/AppContext';
 import { buildSupportWhatsAppUrl, SUPPORT_WHATSAPP_DISPLAY_NUMBER } from '@/constants/support';
@@ -22,13 +26,14 @@ interface SupportPathCardProps {
   icon: 'volunteer-activism' | 'favorite';
   title: string;
   body: string;
+  note?: string;
   buttonLabel: string;
   theme: ThemeColors;
   testID: string;
   onPress: () => void;
 }
 
-function SupportPathCard({ icon, title, body, buttonLabel, theme, testID, onPress }: SupportPathCardProps) {
+function SupportPathCard({ icon, title, body, note, buttonLabel, theme, testID, onPress }: SupportPathCardProps) {
   return (
     <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.cardBorder }]}>
       <View style={[styles.iconWrap, { backgroundColor: `${theme.tint}16` }]}>
@@ -40,6 +45,11 @@ function SupportPathCard({ icon, title, body, buttonLabel, theme, testID, onPres
       <RtlText style={[styles.cardBody, { color: theme.textSecondary }]}>
         {body}
       </RtlText>
+      {note ? (
+        <RtlText style={[styles.cardNote, { color: theme.textSecondary }]}>
+          {note}
+        </RtlText>
+      ) : null}
       <Pressable
         testID={testID}
         accessibilityRole="button"
@@ -66,6 +76,17 @@ export default function SupportScreen() {
   const { t } = useI18n();
   const router = useRouter();
   const [supporters, setSupporters] = useState<AppSupporter[]>([]);
+  const [adminStage, setAdminStage] = useState<SupportersAdminStage>('closed');
+
+  const reloadSupporters = useCallback(async () => {
+    try {
+      const items = await loadAppSupporters();
+      setSupporters(items);
+    } catch (error) {
+      if (__DEV__) console.warn('[Support] Could not load supporter names', error);
+      setSupporters([]);
+    }
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
@@ -105,14 +126,20 @@ export default function SupportScreen() {
     [t],
   );
 
+  const openAdminPin = useCallback(() => {
+    setAdminStage('pin');
+  }, []);
+
   return (
     <View testID="support-screen-ready" style={[styles.screen, { backgroundColor: theme.background }]}>
-      <ScreenHeader
-        title={t('support.title')}
-        icon="volunteer-activism"
-        onBack={goBack}
-        testID="support-screen-header"
-      />
+      <Pressable onLongPress={openAdminPin} delayLongPress={650}>
+        <ScreenHeader
+          title={t('support.title')}
+          icon="volunteer-activism"
+          onBack={goBack}
+          testID="support-screen-header"
+        />
+      </Pressable>
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
@@ -127,6 +154,7 @@ export default function SupportScreen() {
           icon="volunteer-activism"
           title={t('support.app.title')}
           body={t('support.app.body')}
+          note={t('support.app.consentNote')}
           buttonLabel={t('support.app.cta')}
           theme={theme}
           testID="support-app-whatsapp-button"
@@ -164,6 +192,15 @@ export default function SupportScreen() {
           </View>
         ) : null}
       </ScrollView>
+
+      <SupportersAdminModal
+        stage={adminStage}
+        supporters={supporters}
+        theme={theme}
+        onClose={() => setAdminStage('closed')}
+        onUnlock={() => setAdminStage('manage')}
+        onSupportersChanged={reloadSupporters}
+      />
     </View>
   );
 }
@@ -213,6 +250,11 @@ const styles = StyleSheet.create({
     fontFamily: 'Vazirmatn',
     fontSize: Typography.ui.body,
     lineHeight: 26,
+  },
+  cardNote: {
+    fontFamily: 'Vazirmatn',
+    fontSize: Typography.ui.caption,
+    lineHeight: 20,
   },
   cta: {
     width: '100%',

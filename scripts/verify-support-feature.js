@@ -19,6 +19,7 @@ function loadTypeScriptExports(file) {
 const whatsapp = loadTypeScriptExports('constants/support.ts');
 assert.equal(whatsapp.SUPPORT_WHATSAPP_NUMBER, '93787506666');
 assert.equal(whatsapp.SUPPORT_WHATSAPP_DISPLAY_NUMBER, '+93 787 50 66 66');
+assert.equal(whatsapp.SUPPORT_ADMIN_PIN, '0852');
 const message = '  سلام؛ حمایت از برنامه  ';
 const link = new URL(whatsapp.buildSupportWhatsAppUrl(message));
 assert.equal(link.hostname, 'wa.me');
@@ -32,6 +33,7 @@ const supportKeys = [
   'support.intro',
   'support.app.title',
   'support.app.body',
+  'support.app.consentNote',
   'support.app.cta',
   'support.sadaqah.title',
   'support.sadaqah.body',
@@ -42,6 +44,17 @@ const supportKeys = [
   'support.whatsapp.errorBody',
   'support.message.app',
   'support.message.sadaqah',
+  'support.admin.pinTitle',
+  'support.admin.pinPlaceholder',
+  'support.admin.pinRequired',
+  'support.admin.pinWrong',
+  'support.admin.confirm',
+  'support.admin.manageTitle',
+  'support.admin.namePlaceholder',
+  'support.admin.nameRequired',
+  'support.admin.saveFailed',
+  'support.admin.empty',
+  'support.admin.remove',
 ];
 const languages = ['dari', 'pashto', 'english', 'turkish', 'arabic'];
 for (const key of supportKeys) {
@@ -74,10 +87,13 @@ assert.match(route, /t\('support\.contact', \{ phone: SUPPORT_WHATSAPP_DISPLAY_N
 assert.match(route, /supporters\.length > 0/);
 assert.match(route, /#25D366/);
 assert.match(route, /FontAwesome5[\s\S]*?name="whatsapp"/);
-assert.doesNotMatch(route, /support\.app\.consentNote/);
+assert.match(route, /note=\{t\('support\.app\.consentNote'\)\}/);
+assert.match(route, /onLongPress=\{openAdminPin\}/);
+assert.match(route, /delayLongPress=\{650\}/);
+assert.match(route, /SupportersAdminModal/);
 assert.equal(catalog['support.title'].dari, 'صدقه جاریه');
 assert.equal(catalog['home.quick.support'].dari, 'صدقه جاریه');
-assert.ok(!catalog['support.app.consentNote'], 'consent note copy should be removed');
+assert.equal(catalog['support.supporters.title'].dari, 'حامیان صدقه جاریه');
 
 for (const language of languages) {
   assert.notEqual(
@@ -103,6 +119,32 @@ const marquee = read('components/support/SupporterMarquee.tsx');
 assert.match(marquee, /useReducedMotion\(\)/);
 assert.match(marquee, /withRepeat\(/);
 assert.match(marquee, /if \(!shouldAnimate\) return/);
+assert.match(marquee, /LinearGradient/);
+assert.match(marquee, /styles\.chip/);
+
+const seed = read('supabase/seed_app_supporters.sql');
+assert.match(seed, /INSERT INTO public\.app_supporters/);
+assert.match(seed, /consent_confirmed/);
+assert.match(seed, /is_published/);
+
+const adminMigration = read('supabase/migrations/033_manage_app_supporters_admin.sql');
+assert.match(adminMigration, /admin_add_app_supporter/);
+assert.match(adminMigration, /admin_remove_app_supporter/);
+assert.match(adminMigration, /SECURITY DEFINER/);
+assert.match(adminMigration, /IS DISTINCT FROM '0852'/);
+assert.match(adminMigration, /GRANT EXECUTE ON FUNCTION public\.admin_add_app_supporter/);
+assert.match(adminMigration, /GRANT EXECUTE ON FUNCTION public\.admin_remove_app_supporter/);
+
+const supportAdmin = read('utils/supportAdmin.ts');
+assert.match(supportAdmin, /\.rpc\('admin_add_app_supporter'/);
+assert.match(supportAdmin, /\.rpc\('admin_remove_app_supporter'/);
+assert.match(supportAdmin, /SUPPORT_ADMIN_PIN/);
+assert.doesNotMatch(supportAdmin, /\.from\('app_supporters'\)\.(insert|update|delete)/);
+
+const adminModal = read('components/support/SupportersAdminModal.tsx');
+assert.match(adminModal, /support-admin-pin-input/);
+assert.match(adminModal, /support-admin-name-input/);
+assert.match(adminModal, /support-admin-add-button/);
 
 const maestro = read('.maestro/ios-smoke.yaml');
 assert.match(maestro, /id: "home-quick-support"/);
