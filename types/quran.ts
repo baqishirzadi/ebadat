@@ -103,11 +103,14 @@ export interface UserPreferences {
   /** One-time migration marker for the restored primary Hafiz reader. */
   hifz16DefaultVersion: number;
   showTranslation: TranslationLanguage;
-  /** Active tafsir pack while `quranReadingMode === 'tafsir'`. */
+  /**
+   * Active tafsir pack while `quranReadingMode === 'tafsir'`.
+   * Always derived from app language: Dari→anwar, Pashto→maarif-pashto.
+   */
   tafsirSourceId: TafsirSourceId;
   /**
-   * When false, tafsir source follows app language (Dari→anwar, Pashto→maarif-pashto).
-   * Flips to true once the user picks a source chip manually.
+   * Legacy flag. Ignored — source is locked to app language so Dari and Pashto
+   * tafsirs never mix in one session.
    */
   tafsirSourceManual: boolean;
   autoPlayAudio: boolean;

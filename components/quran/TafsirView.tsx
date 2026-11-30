@@ -1,5 +1,5 @@
 /**
- * Multi-source tafsir reader with optional per-surah downloads.
+ * Language-locked tafsir reader (Dari→Anwar, Pashto→Maarif) with optional downloads.
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -8,11 +8,12 @@ import {
   FlatList,
   Pressable,
   StyleSheet,
+  Text,
   View,
+  type TextStyle,
   type ViewToken,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
-import { LocalizedText } from '@/components/ui/LocalizedText';
 import { useApp } from '@/context/AppContext';
 import { useQuranData } from '@/hooks/useQuranData';
 import {
@@ -27,13 +28,12 @@ import { BorderRadius, Spacing, Typography } from '@/constants/theme';
 import type { TafsirPassage, TafsirSourceId, TafsirSurahData } from '@/types/quran';
 import { toArabicNumerals } from '@/data/surahNames';
 import {
+  defaultTafsirSourceForLanguage,
   findTafsirPassageIndexForAyah,
   getTafsirSource,
-  getTafsirSources,
   getTafsirSurah,
   isBundledTafsirSurah,
   isTafsirSurahAvailableLocally,
-  type TafsirSourceInfo,
 } from '@/utils/tafsirCatalog';
 import {
   downloadMissingPublishedTafsirSurahs,
@@ -41,11 +41,10 @@ import {
   getTafsirRemoteManifest,
   isTafsirSurahPublished,
 } from '@/utils/tafsirDownloadService';
+import { attributionRepeatsAuthor, splitTafsirParagraph } from '@/utils/tafsirText';
 import { keepWaqfMarks } from '@/utils/quranText';
 import { useI18n } from '@/utils/i18n/useI18n';
-import type { UiMessageKey } from '@/utils/i18n/catalog';
 import { QuranAyahArabic, ayahEndMarker } from './QuranAyahArabic';
-import { QuranText } from './QuranText';
 
 type ListItem =
   | { key: string; kind: 'header' }
@@ -67,13 +66,8 @@ interface TafsirViewProps {
   readerTokens?: QuranReaderTokens;
 }
 
-const SOURCE_LABEL_KEYS: Record<TafsirSourceId, UiMessageKey> = {
-  anwar: 'quran.tafsir.source.anwar',
-  'maarif-pashto': 'quran.tafsir.source.maarif-pashto',
-};
-
 /** Comfortable long-form commentary spacing (Dari/Pashto prose). */
-const COMMENTARY_LINE_HEIGHT = 1.9;
+const COMMENTARY_LINE_HEIGHT = 1.95;
 
 function formatAyahRange(start: number, end: number, useEastern: boolean): string {
   const format = (value: number) => (useEastern ? toArabicNumerals(value) : String(value));
@@ -81,8 +75,32 @@ function formatAyahRange(start: number, end: number, useEastern: boolean): strin
 }
 
 function listIndexForPassage(passageIndex: number): number {
-  // header + intro precede passages when content is available
   return passageIndex + 2;
+}
+
+/** Physical-right RTL isolate (same idea as QuranText, for commentary titles/body). */
+function RtlProse({ children, style }: { children: React.ReactNode; style?: TextStyle | TextStyle[] }) {
+  return (
+    <View style={styles.rtlIsolate}>
+      <Text style={[styles.rtlProseBase, style]}>{children}</Text>
+    </View>
+  );
+}
+
+function RtlBlock({
+  children,
+  style,
+  testID,
+}: {
+  children: React.ReactNode;
+  style?: object | object[];
+  testID?: string;
+}) {
+  return (
+    <View testID={testID} style={[styles.rtlIsolate, style]}>
+      {children}
+    </View>
+  );
 }
 
 export const TafsirView = React.memo(function TafsirView({
@@ -98,7 +116,7 @@ export const TafsirView = React.memo(function TafsirView({
   contentPaddingBottom = 0,
   readerTokens,
 }: TafsirViewProps) {
-  const { theme, state, setTafsirSourceId } = useApp();
+  const { theme, state } = useApp();
   const { t, language } = useI18n();
   const { getSurah } = useQuranData();
   const listRef = useRef<FlatList<ListItem>>(null);
@@ -107,8 +125,8 @@ export const TafsirView = React.memo(function TafsirView({
   activePlayingAyahRef.current = activePlayingAyah;
   const lastFollowedAyahRef = useRef<number | null>(null);
 
-  const sourceId = (state.preferences.tafsirSourceId ?? 'anwar') as TafsirSourceId;
-  const sources = useMemo(() => getTafsirSources(), []);
+  // Locked to app language so Dari Anwar and Pashto Maarif never mix.
+  const sourceId = defaultTafsirSourceForLanguage(state.preferences.appLanguage) as TafsirSourceId;
   const source = useMemo(() => getTafsirSource(sourceId), [sourceId]);
 
   const [tafsir, setTafsir] = useState<TafsirSurahData | null>(null);
@@ -136,7 +154,26 @@ export const TafsirView = React.memo(function TafsirView({
   const arabicColor = readerTokens?.arabic ?? theme.arabicText;
   const translationColor = readerTokens?.translation ?? theme.translationText;
   const dividerColor = readerTokens?.divider ?? theme.divider;
+  const surfaceColor = readerTokens?.surface ?? theme.surface;
+  const accentColor = readerTokens?.accent ?? theme.primary;
   const useEastern = language === 'dari' || language === 'pashto' || language === 'arabic';
+  const authorLine = source?.author ?? tafsir?.author ?? '';
+  const attributionLine = source?.attribution ?? '';
+  const showAttribution = Boolean(attributionLine) && !attributionRepeatsAuthor(authorLine, attributionLine);
+
+  const bodyStyle = useMemo<TextStyle>(() => ({
+    color: translationColor,
+    fontSize: translationSize,
+    fontFamily: commentaryFontFamily,
+    lineHeight: commentaryLineHeight,
+  }), [commentaryFontFamily, commentaryLineHeight, translationColor, translationSize]);
+
+  const boldLabelStyle = useMemo<TextStyle>(() => ({
+    color: accentColor,
+    fontSize: translationSize,
+    fontFamily: commentaryBoldFontFamily,
+    lineHeight: commentaryLineHeight,
+  }), [accentColor, commentaryBoldFontFamily, commentaryLineHeight, translationSize]);
 
   const reloadLocal = useCallback(async () => {
     setLoading(true);
@@ -191,13 +228,11 @@ export const TafsirView = React.memo(function TafsirView({
     onAyahChange?.(surahNumber, ayah);
   }, [onAyahChange, surahNumber]);
 
-  // Initial / jump report — prefer the exact target ayah, not only passage start.
   useEffect(() => {
     if (!localReady || !tafsir) return;
     reportAyah(initialAyah);
   }, [initialAyah, localReady, reportAyah, tafsir]);
 
-  // While audio is active, report the exact playing ayah (same as translation mode).
   useEffect(() => {
     if (activePlayingAyah == null) return;
     reportAyah(activePlayingAyah);
@@ -230,7 +265,6 @@ export const TafsirView = React.memo(function TafsirView({
   }, [activePlayingAyah, followPlayingAyah, localReady, tafsir]);
 
   const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
-    // Audio owns the reported ayah while playing.
     if (activePlayingAyahRef.current != null) return;
     const passage = viewableItems.find((token) => token.isViewable && token.item?.kind === 'passage');
     if (!passage?.item || passage.item.kind !== 'passage') return;
@@ -284,6 +318,24 @@ export const TafsirView = React.memo(function TafsirView({
     onPlayAyah?.(surahNumber, ayah);
   }, [onPlayAyah, surahNumber]);
 
+  const renderCommentaryParagraph = useCallback((paragraph: string, key: string) => {
+    const parts = splitTafsirParagraph(paragraph);
+    const lead = parts.bullet ? '• ' : '';
+    return (
+      <View key={key} style={[styles.paragraphRow, parts.bullet && styles.bulletRow]}>
+        {parts.label ? (
+          <RtlProse style={bodyStyle}>
+            {lead}
+            <Text style={boldLabelStyle}>{parts.label} </Text>
+            <Text style={bodyStyle}>{parts.body}</Text>
+          </RtlProse>
+        ) : (
+          <RtlProse style={bodyStyle}>{`${lead}${parts.body}`}</RtlProse>
+        )}
+      </View>
+    );
+  }, [bodyStyle, boldLabelStyle]);
+
   const renderAyahArabic = useCallback(
     (ayahStart: number, ayahEnd: number, highlightAyah: number | null) => {
       if (!surah) return null;
@@ -298,7 +350,7 @@ export const TafsirView = React.memo(function TafsirView({
             style={[
               styles.ayahBlock,
               isActive && {
-                backgroundColor: `${readerTokens?.accent ?? theme.playing}14`,
+                backgroundColor: `${accentColor}14`,
                 borderRadius: BorderRadius.sm,
                 paddingHorizontal: 4,
               },
@@ -318,6 +370,7 @@ export const TafsirView = React.memo(function TafsirView({
       });
     },
     [
+      accentColor,
       arabicColor,
       arabicLineHeight,
       arabicSize,
@@ -329,71 +382,21 @@ export const TafsirView = React.memo(function TafsirView({
     ],
   );
 
-  const sourcePicker = useMemo(
-    () => (
-      <View style={styles.sourceRow}>
-        {sources.map((item: TafsirSourceInfo) => {
-          const selected = item.id === sourceId;
-          return (
-            <Pressable
-              key={item.id}
-              testID={`quran-tafsir-source-${item.id}`}
-              onPress={() => setTafsirSourceId(item.id)}
-              style={[
-                styles.sourceChip,
-                {
-                  borderColor: selected ? (readerTokens?.accent ?? theme.primary) : dividerColor,
-                  backgroundColor: selected
-                    ? `${readerTokens?.accent ?? theme.primary}18`
-                    : (readerTokens?.surface ?? theme.surface),
-                },
-              ]}
-            >
-              <LocalizedText
-                style={[
-                  styles.sourceChipText,
-                  { color: selected ? (readerTokens?.accent ?? theme.primary) : (readerTokens?.text ?? theme.text) },
-                ]}
-                numberOfLines={1}
-              >
-                {t(SOURCE_LABEL_KEYS[item.id])}
-              </LocalizedText>
-            </Pressable>
-          );
-        })}
-      </View>
-    ),
-    [
-      dividerColor,
-      readerTokens?.accent,
-      readerTokens?.surface,
-      readerTokens?.text,
-      setTafsirSourceId,
-      sourceId,
-      sources,
-      t,
-      theme.primary,
-      theme.surface,
-      theme.text,
-    ],
-  );
-
   const renderItem = useCallback(
     ({ item }: { item: ListItem }) => {
       if (item.kind === 'unavailable') {
         return (
-          <View style={[styles.unavailableCard, { backgroundColor: readerTokens?.surface ?? theme.surface, borderColor: dividerColor }]}>
-            {sourcePicker}
-            <LocalizedText style={[styles.unavailableTitle, { color: readerTokens?.text ?? theme.text, fontFamily: commentaryBoldFontFamily }]}>
+          <View style={[styles.unavailableCard, { backgroundColor: surfaceColor, borderColor: dividerColor }]}>
+            <RtlProse style={[styles.unavailableTitle, { color: readerTokens?.text ?? theme.text, fontFamily: commentaryBoldFontFamily }]}>
               {t('quran.tafsir.unavailableTitle')}
-            </LocalizedText>
-            <LocalizedText style={[styles.unavailableBody, { color: readerTokens?.textSecondary ?? theme.textSecondary, fontFamily: commentaryFontFamily }]}>
+            </RtlProse>
+            <RtlProse style={[styles.unavailableBody, { color: readerTokens?.textSecondary ?? theme.textSecondary, fontFamily: commentaryFontFamily }]}>
               {published ? t('quran.tafsir.unavailableBody') : t('quran.tafsir.unpublishedBody')}
-            </LocalizedText>
+            </RtlProse>
             {downloadError ? (
-              <LocalizedText style={[styles.errorText, { color: '#B00020' }]}>
+              <RtlProse style={[styles.errorText, { color: '#B00020' }]}>
                 {downloadError}
-              </LocalizedText>
+              </RtlProse>
             ) : null}
             {published ? (
               <View style={styles.unavailableActions}>
@@ -401,21 +404,21 @@ export const TafsirView = React.memo(function TafsirView({
                   testID="quran-tafsir-download-surah"
                   disabled={downloading}
                   onPress={() => { void handleDownloadSurah(); }}
-                  style={[styles.fallbackButton, { backgroundColor: readerTokens?.accent ?? theme.primary, opacity: downloading ? 0.6 : 1 }]}
+                  style={[styles.fallbackButton, { backgroundColor: accentColor, opacity: downloading ? 0.6 : 1 }]}
                 >
-                  <LocalizedText style={styles.fallbackButtonText}>
+                  <Text style={styles.fallbackButtonText}>
                     {downloading ? t('quran.tafsir.downloading') : t('quran.tafsir.downloadSurah')}
-                  </LocalizedText>
+                  </Text>
                 </Pressable>
                 <Pressable
                   testID="quran-tafsir-download-remaining"
                   disabled={downloading}
                   onPress={() => { void handleDownloadRemaining(); }}
-                  style={[styles.fallbackButtonOutline, { borderColor: readerTokens?.accent ?? theme.primary, opacity: downloading ? 0.6 : 1 }]}
+                  style={[styles.fallbackButtonOutline, { borderColor: accentColor, opacity: downloading ? 0.6 : 1 }]}
                 >
-                  <LocalizedText style={[styles.fallbackButtonOutlineText, { color: readerTokens?.accent ?? theme.primary }]}>
+                  <Text style={[styles.fallbackButtonOutlineText, { color: accentColor }]}>
                     {batchProgress ? batchProgress : t('quran.tafsir.downloadRemaining')}
-                  </LocalizedText>
+                  </Text>
                 </Pressable>
               </View>
             ) : null}
@@ -423,20 +426,20 @@ export const TafsirView = React.memo(function TafsirView({
               <Pressable
                 testID="quran-tafsir-fallback-hifz"
                 onPress={onSwitchToHifz15}
-                style={[styles.fallbackButtonOutline, { borderColor: readerTokens?.accent ?? theme.primary }]}
+                style={[styles.fallbackButtonOutline, { borderColor: accentColor }]}
               >
-                <LocalizedText style={[styles.fallbackButtonOutlineText, { color: readerTokens?.accent ?? theme.primary }]}>
+                <Text style={[styles.fallbackButtonOutlineText, { color: accentColor }]}>
                   {t('quran.reading.hifz16.chip')}
-                </LocalizedText>
+                </Text>
               </Pressable>
               <Pressable
                 testID="quran-tafsir-fallback-translation"
                 onPress={onSwitchToTranslation}
-                style={[styles.fallbackButtonOutline, { borderColor: readerTokens?.accent ?? theme.primary }]}
+                style={[styles.fallbackButtonOutline, { borderColor: accentColor }]}
               >
-                <LocalizedText style={[styles.fallbackButtonOutlineText, { color: readerTokens?.accent ?? theme.primary }]}>
+                <Text style={[styles.fallbackButtonOutlineText, { color: accentColor }]}>
                   {t('quran.reading.translation')}
-                </LocalizedText>
+                </Text>
               </Pressable>
             </View>
           </View>
@@ -445,27 +448,27 @@ export const TafsirView = React.memo(function TafsirView({
 
       if (item.kind === 'header') {
         return (
-          <View style={styles.headerBlock}>
-            {sourcePicker}
-            <LocalizedText
-              style={[styles.bookTitle, { color: readerTokens?.accent ?? theme.primary, fontFamily: commentaryBoldFontFamily }]}
-              numberOfLines={2}
+          <RtlBlock style={styles.headerBlock}>
+            <RtlProse
+              style={[styles.bookTitle, { color: accentColor, fontFamily: commentaryBoldFontFamily }]}
             >
               {source?.title ?? ''}
-            </LocalizedText>
-            <LocalizedText
-              style={[styles.bookAuthor, { color: readerTokens?.textSecondary ?? theme.textSecondary, fontFamily: commentaryFontFamily }]}
-              numberOfLines={2}
-            >
-              {source?.author ?? tafsir?.author ?? ''}
-            </LocalizedText>
-            <LocalizedText
-              style={[styles.bookAttribution, { color: readerTokens?.textSecondary ?? theme.textSecondary, fontFamily: commentaryFontFamily }]}
-              numberOfLines={3}
-            >
-              {source?.attribution ?? ''}
-            </LocalizedText>
-          </View>
+            </RtlProse>
+            {authorLine ? (
+              <RtlProse
+                style={[styles.bookAuthor, { color: readerTokens?.textSecondary ?? theme.textSecondary, fontFamily: commentaryFontFamily }]}
+              >
+                {authorLine}
+              </RtlProse>
+            ) : null}
+            {showAttribution ? (
+              <RtlProse
+                style={[styles.bookAttribution, { color: readerTokens?.textSecondary ?? theme.textSecondary, fontFamily: commentaryFontFamily }]}
+              >
+                {attributionLine}
+              </RtlProse>
+            ) : null}
+          </RtlBlock>
         );
       }
 
@@ -473,28 +476,12 @@ export const TafsirView = React.memo(function TafsirView({
         const intro = (tafsir as TafsirSurahData).intro;
         if (!intro.length) return <View style={{ height: 8 }} />;
         return (
-          <View style={[styles.introBlock, { borderBottomColor: dividerColor }]}>
-            <LocalizedText style={[styles.sectionLabel, { color: readerTokens?.accent ?? theme.primary, fontFamily: commentaryBoldFontFamily }]}>
+          <RtlBlock style={[styles.introCard, { backgroundColor: surfaceColor, borderColor: dividerColor }]}>
+            <RtlProse style={[styles.sectionLabel, { color: accentColor, fontFamily: commentaryBoldFontFamily }]}>
               {t('quran.tafsir.intro')}
-            </LocalizedText>
-            {intro.map((paragraph, index) => (
-              <QuranText
-                key={`intro-${index}`}
-                style={[
-                  styles.tafsirParagraph,
-                  {
-                    color: translationColor,
-                    fontSize: translationSize,
-                    fontFamily: commentaryFontFamily,
-                    fontWeight: '400',
-                    lineHeight: commentaryLineHeight,
-                  },
-                ]}
-              >
-                {paragraph}
-              </QuranText>
-            ))}
-          </View>
+            </RtlProse>
+            {intro.map((paragraph, index) => renderCommentaryParagraph(paragraph, `intro-${index}`))}
+          </RtlBlock>
         );
       }
 
@@ -505,28 +492,24 @@ export const TafsirView = React.memo(function TafsirView({
         && activePlayingAyah <= passage.ayahEnd;
 
       return (
-        <View
+        <RtlBlock
           testID={`quran-tafsir-passage-${surahNumber}-${passage.ayahStart}`}
           style={[
             styles.passageCard,
             {
               borderBottomColor: dividerColor,
-              backgroundColor: playing ? `${readerTokens?.accent ?? theme.playing}12` : 'transparent',
+              backgroundColor: playing ? `${accentColor}12` : 'transparent',
             },
           ]}
         >
           <View style={styles.passageHeader}>
-            <View style={[styles.ayahBadge, { backgroundColor: readerTokens?.surface ?? theme.surface, borderColor: dividerColor }]}>
-              <LocalizedText style={[styles.ayahBadgeText, { color: readerTokens?.accent ?? theme.primary }]}>
-                {formatAyahRange(passage.ayahStart, passage.ayahEnd, useEastern)}
-              </LocalizedText>
-            </View>
             <Pressable
               testID={`quran-tafsir-play-${surahNumber}-${passage.ayahStart}`}
               onPress={() => playAyahFromPassage(passage)}
               hitSlop={8}
               accessibilityRole="button"
               accessibilityLabel={t('quran.reader.play')}
+              style={styles.playButton}
             >
               <MaterialIcons
                 name={playing ? 'pause-circle-filled' : 'play-circle-filled'}
@@ -534,38 +517,31 @@ export const TafsirView = React.memo(function TafsirView({
                 color={playing ? theme.playing : theme.icon}
               />
             </Pressable>
+            <View style={[styles.ayahBadge, { backgroundColor: surfaceColor, borderColor: dividerColor }]}>
+              <Text style={[styles.ayahBadgeText, { color: accentColor }]}>
+                {formatAyahRange(passage.ayahStart, passage.ayahEnd, useEastern)}
+              </Text>
+            </View>
           </View>
 
           {renderAyahArabic(passage.ayahStart, passage.ayahEnd, playing ? activePlayingAyah : null)}
 
           <View style={[styles.commentaryBlock, { borderTopColor: dividerColor }]}>
-            {passage.paragraphs.map((paragraph, index) => (
-              <QuranText
-                key={`${passage.ayahStart}-${index}`}
-                style={[
-                  styles.tafsirParagraph,
-                  {
-                    color: translationColor,
-                    fontSize: translationSize,
-                    fontFamily: commentaryFontFamily,
-                    fontWeight: '400',
-                    lineHeight: commentaryLineHeight,
-                  },
-                ]}
-              >
-                {paragraph}
-              </QuranText>
-            ))}
+            {passage.paragraphs.map((paragraph, index) =>
+              renderCommentaryParagraph(paragraph, `${passage.ayahStart}-${index}`),
+            )}
           </View>
-        </View>
+        </RtlBlock>
       );
     },
     [
+      accentColor,
       activePlayingAyah,
+      attributionLine,
+      authorLine,
       batchProgress,
       commentaryBoldFontFamily,
       commentaryFontFamily,
-      commentaryLineHeight,
       dividerColor,
       downloadError,
       downloading,
@@ -575,16 +551,20 @@ export const TafsirView = React.memo(function TafsirView({
       onSwitchToTranslation,
       playAyahFromPassage,
       published,
-      readerTokens,
+      readerTokens?.text,
+      readerTokens?.textSecondary,
       renderAyahArabic,
-      source,
-      sourcePicker,
+      renderCommentaryParagraph,
+      showAttribution,
+      source?.title,
+      surfaceColor,
       surahNumber,
       t,
       tafsir,
-      theme,
-      translationColor,
-      translationSize,
+      theme.icon,
+      theme.playing,
+      theme.text,
+      theme.textSecondary,
       useEastern,
     ],
   );
@@ -592,7 +572,7 @@ export const TafsirView = React.memo(function TafsirView({
   if (loading) {
     return (
       <View style={[styles.loading, { paddingTop: contentPaddingTop + 40 }]}>
-        <ActivityIndicator color={readerTokens?.accent ?? theme.primary} />
+        <ActivityIndicator color={accentColor} />
       </View>
     );
   }
@@ -638,63 +618,48 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
   },
-  sourceRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    justifyContent: 'center',
-    marginBottom: Spacing.sm,
+  rtlIsolate: {
+    width: '100%',
+    alignSelf: 'stretch',
+    direction: 'ltr',
   },
-  sourceChip: {
-    minHeight: 34,
-    paddingHorizontal: 10,
-    borderRadius: 10,
-    borderWidth: StyleSheet.hairlineWidth,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sourceChipText: {
-    fontFamily: 'Vazirmatn-Bold',
-    fontSize: 12,
+  rtlProseBase: {
+    textAlign: 'right',
+    writingDirection: 'rtl',
+    width: '100%',
   },
   headerBlock: {
     paddingVertical: Spacing.md,
-    gap: 6,
+    gap: 8,
   },
   bookTitle: {
-    fontSize: 18,
-    textAlign: 'center',
-    writingDirection: 'rtl',
-    lineHeight: 28,
+    fontSize: 20,
+    lineHeight: 32,
   },
   bookAuthor: {
     fontSize: 14,
-    textAlign: 'center',
-    writingDirection: 'rtl',
     lineHeight: 24,
-    paddingHorizontal: 8,
   },
   bookAttribution: {
     fontSize: 12,
-    textAlign: 'center',
-    writingDirection: 'rtl',
-    marginTop: 4,
     lineHeight: 20,
-    paddingHorizontal: 8,
+    marginTop: 2,
   },
-  introBlock: {
-    paddingBottom: Spacing.lg,
-    marginBottom: Spacing.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+  introCard: {
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.lg,
+    marginBottom: Spacing.md,
+    borderRadius: BorderRadius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
     gap: 16,
   },
   sectionLabel: {
-    fontSize: 13,
-    textAlign: 'right',
-    writingDirection: 'rtl',
+    fontSize: 16,
+    lineHeight: 26,
+    marginBottom: 4,
   },
   passageCard: {
-    paddingVertical: Spacing.md,
+    paddingVertical: Spacing.lg,
     borderBottomWidth: StyleSheet.hairlineWidth,
     gap: 12,
   },
@@ -702,6 +667,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+  },
+  playButton: {
+    padding: 2,
   },
   ayahBadge: {
     minWidth: 42,
@@ -714,6 +682,7 @@ const styles = StyleSheet.create({
   ayahBadgeText: {
     fontFamily: 'Vazirmatn-Bold',
     fontSize: 13,
+    writingDirection: 'rtl',
   },
   ayahBlock: {
     marginBottom: 6,
@@ -723,9 +692,11 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.md,
     gap: 16,
   },
-  tafsirParagraph: {
-    textAlign: 'right',
-    writingDirection: 'rtl',
+  paragraphRow: {
+    width: '100%',
+  },
+  bulletRow: {
+    paddingRight: Spacing.sm,
   },
   unavailableCard: {
     marginTop: Spacing.xl,
@@ -736,18 +707,15 @@ const styles = StyleSheet.create({
   },
   unavailableTitle: {
     fontSize: 17,
-    textAlign: 'center',
-    writingDirection: 'rtl',
+    lineHeight: 28,
   },
   unavailableBody: {
     fontSize: 14,
     lineHeight: 26,
-    textAlign: 'center',
-    writingDirection: 'rtl',
   },
   errorText: {
     fontSize: 13,
-    textAlign: 'center',
+    lineHeight: 20,
   },
   unavailableActions: {
     flexDirection: 'row',

@@ -138,22 +138,19 @@ function appReducer(state: AppState, action: AppAction): AppState {
         isInitialized: true,
       };
 
-    case 'SET_APP_LANGUAGE': {
-      const followTafsir = !state.preferences.tafsirSourceManual;
+    case 'SET_APP_LANGUAGE':
       return {
         ...state,
         preferences: {
           ...state.preferences,
           appLanguage: action.payload,
+          tafsirSourceId: defaultTafsirSourceForLanguage(action.payload),
+          tafsirSourceManual: false,
           ...(state.preferences.translationLanguageMode === 'follow_app'
             ? { showTranslation: followedQuranTranslation(action.payload) }
             : {}),
-          ...(followTafsir
-            ? { tafsirSourceId: defaultTafsirSourceForLanguage(action.payload) }
-            : {}),
         },
       };
-    }
     
     case 'SET_THEME':
       return {
@@ -199,13 +196,11 @@ function appReducer(state: AppState, action: AppAction): AppState {
 
     case 'SET_QURAN_READING_MODE': {
       let next = withReadingMode(state.preferences, action.payload);
-      if (
-        action.payload === 'tafsir'
-        && !next.tafsirSourceManual
-      ) {
+      if (action.payload === 'tafsir') {
         next = {
           ...next,
           tafsirSourceId: defaultTafsirSourceForLanguage(next.appLanguage),
+          tafsirSourceManual: false,
         };
       }
       return {
@@ -245,12 +240,13 @@ function appReducer(state: AppState, action: AppAction): AppState {
       };
 
     case 'SET_TAFSIR_SOURCE':
+      // Source chips are gone; keep the setter for tests/migrations only.
       return {
         ...state,
         preferences: {
           ...state.preferences,
           tafsirSourceId: action.payload,
-          tafsirSourceManual: true,
+          tafsirSourceManual: false,
         },
       };
     
@@ -542,29 +538,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
         preferencesNormalized = true;
       }
 
-      if (typeof preferences.tafsirSourceManual !== 'boolean') {
-        preferences = {
-          ...preferences,
-          tafsirSourceManual: false,
-        };
-        preferencesNormalized = true;
-      }
-
-      if (!isTafsirSourceId(preferences.tafsirSourceId)) {
-        preferences = {
-          ...preferences,
-          tafsirSourceId: defaultTafsirSourceForLanguage(preferences.appLanguage),
-        };
-        preferencesNormalized = true;
-      } else if (
-        !preferences.tafsirSourceManual
-        && preferences.tafsirSourceId !== defaultTafsirSourceForLanguage(preferences.appLanguage)
-      ) {
-        preferences = {
-          ...preferences,
-          tafsirSourceId: defaultTafsirSourceForLanguage(preferences.appLanguage),
-        };
-        preferencesNormalized = true;
+      {
+        const languageSource = defaultTafsirSourceForLanguage(preferences.appLanguage);
+        if (
+          typeof preferences.tafsirSourceManual !== 'boolean'
+          || preferences.tafsirSourceManual
+          || !isTafsirSourceId(preferences.tafsirSourceId)
+          || preferences.tafsirSourceId !== languageSource
+        ) {
+          preferences = {
+            ...preferences,
+            tafsirSourceId: languageSource,
+            tafsirSourceManual: false,
+          };
+          preferencesNormalized = true;
+        }
       }
 
       if (!isValidDariFontFamily(preferences.dariFont)) {

@@ -32,8 +32,6 @@ appId: com.afghandev.ebadat
       id: "quran-tafsir-list"
     timeout: 25000
 - assertVisible:
-    id: "quran-tafsir-source-anwar"
-- assertVisible:
     id: "quran-tafsir-passage-1-1"
 - tapOn:
     text: "ترجمه"

@@ -40,6 +40,7 @@
     "verify:hifz15-reader": "node scripts/verify-hifz15-reader.js",
     "verify:hifz16-reader": "npm run verify:hifz15-reader",
     "build:anwar-tafsir": "node scripts/build-anwar-tafsir.js",
+    "polish:anwar-tafsir": "node scripts/polish-anwar-tafsir.js",
     "verify:anwar-tafsir": "node scripts/verify-anwar-tafsir.js",
     "build:maarif-pashto-tafsir": "node scripts/build-maarif-pashto-tafsir.js",
     "build:tafsir-seeds": "npm run build:anwar-tafsir && npm run build:maarif-pashto-tafsir",

@@ -77,9 +77,17 @@ if (!dreamHook.includes("refundAiDailyQuota('dream')")) fail('Dream hook must re
 
 const muftiClient = read('utils/hanafiMufti.ts');
 if (!muftiClient.includes('MAX_MESSAGES = 12')) fail('Mufti API window must be 12');
+if (!muftiClient.includes("line.startsWith(':')")) fail('Mufti SSE must ignore heartbeat lines');
+if (!muftiClient.includes('apikey: MUFTI_ANON_KEY')) fail('Mufti must send apikey header');
+if (!muftiClient.includes('sifmemjhejnopduwoajr.supabase.co/functions/v1/hanafi-mufti')) {
+  fail('Mufti default URL must target Lovable cloud project');
+}
 
 const dreamClient = read('utils/dreamInterpreter.ts');
-if (!dreamClient.includes('MAX_MESSAGES = 10')) fail('Dream API window must be 10');
+if (!dreamClient.includes('MAX_MESSAGES = 24')) fail('Dream API window must be 24');
+if (!dreamClient.includes('sifmemjhejnopduwoajr.supabase.co/functions/v1/dream-interpreter')) {
+  fail('Dream default URL must target Lovable cloud project');
+}
 
 const madhhab = read('utils/madhhab.ts');
 if (madhhab.includes("'ahl_hadith'") && !madhhab.includes('RETIRED_AHL_HADITH')) {

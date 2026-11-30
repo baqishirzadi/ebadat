@@ -85,6 +85,7 @@ final class Hifz16PageView: UIView {
   private var marginMarks: [MarginMark] = []
   private var pageNumber = 1
   private var juzNumber = 1
+  private var headerSurah = 1
   private var headerSurahName = ""
   private var paperColor = UIColor(red: 251 / 255, green: 247 / 255, blue: 239 / 255, alpha: 1)
   private var inkColor = UIColor(red: 26 / 255, green: 46 / 255, blue: 40 / 255, alpha: 1)
@@ -101,7 +102,7 @@ final class Hifz16PageView: UIView {
   private var touchMoved = false
   private var touchStart = CGPoint.zero
   /// Outer gutter for ruku / rub marks — outside the gold frame, flush left.
-  private let marksGutter: CGFloat = 34
+  private let marksGutter: CGFloat = 26
   private let leftOuterPad: CGFloat = 2
   private let rightOuterPad: CGFloat = 4
   /// Surah-start notes: مكية/مدنية + ayah count, keyed by surah number.
@@ -110,6 +111,18 @@ final class Hifz16PageView: UIView {
   private var circleWaqfTop: [Int: CGFloat] = [:]
   /// Drawn ayah runs keyed by page line number (for ruku-on-circle).
   private var runsByLine: [Int: DrawnRun] = [:]
+  /// Pause / ع label rects on the current page (for horizontal collision resolve).
+  private var pauseLabelRects: [PauseLabelRect] = []
+
+  private struct PauseLabelRect {
+    var rect: CGRect
+    let label: String
+    let centerX: CGFloat
+    var fontSize: CGFloat
+    let isLong: Bool
+    let onCircle: Bool
+    let ayah: Int?
+  }
 
   override init(frame: CGRect) {
     super.init(frame: frame)
@@ -125,6 +138,7 @@ final class Hifz16PageView: UIView {
           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
     pageNumber = json["page"] as? Int ?? pageNumber
     juzNumber = json["juz"] as? Int ?? juzNumber
+    headerSurah = json["headerSurah"] as? Int ?? headerSurah
     headerSurahName = json["headerSurahName"] as? String ?? ""
     var parsed: [Line] = []
     if let source = json["lines"] as? [[String: Any]] {
@@ -230,7 +244,9 @@ final class Hifz16PageView: UIView {
     ctx.fill(bounds)
 
     let outerTop = topInset + 8
-    let outerBottom = bounds.height - bottomInset - 8
+    // Leave a band under the gold frame for centered المنزل (outside the board).
+    let manzilBand: CGFloat = 20
+    let outerBottom = bounds.height - bottomInset - 8 - manzilBand
     // Marks gutter sits left of the gold frame so ruku/ربع never collide with ayahs.
     let frameLeft = leftOuterPad + marksGutter
     let frameRight = bounds.width - rightOuterPad
@@ -244,16 +260,53 @@ final class Hifz16PageView: UIView {
       ctx.stroke(CGRect(x: frameLeft, y: outerTop, width: frameRight - frameLeft, height: outerBottom - outerTop))
     }
 
-    // Match Android/RN: regular chrome drives rowHeight even on opening pages so
-    // the floral overlay and the centered 7.5-row block stay aligned.
-    let textTop = outerTop + 30
+    let textLeft: CGFloat = opening ? 44 : frameLeft + 9
+    let textRight: CGFloat = opening ? bounds.width - 44 : frameRight - 9
+    let textWidth = textRight - textLeft
+
+    // Single-row header: page | surah | الجزء (المنزل sits under the frame).
+    let metaFont = UIFont.systemFont(ofSize: 13, weight: .semibold)
+    let metaY = opening ? topInset + 52 : outerTop + 3
+    let metaStrip = CGRect(x: textLeft, y: metaY, width: textWidth, height: 18)
+    let metaThird = metaStrip.width / 3
+    drawFittedText(
+      arabicDigits(pageNumber),
+      font: metaFont,
+      color: accentColor,
+      in: CGRect(x: metaStrip.minX, y: metaStrip.minY, width: metaThird, height: metaStrip.height),
+      align: .left
+    )
+    if !headerSurahName.isEmpty {
+      drawFittedText(
+        headerSurahName,
+        font: metaFont,
+        color: accentColor,
+        in: CGRect(x: metaStrip.minX + metaThird, y: metaStrip.minY, width: metaThird, height: metaStrip.height),
+        align: .center
+      )
+    }
+    drawFittedText(
+      "الجزء \(arabicDigits(juzNumber))",
+      font: metaFont,
+      color: accentColor,
+      in: CGRect(x: metaStrip.maxX - metaThird, y: metaStrip.minY, width: metaThird, height: metaStrip.height),
+      align: .right
+    )
+    let ruleY = metaStrip.maxY + 4
+    if !opening {
+      gold.setStroke()
+      ctx.setLineWidth(1)
+      ctx.move(to: CGPoint(x: frameLeft + 7, y: ruleY))
+      ctx.addLine(to: CGPoint(x: frameRight - 7, y: ruleY))
+      ctx.strokePath()
+    }
+
+    // Body starts 6pt under the gold rule.
+    let textTop = ruleY + 6
     let textBottom = outerBottom - 5
     let rowHeight = (textBottom - textTop) / lineCount
     guard rowHeight > 8 else { return }
 
-    let textLeft: CGFloat = opening ? 44 : frameLeft + 9
-    let textRight: CGFloat = opening ? bounds.width - 44 : frameRight - 9
-    let textWidth = textRight - textLeft
     let ayahLines = lines.filter { $0.type == "ayah" && !$0.text.isEmpty }
     let family = resolvedFontName()
     // Amiri Quran's em box is much taller than its point size. A body at half
@@ -280,45 +333,10 @@ final class Hifz16PageView: UIView {
       }
     }
 
-    let metaFont = UIFont.systemFont(ofSize: 14, weight: .semibold)
-    let metaY = opening ? topInset + 52 : outerTop + 3
-    // Keep textTop = outerTop+30 so larger page/juz chrome does not shrink body rows.
-    let metaStrip = CGRect(x: textLeft, y: metaY, width: textWidth, height: 21)
-    let metaThird = metaStrip.width / 3
-    drawFittedText(
-      arabicDigits(pageNumber),
-      font: metaFont,
-      color: accentColor,
-      in: CGRect(x: metaStrip.minX, y: metaStrip.minY, width: metaThird, height: metaStrip.height),
-      align: .left
-    )
-    if !headerSurahName.isEmpty {
-      drawFittedText(
-        headerSurahName,
-        font: metaFont,
-        color: accentColor,
-        in: CGRect(x: metaStrip.minX + metaThird, y: metaStrip.minY, width: metaThird, height: metaStrip.height),
-        align: .center
-      )
-    }
-    drawFittedText(
-      "الجزء \(arabicDigits(juzNumber))",
-      font: metaFont,
-      color: accentColor,
-      in: CGRect(x: metaStrip.maxX - metaThird, y: metaStrip.minY, width: metaThird, height: metaStrip.height),
-      align: .right
-    )
-    if !opening {
-      gold.setStroke()
-      ctx.setLineWidth(1)
-      ctx.move(to: CGPoint(x: frameLeft + 7, y: outerTop + 25))
-      ctx.addLine(to: CGPoint(x: frameRight - 7, y: outerTop + 25))
-      ctx.strokePath()
-    }
-
     hits.removeAll()
     circleWaqfTop.removeAll(keepingCapacity: true)
     runsByLine.removeAll(keepingCapacity: true)
+    pauseLabelRects.removeAll(keepingCapacity: true)
     for line in lines {
       if line.type == "spacer" || line.text.isEmpty { continue }
       let top = openingRows[line.number] ?? (textTop + CGFloat(max(0, min(15, line.number - 1))) * rowHeight)
@@ -401,13 +419,18 @@ final class Hifz16PageView: UIView {
         // without climbing into the line above.
         drawRaisedMarks(run: run, anchors: prepared.smallMeemAnchors, glyph: "\u{06E2}", riseEm: 1.08, glyphScale: 1, color: color)
         drawRaisedMarks(run: run, anchors: prepared.highMeemAnchors, glyph: "\u{06E2}", riseEm: 1.32, glyphScale: 0.72, color: color)
-        drawPauseColumns(run: run, columns: prepared.columns, rowTop: top, color: color)
+        placePauseColumns(run: run, columns: prepared.columns, rowTop: top, rowBottom: bottom)
       }
     }
 
-    drawRukuAinAboveCircles(accent: accentColor, rowTopForLine: { lineNumber in
-      openingRows[lineNumber] ?? (textTop + CGFloat(max(0, min(14, lineNumber - 1))) * rowHeight)
-    })
+    placeRukuAinAboveCircles(
+      rowTopForLine: { lineNumber in
+        openingRows[lineNumber] ?? (textTop + CGFloat(max(0, min(14, lineNumber - 1))) * rowHeight)
+      },
+      rowHeight: rowHeight
+    )
+    resolvePauseCollisions()
+    drawPlacedPauseLabels(color: inkColor, accent: accentColor)
 
     drawMarginMarks(
       textTop: textTop,
@@ -417,6 +440,18 @@ final class Hifz16PageView: UIView {
       marginLeft: opening ? 1 : 1,
       marginRight: opening ? textLeft - 4 : frameLeft - 2,
       accent: accentColor
+    )
+
+    // المنزل centered under the gold frame — outside the Quran board.
+    let manzilN = manzilNumber(forSurah: headerSurah > 0 ? headerSurah : firstSurahOnPage())
+    let manzilFont = UIFont.systemFont(ofSize: 13, weight: .semibold)
+    let manzilBox = CGRect(x: frameLeft, y: outerBottom + 3, width: frameRight - frameLeft, height: 16)
+    drawFittedText(
+      "المنزل \(arabicDigits(manzilN))",
+      font: manzilFont,
+      color: accentColor,
+      in: manzilBox,
+      align: .center
     )
   }
 
@@ -872,21 +907,28 @@ final class Hifz16PageView: UIView {
     var occupied: [CGRect] = []
     for mark in ordered {
       let rowTop = openingRows[mark.line] ?? (textTop + CGFloat(max(0, min(14, mark.line - 1))) * rowHeight)
-      let rukuH = min(rowHeight * 1.15, 42)
-      let rubH = max(12, min(16, rowHeight * 0.40))
+      let rukuH = min(rowHeight * 0.95, 34)
+      let rubH = max(10, min(13, rowHeight * 0.32))
       let height = mark.kind == "ruku" ? rukuH : rubH
       // Center ruku / rub on the ending row.
       let y = rowTop + (rowHeight - height) / 2
       var box = CGRect(x: marginLeft, y: y, width: width, height: height)
-      // Push down past earlier marks; if past page bottom, pull up.
+      // Push down with 4pt air; shrink height instead of pulling onto a prior mark.
       for prior in occupied {
-        if box.intersects(prior.insetBy(dx: -1, dy: -2)) {
-          box.origin.y = prior.maxY + 3
+        if box.intersects(prior.insetBy(dx: -1, dy: -4)) {
+          box.origin.y = prior.maxY + 4
         }
       }
       if box.maxY > pageBottom - 2 {
-        box.origin.y = max(textTop + 2, pageBottom - 2 - box.height)
+        box.size.height = max(8, pageBottom - 2 - box.minY)
       }
+      for prior in occupied {
+        if box.intersects(prior.insetBy(dx: -1, dy: -4)) {
+          box.origin.y = prior.maxY + 4
+          box.size.height = max(8, min(box.height, pageBottom - 2 - box.minY))
+        }
+      }
+      if box.height < 8 || box.minY >= pageBottom - 4 { continue }
       if mark.kind == "ruku" {
         drawRukuMark(mark, in: box, accent: accent)
       } else if mark.kind == "rub", let label = mark.label {
@@ -897,47 +939,49 @@ final class Hifz16PageView: UIView {
   }
 
   private func drawRukuMark(_ mark: MarginMark, in box: CGRect, accent: UIColor) {
-    // Indo-Pak stack: surah-ruku / ع / ayah-count / juz-ruku — compact so body stays primary.
+    // Four equal slots: surah-ruku / ع / ayah-count / juz-ruku — ink centered, never overlaps.
     let cx = box.midX
-    let digitSize = max(9, min(10.5, box.width * 0.34))
-    let ainSize = max(14, min(16, box.width * 0.52))
-    let digitFont = UIFont.systemFont(ofSize: digitSize, weight: .semibold)
-    let ainFont = UIFont.systemFont(ofSize: ainSize, weight: .bold)
+    let hairClear: CGFloat = 2
+    let content = CGRect(x: box.minX, y: box.minY + hairClear, width: box.width, height: max(8, box.height - hairClear * 2))
+    let slotH = content.height / 4
+    // ≥2.2pt empty band between slot centers implies slot pad from measured ink.
+    let minGap: CGFloat = 2.2
+    var digitSize = max(7.0, min(8.0, box.width * 0.30))
+    var ainSize = max(10, min(11.5, box.width * 0.42))
     let top = arabicDigits(mark.rukuInSurah ?? 0)
     let inner = arabicDigits(mark.ayahCount ?? 0)
     let bottom = arabicDigits(mark.rukuInJuz ?? 0)
-    let gap: CGFloat = 0.7
-    let topInk = markInk(top, font: digitFont).height
-    let ainInk = markInk("ع", font: ainFont).height
-    let midInk = markInk(inner, font: digitFont).height
-    let botInk = markInk(bottom, font: digitFont).height
-    let stack = topInk + ainInk + midInk + botInk + gap * 3
-    var cursor = box.midY - stack / 2
+    let labels = [top, "ع", inner, bottom]
+    var digitFont = UIFont.systemFont(ofSize: digitSize, weight: .semibold)
+    var ainFont = UIFont.systemFont(ofSize: ainSize, weight: .semibold)
+    for _ in 0..<12 {
+      digitFont = UIFont.systemFont(ofSize: digitSize, weight: .semibold)
+      ainFont = UIFont.systemFont(ofSize: ainSize, weight: .semibold)
+      let fonts = [digitFont, ainFont, digitFont, digitFont]
+      let heights = labels.enumerated().map { markInk($0.element, font: fonts[$0.offset]).height }
+      let fits = heights.allSatisfy { $0 + minGap <= slotH } || digitSize <= 5.5
+      if fits { break }
+      digitSize -= 0.3
+      ainSize -= 0.35
+    }
     if let ctx = UIGraphicsGetCurrentContext() {
       ctx.saveGState()
-      accent.withAlphaComponent(0.40).setStroke()
-      ctx.setLineWidth(0.45)
-      ctx.move(to: CGPoint(x: box.minX + 2, y: cursor - 1.5))
-      ctx.addLine(to: CGPoint(x: box.maxX - 2, y: cursor - 1.5))
+      accent.withAlphaComponent(0.35).setStroke()
+      ctx.setLineWidth(0.35)
+      ctx.move(to: CGPoint(x: box.minX + 2, y: box.minY + 0.4))
+      ctx.addLine(to: CGPoint(x: box.maxX - 2, y: box.minY + 0.4))
+      ctx.strokePath()
+      ctx.move(to: CGPoint(x: box.minX + 2, y: box.maxY - 0.4))
+      ctx.addLine(to: CGPoint(x: box.maxX - 2, y: box.maxY - 0.4))
       ctx.strokePath()
       ctx.restoreGState()
     }
-    cursor += topInk
-    drawInkLabel(top, font: digitFont, color: accent, centerX: cx, inkBottom: cursor)
-    cursor += gap + ainInk
-    drawInkLabel("ع", font: ainFont, color: accent, centerX: cx, inkBottom: cursor)
-    cursor += gap + midInk
-    drawInkLabel(inner, font: digitFont, color: accent, centerX: cx, inkBottom: cursor)
-    cursor += gap + botInk
-    drawInkLabel(bottom, font: digitFont, color: accent, centerX: cx, inkBottom: cursor)
-    if let ctx = UIGraphicsGetCurrentContext() {
-      ctx.saveGState()
-      accent.withAlphaComponent(0.40).setStroke()
-      ctx.setLineWidth(0.45)
-      ctx.move(to: CGPoint(x: box.minX + 2, y: cursor + 1.5))
-      ctx.addLine(to: CGPoint(x: box.maxX - 2, y: cursor + 1.5))
-      ctx.strokePath()
-      ctx.restoreGState()
+    let fonts = [digitFont, ainFont, digitFont, digitFont]
+    for index in 0..<4 {
+      let slot = CGRect(x: content.minX, y: content.minY + CGFloat(index) * slotH, width: content.width, height: slotH)
+      let h = markInk(labels[index], font: fonts[index]).height
+      let inkBottom = slot.midY + h / 2
+      drawInkLabel(labels[index], font: fonts[index], color: accent, centerX: cx, inkBottom: inkBottom)
     }
   }
 
@@ -949,7 +993,7 @@ final class Hifz16PageView: UIView {
     case "ثلاثة": printed = "الثلثة"
     default: printed = label
     }
-    let font = UIFont.systemFont(ofSize: max(9.5, min(11, box.width * 0.36)), weight: .semibold)
+    let font = UIFont.systemFont(ofSize: max(8, min(9.5, box.width * 0.34)), weight: .semibold)
     drawInkFittedText(printed, font: font, color: accent, in: box, align: .center)
   }
 
@@ -1196,13 +1240,32 @@ final class Hifz16PageView: UIView {
     }
   }
 
-  private func drawPauseColumns(run: DrawnRun, columns: [PauseColumn], rowTop: CGFloat, color: UIColor) {
+  /// Short Indo-Pak stop/wasl signs (nearest the circle).
+  private func isShortPauseLabel(_ label: String) -> Bool {
+    label == "لا" || label == "ج" || label == "ط" || label == "م" || label == "ص" || label == "ۛ"
+  }
+
+  /// Longer printed signs (صلى / قلى / سجدة) sit above short ones.
+  private func isLongPauseLabel(_ label: String) -> Bool {
+    label == "صلى" || label == "قلى" || label == "سجدة"
+  }
+
+  /// Bottom→top order on an ayah circle: short, then long. Keep source order within each band.
+  private func orderedPauseLabels(_ marks: [Int]) -> [String] {
+    let labels = marks.map(pauseLabel).filter { !$0.isEmpty }
+    let short = labels.filter(isShortPauseLabel)
+    let long = labels.filter(isLongPauseLabel)
+    let other = labels.filter { !isShortPauseLabel($0) && !isLongPauseLabel($0) }
+    return short + long + other
+  }
+
+  /// Place pause labels (mid-ayah or glued to ﴿n﴾) into `pauseLabelRects` — drawn after collision resolve.
+  private func placePauseColumns(run: DrawnRun, columns: [PauseColumn], rowTop: CGFloat, rowBottom: CGFloat) {
     if columns.isEmpty || run.text.length == 0 { return }
     let body = run.font.pointSize
-    // Sit just above letter tops; marks before ﴿n﴾ sit above the ayah circle.
     let columnBottom = run.baseline - body * 0.55
     let rowLimit = rowTop + 1
-    let inkColor = color
+    let gap: CGFloat = 2.2
     for column in columns {
       var x = pauseCenter(run, anchor: column.anchor)
       var stackBottom = columnBottom
@@ -1211,41 +1274,53 @@ final class Hifz16PageView: UIView {
       if let glued = ayahMarkerAfterPause(in: run.text, from: column.anchor) {
         x = rangeCenter(run, start: glued.range.location, end: glued.range.location + glued.range.length)
         let digitCount = max(1, glued.digits.count)
-        let ornamentTop = run.baseline - body * 0.08 - ornamentDiameter(digitCount: digitCount, body: body) / 2
-        stackBottom = min(columnBottom, ornamentTop - 1)
+        let ornamentTop = paintedOrnamentTop(run: run, digitCount: digitCount, rowTop: rowTop, rowBottom: rowBottom)
+        // First sign sits 3pt above the painted circle.
+        stackBottom = min(columnBottom, ornamentTop - 3)
         gluedAyah = parseAyahDigits(glued.digits)
         onCircle = true
       }
-      let labels = column.marks.map(pauseLabel).filter { !$0.isEmpty }
+      let labels = onCircle ? orderedPauseLabels(column.marks) : column.marks.map(pauseLabel).filter { !$0.isEmpty }
       if labels.isEmpty { continue }
-      // Compact above ﴿n﴾ so waqf does not crowd the previous line or circle ع.
-      let preferred: CGFloat = onCircle ? 0.52 : 0.55
-      let floor: CGFloat = onCircle ? 0.38 : 0.42
-      let gap: CGFloat = 0.8
-      let probe = UIFont.systemFont(ofSize: body * preferred, weight: .semibold)
-      let unitHeights = labels.map { max(body * preferred * 0.40, markInk($0, font: probe).height) }
-      let gaps = gap * CGFloat(max(0, labels.count - 1))
-      let natural = unitHeights.reduce(0, +) + gaps
-      let room = max(0, stackBottom - rowLimit)
-      let scale: CGFloat
-      if natural <= room || room <= 0 {
-        scale = preferred
-      } else {
-        // Multi-label stacks may go below floor so they never invade the previous line.
-        let fitted = preferred * room / natural
-        let hardFloor: CGFloat = labels.count > 1 ? 0.32 : floor
-        scale = min(preferred, max(hardFloor, fitted))
+      let preferred: CGFloat = onCircle ? 0.50 : 0.52
+      let floor: CGFloat = 0.32
+      var scale = preferred
+      for _ in 0..<12 {
+        let font = UIFont.systemFont(ofSize: body * scale, weight: .semibold)
+        let heights = labels.map { markInk($0, font: font).height }
+        let natural = heights.reduce(0, +) + gap * CGFloat(max(0, labels.count - 1))
+        let room = max(0, stackBottom - rowLimit)
+        if natural <= room || scale <= floor + 0.01 { break }
+        scale = max(floor, scale * room / max(0.01, natural))
       }
       let font = UIFont.systemFont(ofSize: body * scale, weight: .semibold)
       var inkBottom = stackBottom
+      var placedTop = stackBottom
       for label in labels {
-        let height = max(body * scale * 0.42, markInk(label, font: font).height)
-        drawInkLabel(label, font: font, color: inkColor, centerX: x, inkBottom: inkBottom)
+        let bounds = markInk(label, font: font)
+        let height = bounds.height
+        if inkBottom - height < rowLimit { break }
+        let rect = CGRect(
+          x: x + bounds.minX - bounds.width / 2,
+          y: inkBottom - height,
+          width: max(1, bounds.width),
+          height: height
+        )
+        pauseLabelRects.append(PauseLabelRect(
+          rect: rect,
+          label: label,
+          centerX: x,
+          fontSize: body * scale,
+          isLong: isLongPauseLabel(label),
+          onCircle: onCircle,
+          ayah: gluedAyah
+        ))
+        placedTop = rect.minY
         inkBottom -= height + gap
       }
       if let ayah = gluedAyah {
         let previous = circleWaqfTop[ayah] ?? .greatestFiniteMagnitude
-        circleWaqfTop[ayah] = min(previous, inkBottom)
+        circleWaqfTop[ayah] = min(previous, placedTop)
       }
     }
   }
@@ -1288,8 +1363,12 @@ final class Hifz16PageView: UIView {
     return scalar.properties.generalCategory == .format
   }
 
-  /// Indo-Pak: رکو ع also sits above the end-ayah circle (margin stack stays separately).
-  private func drawRukuAinAboveCircles(accent: UIColor, rowTopForLine: (Int) -> CGFloat) {
+  /// Indo-Pak: رکو ع sits above the waqf column on the end-ayah circle (margin stack stays).
+  private func placeRukuAinAboveCircles(
+    rowTopForLine: (Int) -> CGFloat,
+    rowHeight: CGFloat
+  ) {
+    let gap: CGFloat = 2.2
     for mark in marginMarks where mark.kind == "ruku" {
       guard let endAyah = mark.endAyah, endAyah > 0 else { continue }
       guard let run = runsByLine[mark.line] else { continue }
@@ -1297,17 +1376,108 @@ final class Hifz16PageView: UIView {
       let body = run.font.pointSize
       let x = rangeCenter(run, start: marker.location, end: marker.location + marker.length)
       let digitCount = max(1, arabicDigits(endAyah).count)
-      let ornamentTop = run.baseline - body * 0.08 - ornamentDiameter(digitCount: digitCount, body: body) / 2
-      // Waqf nearest the circle; ع above with gap. Skip if no room — never clamp into the circle.
-      let waqfTop = circleWaqfTop[endAyah] ?? (ornamentTop - 1)
-      let scale: CGFloat = 0.42
-      let font = UIFont.systemFont(ofSize: body * scale, weight: .bold)
-      let height = max(body * scale * 0.42, markInk("ع", font: font).height)
       let rowTop = rowTopForLine(mark.line)
-      let inkBottom = waqfTop - 1.5
+      let rowBottom = rowTop + rowHeight
+      let ornamentTop = paintedOrnamentTop(run: run, digitCount: digitCount, rowTop: rowTop, rowBottom: rowBottom)
+      // Above waqf (or 3pt above the circle if no waqf). Skip if no room — never drop into ﴿n﴾.
+      let waqfTop = circleWaqfTop[endAyah] ?? (ornamentTop - 3)
+      let scale: CGFloat = 0.28
+      let font = UIFont.systemFont(ofSize: body * scale, weight: .semibold)
+      let bounds = markInk("ع", font: font)
+      let height = bounds.height
+      let inkBottom = waqfTop - gap
       if inkBottom - height < rowTop + 1 { continue }
-      drawInkLabel("ع", font: font, color: accent, centerX: x, inkBottom: inkBottom)
+      let rect = CGRect(
+        x: x + bounds.minX - bounds.width / 2,
+        y: inkBottom - height,
+        width: max(1, bounds.width),
+        height: height
+      )
+      pauseLabelRects.append(PauseLabelRect(
+        rect: rect,
+        label: "ع",
+        centerX: x,
+        fontSize: body * scale,
+        isLong: false,
+        onCircle: true,
+        ayah: endAyah
+      ))
     }
+  }
+
+  /// Shrink wide signs (صلى / قلى / سجدة) until no two pause rects on the page intersect.
+  private func resolvePauseCollisions() {
+    for _ in 0..<8 {
+      var changed = false
+      for i in 0..<pauseLabelRects.count {
+        for j in (i + 1)..<pauseLabelRects.count {
+          var a = pauseLabelRects[i]
+          var b = pauseLabelRects[j]
+          if !a.rect.insetBy(dx: -0.5, dy: -0.5).intersects(b.rect) { continue }
+          // Prefer shrinking the wider / long sign; never move onto another word.
+          let shrinkA = a.isLong || (!b.isLong && a.rect.width >= b.rect.width)
+          if shrinkA {
+            if shrinkPauseRect(&a, factor: 0.88) { pauseLabelRects[i] = a; changed = true }
+          } else {
+            if shrinkPauseRect(&b, factor: 0.88) { pauseLabelRects[j] = b; changed = true }
+          }
+        }
+      }
+      if !changed { break }
+    }
+  }
+
+  @discardableResult
+  private func shrinkPauseRect(_ item: inout PauseLabelRect, factor: CGFloat) -> Bool {
+    let nextSize = item.fontSize * factor
+    if nextSize < 7 { return false }
+    let font = UIFont.systemFont(ofSize: nextSize, weight: .semibold)
+    let bounds = markInk(item.label, font: font)
+    let inkBottom = item.rect.maxY
+    item.fontSize = nextSize
+    item.rect = CGRect(
+      x: item.centerX + bounds.minX - bounds.width / 2,
+      y: inkBottom - bounds.height,
+      width: max(1, bounds.width),
+      height: bounds.height
+    )
+    return true
+  }
+
+  private func drawPlacedPauseLabels(color: UIColor, accent: UIColor) {
+    for item in pauseLabelRects {
+      let font = UIFont.systemFont(ofSize: item.fontSize, weight: .semibold)
+      let paint = item.label == "ع" ? accent : color
+      drawInkLabel(item.label, font: font, color: paint, centerX: item.centerX, inkBottom: item.rect.maxY)
+    }
+  }
+
+  /// Top edge of the painted ﴿n﴾ oval — same math as `drawAyahOrnaments` (including clamp).
+  private func paintedOrnamentTop(run: DrawnRun, digitCount: Int, rowTop: CGFloat, rowBottom: CGFloat) -> CGFloat {
+    let diameter = ornamentDiameter(digitCount: digitCount, body: run.font.pointSize)
+    let midY = run.baseline - run.font.pointSize * 0.08
+    let clampedY = min(max(midY, rowTop + diameter / 2 + 1), rowBottom - diameter / 2 - 1)
+    return clampedY - diameter / 2
+  }
+
+  /// Standard 7 manzils of the Quran by surah number.
+  private func manzilNumber(forSurah surah: Int) -> Int {
+    switch surah {
+    case ...4: return 1
+    case 5...9: return 2
+    case 10...16: return 3
+    case 17...25: return 4
+    case 26...36: return 5
+    case 37...49: return 6
+    default: return 7
+    }
+  }
+
+  private func firstSurahOnPage() -> Int {
+    for line in lines {
+      if let surah = line.surah, surah > 0 { return surah }
+    }
+    return 1
   }
 
   private func findAyahMarker(in text: NSString, ayah: Int) -> NSRange? {

@@ -142,26 +142,47 @@ const androidView = fs.readFileSync(
   path.join(ROOT, 'android', 'app', 'src', 'main', 'java', 'com', 'afghandev', 'ebadat', 'Hifz16PageView.kt'),
   'utf8',
 );
-if (!iosView.includes('marksGutter: CGFloat = 34')) {
-  fail('iOS Hifz16PageView missing outer marksGutter=34');
+if (!iosView.includes('marksGutter: CGFloat = 26')) {
+  fail('iOS Hifz16PageView missing outer marksGutter=26 (wider Quran frame)');
 }
-if (!iosView.includes('onCircle ? 0.52 : 0.55') || !iosView.includes('onCircle ? 0.38 : 0.42')) {
-  fail('iOS pause scale should prefer 0.52/0.38 on ayah circles and 0.55/0.42 mid-ayah');
+if (!iosView.includes('onCircle ? 0.50 : 0.52') || !iosView.includes('let gap: CGFloat = 2.2')) {
+  fail('iOS pause columns should use measured ≥2.2pt gaps and compact scales');
 }
-if (!iosView.includes('rowHeight * 1.15') || !iosView.includes('min(16, box.width * 0.52)')) {
-  fail('iOS ruku margin stack should be compact (~1.15×row, ع ≤16)');
+if (!iosView.includes('func orderedPauseLabels') || !iosView.includes('func placePauseColumns')) {
+  fail('iOS must order short then long pause labels and place before draw');
 }
-if (!iosView.includes('ofSize: 14, weight: .semibold') || !iosView.includes('height: 21')) {
-  fail('iOS page/juz meta chrome should be ~14pt in a 21pt strip');
+if (!iosView.includes('func resolvePauseCollisions') || !iosView.includes('func drawPlacedPauseLabels')) {
+  fail('iOS must resolve horizontal pause collisions then draw placed labels');
+}
+if (!iosView.includes('rowHeight * 0.95') || !iosView.includes('min(11.5, box.width * 0.42)')) {
+  fail('iOS ruku margin stack should be tiny (~0.95×row, ع ≤11.5)');
+}
+if (!iosView.includes('let minGap: CGFloat = 2.2') || !iosView.includes('let hairClear: CGFloat = 2') || !iosView.includes('slotH = content.height / 4')) {
+  fail('iOS ruku stack needs 4 equal slots with ≥2.2pt gaps and hairline clearance');
+}
+if (!iosView.includes('المنزل') || !iosView.includes('func manzilNumber(forSurah')) {
+  fail('iOS must draw المنزل via manzilNumber(forSurah:)');
+}
+if (!iosView.includes('outerBottom + 3') || !iosView.includes('manzilBand')) {
+  fail('iOS المنزل must sit below the gold frame (outerBottom + 3), not under الجزء');
+}
+if (!iosView.includes('headerSurah = json["headerSurah"]')) {
+  fail('iOS must parse headerSurah for manzil placement');
+}
+if (!iosView.includes('case 5...9: return 2') || !iosView.includes('case 37...49: return 6') || !iosView.includes('default: return 7')) {
+  fail('iOS manzil ranges must cover the 7 weekly divisions');
 }
 if (!iosView.includes('func drawInkLabel') || !iosView.includes('func ayahMarkerAfterPause')) {
   fail('iOS must ink-place pause labels and glue pauses to ayah markers');
 }
-if (!iosView.includes('func drawRukuAinAboveCircles') || !iosView.includes('endAyah')) {
-  fail('iOS must draw ruku ع above the end-ayah circle');
+if (!iosView.includes('func placeRukuAinAboveCircles') || !iosView.includes('endAyah')) {
+  fail('iOS must place ruku ع above the end-ayah circle');
 }
-if (!iosView.includes('let scale: CGFloat = 0.42') || !iosView.includes('if inkBottom - height < rowTop + 1 { continue }')) {
-  fail('iOS circle ع should be ~0.42×body and skip when there is no room');
+if (!iosView.includes('func paintedOrnamentTop') || !iosView.includes('paintedOrnamentTop(run:')) {
+  fail('iOS waqf/circle ع must use paintedOrnamentTop matching drawAyahOrnaments');
+}
+if (!iosView.includes('let scale: CGFloat = 0.28') || !iosView.includes('if inkBottom - height < rowTop + 1 { continue }')) {
+  fail('iOS circle ع should be ~0.28×body and skip when there is no room');
 }
 if (!fs.readFileSync(path.join(ROOT, 'utils', 'hifz16.ts'), 'utf8').includes('endAyah: ruku.endAyah')) {
   fail('marginMarks must pass ruku endAyah for circle placement');

@@ -45,10 +45,15 @@ if (!hook.includes("tryConsumeAiDailyQuota('dream')")) {
   fail('Dream hook must enforce daily quota');
 }
 
-if (!client.includes('slice(-MAX_MESSAGES)') && !client.includes('MAX_MESSAGES = 10')) {
+if (!client.includes('slice(-MAX_MESSAGES)') && !client.includes('MAX_MESSAGES = 24')) {
   fail('API history cap is missing');
 }
-if (!client.includes('MAX_MESSAGES = 10')) fail('Client must cap history at 10 messages');
+if (!client.includes('MAX_MESSAGES = 24')) fail('Client must send last 24 messages per Lovable contract');
+if (!client.includes('supabaseAnonKey')) fail('Dream anon key must fall back to supabaseAnonKey');
+if (!client.includes('sifmemjhejnopduwoajr.supabase.co/functions/v1/dream-interpreter')) {
+  fail('Dream default URL must target Lovable cloud project');
+}
+if (!client.includes("line.startsWith(':')")) fail('Dream SSE must ignore heartbeat lines');
 if (client.includes('Speech') || client.includes('expo-speech') || client.includes('voice')) {
   fail('Dream interpreter client must not include voice/audio APIs');
 }

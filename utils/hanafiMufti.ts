@@ -117,6 +117,8 @@ function processSseBuffer(buffer: string, onDelta: (chunk: string) => void, onDo
 
   for (const rawLine of lines) {
     const line = rawLine.trim();
+    // Empty lines and 5s gateway heartbeats (`:`) are not chat content.
+    if (!line || line.startsWith(':')) continue;
     if (!line.startsWith('data:')) continue;
     const payload = line.slice(5).trim();
     if (payload === '[DONE]') {
@@ -160,6 +162,7 @@ async function streamFromResponse(
     if (signal?.aborted) return;
     for (const rawLine of text.split('\n')) {
       const line = rawLine.trim();
+      if (!line || line.startsWith(':')) continue;
       if (!line.startsWith('data:')) continue;
       const payload = line.slice(5).trim();
       if (payload === '[DONE]') break;
@@ -235,6 +238,7 @@ export async function askHanafiMufti(
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        apikey: MUFTI_ANON_KEY,
         Authorization: `Bearer ${MUFTI_ANON_KEY}`,
       },
       body: JSON.stringify(payload),
