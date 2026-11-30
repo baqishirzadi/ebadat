@@ -196,6 +196,18 @@ if (!iosView.includes('surahHeadings')) {
 if (!iosView.includes('drawOpeningPlaque(line:') || !iosView.includes('آياتها \\(arabicDigits(meta.ayahCount))')) {
   fail('iOS opening plaque must draw Makki/Madani + ayah count');
 }
+if (!iosView.includes('func spanInkBounds') || !iosView.includes('alpha: 0.55')) {
+  fail('iOS playback highlight must use span ink bounds (not a full-row band)');
+}
+if (!iosView.includes('func surahSideSlots') || !iosView.includes('func drawSurahCenterContent')) {
+  fail('iOS surah banner must use measured side slots and a clipped center');
+}
+if (!iosView.includes('minScale: 0.62') || !iosView.includes('clip: true')) {
+  fail('iOS banner fitting must allow scale down to 0.62 with slot clipping');
+}
+if (!iosView.includes('Self.inlineBismillah') || !iosView.includes('nameH')) {
+  fail('iOS inline bismillah must stack under the surah name inside the center slot');
+}
 if (!iosView.includes('"الربع"') || !iosView.includes('"النصف"') || !iosView.includes('"الثلثة"')) {
   fail('iOS rub labels should print الربع / النصف / الثلثة');
 }

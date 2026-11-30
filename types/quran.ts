@@ -74,7 +74,7 @@ export type TranslationLanguage = 'dari' | 'pashto' | 'english' | 'turkish' | 'a
 /** Primary Quran reader mode. `hifz15` is the fixed 15-line mushaf (legacy key: hifz16Line). */
 export type QuranReadingMode = 'hifz15' | 'translation' | 'tafsir';
 /** Offline/downloadable tafsir pack. */
-export type TafsirSourceId = 'anwar' | 'maarif-pashto';
+export type TafsirSourceId = 'anwar' | 'mokhtasar-pashto';
 
 // User preferences
 export interface UserPreferences {
@@ -105,14 +105,14 @@ export interface UserPreferences {
   showTranslation: TranslationLanguage;
   /**
    * Active tafsir pack while `quranReadingMode === 'tafsir'`.
-   * Always derived from app language: Dari→anwar, Pashto→maarif-pashto.
+   * When `tafsirSourceMode === 'follow_app'`, derived from app language;
+   * when `'manual'`, kept as the user’s chosen pack.
    */
   tafsirSourceId: TafsirSourceId;
   /**
-   * Legacy flag. Ignored — source is locked to app language so Dari and Pashto
-   * tafsirs never mix in one session.
+   * Like `translationLanguageMode`: follow UI language or keep a manual pick.
    */
-  tafsirSourceManual: boolean;
+  tafsirSourceMode: 'follow_app' | 'manual';
   autoPlayAudio: boolean;
   repeatAyah: boolean;
 }

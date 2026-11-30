@@ -2615,17 +2615,19 @@ const HifzKhatmPage = memo(function HifzKhatmPage({
   );
 });
 
+/** Shared Arabic-script names — always drawn in the mushaf face on every locale. */
 const CREDITS_NAMES_AR = [
   'سید عبدالاله شیرزادی',
   'سید صفی‌الله شیرزادی',
   'سید عبدالباقی شیرزادی',
   'سید عبدالله شیرزادی',
+  'مولوی سیدآصف چشتی',
+  'انجینر سیدمجیب الرحمن شیرازدی',
 ] as const;
 
 type CreditsCopy = {
   title: string;
   intro: string;
-  names: readonly string[];
   closing: string;
 };
 
@@ -2633,51 +2635,31 @@ const CREDITS_BY_LANGUAGE: Record<AppLanguage, CreditsCopy> = {
   dari: {
     title: 'التماس دعا',
     intro: 'الحمد لله الذي بنعمته تتم الصالحات.\n\nاین قرآن شریف را این برادران گرامی تهیه و طراحی کرده‌اند و هزینهٔ آن را نیز پرداخته‌اند.',
-    names: CREDITS_NAMES_AR,
     closing: 'از کسانی که این قرآن را می‌خوانند التماس دعا است که این برادران را در دعای خیر فراموش نکنند و ثواب تلاوت خود را به ایشان هدیه کنند. خداوند این خدمت را بپذیرد و ثواب آن را به آنان برساند. آمین.',
   },
   pashto: {
     title: 'د خیر دعا غوښتنه',
     intro: 'حمد هغه الله لره دی چې نیک کارونه په نعمت یې پای ته رسېږي.\n\nدا مبارک قرآن دغو ګرانو وروڼو برابر او طرحه کړی او لګښت یې هم ورکړی دی.',
-    names: CREDITS_NAMES_AR,
     closing: 'له لوستونکو التماس دی چې دا وروڼه په خیر دعا کې هېر نه کړي او د دې تلاوت ثواب دې ورته ډالۍ کړي. الله دې دا خدمت قبول کړي او ثواب دې ورته ورسوي. آمین.',
   },
   arabic: {
     title: 'التماس الدعاء',
     intro: 'الحمد لله الذي بنعمته تتم الصالحات.\n\nأُعِدَّ هذا المصحف الشريف ورُتِّب بسعي هؤلاء الإخوة الكرام واهتمامهم، وبتمويلهم وتحت إشرافهم.',
-    names: [
-      'السيد عبدالإله شيرزادي',
-      'السيد صفي الله شيرزادي',
-      'السيد عبدالباقي شيرزادي',
-      'السيد عبدالله شيرزادي',
-    ],
     closing: 'يُلتَمس من تالي هذا الكلام المبارك ألا ينسوهم من صالح دعائهم. تقبّل الله هذه الخدمة منهم، وغفر لهم، وجعلها لهم ذخراً في الآخرة. آمين.',
   },
   english: {
     title: 'A request for prayers',
     intro: 'Praise belongs to Allah, by whose favor good works are brought to completion.\n\nThis noble mushaf was prepared and arranged through the care, the funding, and the oversight of these brothers.',
-    names: [
-      'Sayed Abdul Ellah Shirzadi',
-      'Said Safiullah Shirzadi',
-      'Sayed Abdul Baqi Shirzadi',
-      'Said Abdullah Shirzadi',
-    ],
     closing: 'Those who recite this blessed Word are asked not to forget them in their prayers. May Allah accept this service from them, forgive them, and lay it up for them in the Hereafter. Amen.',
   },
   turkish: {
     title: 'HAYIR DUASI',
     intro: 'Hamd, güzel ve hayırlı işleri nimetleriyle tamamlayan Allah’a mahsustur.\n\nBu mübarek Mushaf, aşağıda isimleri zikredilen kardeşlerimizin emekleri, maddi katkıları ve himmetleriyle hazırlanmıştır:',
-    names: [
-      'Seyit Abdul Ellah Şirzadi',
-      'Seyit Safiyullah Şirzadi',
-      'Seyit Abdul Baki Şirzadi',
-      'Seyit Abdullah Şirzadi',
-    ],
     closing: 'Bu mübarek Kelâm-ı İlâhî’yi okuyanlardan, adı geçen kardeşlerimizi hayır dualarında unutmamalarını niyaz ederiz.\n\nYüce Allah’tan bu hayırlı hizmeti kabul buyurmasını, kendilerini affetmesini, kendilerine rahmet etmesini ve bu hizmeti ahiretleri için kalıcı bir azık ve vesile-i necat eylemesini dileriz.\n\nÂmin.',
   },
 };
 
-/** Unnumbered leaf after the khatm dua. Asks only for prayers for the preparation team. */
+/** Unnumbered leaf after the khatm dua. Mushaf font/frame weight — same book as the Quran pages. */
 const HifzCreditsPage = memo(function HifzCreditsPage({
   background,
   ink,
@@ -2696,30 +2678,20 @@ const HifzCreditsPage = memo(function HifzCreditsPage({
   onToggleControls: () => void;
 }) {
   const language = useAppLanguage();
-  const fontPrefs = useLocalizedFontPreferences();
+  const { family: mushafFamily } = useHifzMushafFont();
   const copy = CREDITS_BY_LANGUAGE[language] ?? CREDITS_BY_LANGUAGE.dari;
   const latin = isLatinLanguage(language);
-  const dariFace = getDariFontFamily(fontPrefs?.dariFont ?? 'vazirmatn');
-  const bodyFont = latin
-    ? undefined
-    : language === 'pashto'
-      ? getPashtoFontFamily(fontPrefs?.pashtoFont)
-      : language === 'arabic'
-        ? getArabicFontFamily()
-        : dariFace;
-  const titleFont = latin
-    ? undefined
-    : language === 'pashto'
-      ? getPashtoBoldFontFamily(fontPrefs?.pashtoFont)
-      : language === 'arabic'
-        ? getArabicBoldFontFamily()
-        : `${dariFace}-Bold`;
+  // Arabic-script locales use the mushaf face throughout; Latin keeps system for prose.
+  const proseFamily = latin ? undefined : mushafFamily;
   const direction = latin ? ('ltr' as const) : ('rtl' as const);
-  const readableLine = 1.8;
-  const bodySize = latin ? 16 : language === 'arabic' ? 18 : 16;
-  const bodyLine = Math.round(bodySize * (latin ? 1.45 : readableLine));
-  const titleSize = latin ? 22 : 26;
-  const titleLine = Math.round(titleSize * (latin ? 1.35 : readableLine));
+  const baseFont = pageHeight > 0 ? Math.min(15, Math.max(12, pageHeight / 48)) : 13;
+  const bodySize = latin ? Math.max(14, baseFont) : baseFont;
+  const bodyLine = Math.round(bodySize * (latin ? 1.45 : 2.0));
+  const titleSize = Math.round(bodySize * (latin ? 1.35 : 1.35));
+  const titleLine = Math.round(titleSize * (latin ? 1.35 : 2.0));
+  const nameSize = Math.round(bodySize * 1.05);
+  const nameLine = Math.round(nameSize * (latin ? 1.4 : 2.05));
+  const inkPad = Platform.OS === 'android' ? { includeFontPadding: false as const } : null;
   const [frameSize, setFrameSize] = useState({ width: Math.floor(pageWidth), height: 0 });
 
   const onFrameLayout = useCallback((event: LayoutChangeEvent) => {
@@ -2731,11 +2703,17 @@ const HifzCreditsPage = memo(function HifzCreditsPage({
     });
   }, []);
 
-  const textStyle = {
-    fontFamily: bodyFont,
+  const proseStyle = {
+    fontFamily: proseFamily,
     color: ink,
     textAlign: 'center' as const,
     writingDirection: direction,
+  };
+  const nameStyle = {
+    fontFamily: mushafFamily,
+    color: ink,
+    textAlign: 'center' as const,
+    writingDirection: 'rtl' as const,
   };
 
   return (
@@ -2760,34 +2738,34 @@ const HifzCreditsPage = memo(function HifzCreditsPage({
             <Text
               style={[
                 styles.creditsTitle,
-                textStyle,
-                { fontFamily: titleFont, fontSize: titleSize, lineHeight: titleLine },
-                androidFontPad,
+                proseStyle,
+                { fontSize: titleSize, lineHeight: titleLine },
+                inkPad,
               ]}
             >
               {copy.title}
             </Text>
-            <View style={styles.creditsRule} />
+            <View style={[styles.creditsRule, { backgroundColor: ink, opacity: 0.45 }]} />
           </View>
           <Text
             style={[
               styles.creditsIntro,
-              textStyle,
+              proseStyle,
               { fontSize: bodySize, lineHeight: bodyLine },
-              androidFontPad,
+              inkPad,
             ]}
           >
             {copy.intro}
           </Text>
           <View style={styles.creditsNames}>
-            {copy.names.map((name) => (
+            {CREDITS_NAMES_AR.map((name) => (
               <Text
                 key={name}
                 style={[
                   styles.creditsName,
-                  textStyle,
-                  { fontSize: bodySize, lineHeight: bodyLine },
-                  androidFontPad,
+                  nameStyle,
+                  { fontSize: nameSize, lineHeight: nameLine },
+                  inkPad,
                 ]}
               >
                 {name}
@@ -2797,9 +2775,9 @@ const HifzCreditsPage = memo(function HifzCreditsPage({
           <Text
             style={[
               styles.creditsClosing,
-              textStyle,
+              proseStyle,
               { fontSize: bodySize, lineHeight: bodyLine },
-              androidFontPad,
+              inkPad,
             ]}
           >
             {copy.closing}
@@ -4548,38 +4526,39 @@ const styles = StyleSheet.create({
   creditsInner: {
     flex: 1,
     justifyContent: 'center',
-    paddingHorizontal: 28,
-    paddingVertical: 24,
+    paddingHorizontal: 18,
+    paddingTop: 14,
+    paddingBottom: 12,
     zIndex: 1,
-    gap: 16,
+    gap: 10,
   },
   creditsHeading: {
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
   },
   creditsTitle: {
     marginBottom: 0,
-    paddingVertical: 4,
+    paddingBottom: 2,
   },
   creditsRule: {
-    width: 72,
-    height: 1,
+    width: 64,
+    height: StyleSheet.hairlineWidth,
     backgroundColor: ILLUM.gold,
   },
   creditsIntro: {
-    paddingVertical: 4,
-  },
-  creditsNames: {
-    gap: 10,
-    marginTop: 14,
-    marginBottom: 14,
-  },
-  creditsName: {
     paddingVertical: 2,
   },
+  creditsNames: {
+    gap: 4,
+    marginTop: 6,
+    marginBottom: 6,
+  },
+  creditsName: {
+    paddingVertical: 0,
+  },
   creditsClosing: {
-    marginTop: 4,
-    paddingVertical: 4,
+    marginTop: 2,
+    paddingVertical: 2,
   },
   illumPlaque: {
     backgroundColor: '#F3FAF7',

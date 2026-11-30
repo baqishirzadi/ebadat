@@ -76,7 +76,7 @@ const DEFAULT_PREFERENCES: UserPreferences = {
   hifz16DefaultVersion: HIFZ16_DEFAULT_TARGET,
   showTranslation: 'dari',
   tafsirSourceId: 'anwar',
-  tafsirSourceManual: false,
+  tafsirSourceMode: 'follow_app',
   autoPlayAudio: true,
   repeatAyah: false,
 };
@@ -144,8 +144,9 @@ function appReducer(state: AppState, action: AppAction): AppState {
         preferences: {
           ...state.preferences,
           appLanguage: action.payload,
-          tafsirSourceId: defaultTafsirSourceForLanguage(action.payload),
-          tafsirSourceManual: false,
+          ...(state.preferences.tafsirSourceMode === 'follow_app'
+            ? { tafsirSourceId: defaultTafsirSourceForLanguage(action.payload) }
+            : {}),
           ...(state.preferences.translationLanguageMode === 'follow_app'
             ? { showTranslation: followedQuranTranslation(action.payload) }
             : {}),
@@ -194,20 +195,11 @@ function appReducer(state: AppState, action: AppAction): AppState {
         preferences: { ...state.preferences, viewMode: action.payload },
       };
 
-    case 'SET_QURAN_READING_MODE': {
-      let next = withReadingMode(state.preferences, action.payload);
-      if (action.payload === 'tafsir') {
-        next = {
-          ...next,
-          tafsirSourceId: defaultTafsirSourceForLanguage(next.appLanguage),
-          tafsirSourceManual: false,
-        };
-      }
+    case 'SET_QURAN_READING_MODE':
       return {
         ...state,
-        preferences: next,
+        preferences: withReadingMode(state.preferences, action.payload),
       };
-    }
 
     case 'SET_HIFZ16_LINE':
       return {
@@ -240,13 +232,12 @@ function appReducer(state: AppState, action: AppAction): AppState {
       };
 
     case 'SET_TAFSIR_SOURCE':
-      // Source chips are gone; keep the setter for tests/migrations only.
       return {
         ...state,
         preferences: {
           ...state.preferences,
           tafsirSourceId: action.payload,
-          tafsirSourceManual: false,
+          tafsirSourceMode: 'manual',
         },
       };
     
@@ -539,17 +530,33 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
 
       {
-        const languageSource = defaultTafsirSourceForLanguage(preferences.appLanguage);
+        const legacyManual = (preferences as UserPreferences & { tafsirSourceManual?: boolean }).tafsirSourceManual;
+        const storedMode = (preferences as UserPreferences & { tafsirSourceMode?: string }).tafsirSourceMode;
+        const modeValid = storedMode === 'follow_app' || storedMode === 'manual';
+        const sourceValid = isTafsirSourceId(preferences.tafsirSourceId);
+        let nextMode: 'follow_app' | 'manual' = modeValid
+          ? storedMode
+          : legacyManual === true
+            ? 'manual'
+            : 'follow_app';
+        let nextSource = sourceValid
+          ? preferences.tafsirSourceId
+          : defaultTafsirSourceForLanguage(preferences.appLanguage);
+        if (nextMode === 'follow_app') {
+          nextSource = defaultTafsirSourceForLanguage(preferences.appLanguage);
+        }
         if (
-          typeof preferences.tafsirSourceManual !== 'boolean'
-          || preferences.tafsirSourceManual
-          || !isTafsirSourceId(preferences.tafsirSourceId)
-          || preferences.tafsirSourceId !== languageSource
+          preferences.tafsirSourceMode !== nextMode
+          || preferences.tafsirSourceId !== nextSource
+          || 'tafsirSourceManual' in (preferences as object)
         ) {
+          const { tafsirSourceManual: _legacy, ...rest } = preferences as UserPreferences & {
+            tafsirSourceManual?: boolean;
+          };
           preferences = {
-            ...preferences,
-            tafsirSourceId: languageSource,
-            tafsirSourceManual: false,
+            ...rest,
+            tafsirSourceId: nextSource,
+            tafsirSourceMode: nextMode,
           };
           preferencesNormalized = true;
         }

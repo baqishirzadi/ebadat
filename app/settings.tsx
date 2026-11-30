@@ -52,6 +52,7 @@ export default function SettingsScreen() {
     setDariFont,
     setPashtoFont,
     setTranslationLanguage,
+    setTafsirSourceId,
     setArabicFontSize,
     setTranslationFontSize,
     layoutRestartPending,
@@ -123,14 +124,24 @@ export default function SettingsScreen() {
 
   const visibleQuranFonts = quranFonts;
 
-  const showDariFont = uiLanguage === 'dari' || state.preferences.showTranslation === 'dari';
-  const showPashtoFont = uiLanguage === 'pashto' || state.preferences.showTranslation === 'pashto';
+  const showDariFont =
+    uiLanguage === 'dari'
+    || state.preferences.showTranslation === 'dari'
+    || state.preferences.tafsirSourceId === 'anwar';
+  const showPashtoFont =
+    uiLanguage === 'pashto'
+    || state.preferences.showTranslation === 'pashto'
+    || state.preferences.tafsirSourceId === 'mokhtasar-pashto';
   const translationOptions: { id: 'none' | 'dari' | 'pashto' | 'turkish' | 'english'; name: string }[] = [
     { id: 'none', name: 'بدون ترجمه' },
     { id: 'dari', name: 'فارسی (دری) - انور بدخشانی' },
     { id: 'pashto', name: 'پښتو' },
     { id: 'turkish', name: 'ترکی' },
     { id: 'english', name: 'انگلیسی' },
+  ];
+  const tafsirOptions: { id: 'anwar' | 'mokhtasar-pashto'; name: string }[] = [
+    { id: 'anwar', name: 'انوار القرآن (دری) — عبدالرؤوف مخلص' },
+    { id: 'mokhtasar-pashto', name: 'المختصر (پشتو) — مرکز تفسیر' },
   ];
 
   const calculationMethods = useMemo(
@@ -369,6 +380,60 @@ export default function SettingsScreen() {
                     {tUi(option.name, uiLanguage)}
                   </LocalizedText>
                   {state.preferences.showTranslation === option.id && (
+                    <MaterialIcons name="check" size={20} color={theme.tint} />
+                  )}
+                </Pressable>
+              ))}
+            </View>
+          )}
+
+          {/* Tafsir source */}
+          <Pressable
+            onPress={() => toggleSection('tafsir')}
+            style={[styles.sectionHeader, directionalRow, { backgroundColor: theme.card, borderColor: theme.cardBorder }]}
+          >
+            <MaterialIcons name="chrome-reader-mode" size={24} color={theme.tint} />
+            <View style={styles.sectionInfo}>
+              <LocalizedText numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78} style={[styles.sectionTitle, { color: theme.text }]}>{tUi('تفسیر', uiLanguage)}</LocalizedText>
+              <LocalizedText numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78} style={[styles.sectionValue, { color: theme.textSecondary }]}>
+                {tUi(
+                  tafsirOptions.find((option) => option.id === state.preferences.tafsirSourceId)?.name
+                    ?? tafsirOptions[0].name,
+                  uiLanguage,
+                )}
+              </LocalizedText>
+            </View>
+            <MaterialIcons
+              name={expandedSection === 'tafsir' ? 'expand-less' : 'expand-more'}
+              size={24}
+              color={theme.icon}
+            />
+          </Pressable>
+          {expandedSection === 'tafsir' && (
+            <View style={[styles.optionsList, { backgroundColor: theme.card }]}>
+              {tafsirOptions.map((option) => (
+                <Pressable
+                  key={option.id}
+                  testID={`settings-tafsir-${option.id}`}
+                  onPress={() => setTafsirSourceId(option.id)}
+                  style={[
+                    styles.optionItem,
+                    directionalRow,
+                    { borderBottomColor: theme.divider },
+                    state.preferences.tafsirSourceId === option.id && {
+                      backgroundColor: theme.backgroundSecondary,
+                    },
+                  ]}
+                >
+                  <LocalizedText numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78}
+                    style={[
+                      styles.optionText,
+                      { color: state.preferences.tafsirSourceId === option.id ? theme.tint : theme.text },
+                    ]}
+                  >
+                    {tUi(option.name, uiLanguage)}
+                  </LocalizedText>
+                  {state.preferences.tafsirSourceId === option.id && (
                     <MaterialIcons name="check" size={20} color={theme.tint} />
                   )}
                 </Pressable>

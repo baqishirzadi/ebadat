@@ -480,12 +480,11 @@ final class Hifz16PageView: UIView {
   }
 
   private func drawHeadingBand(line: Line, top: CGFloat, bottom: CGFloat, textLeft: CGFloat, textRight: CGFloat, font: UIFont) {
-    // Stay inside this row. A band that hangs into the next row sits on the bismillah.
-    let band = CGRect(x: textLeft, y: top + 2, width: textRight - textLeft, height: max(10, bottom - top - 4))
+    // 4pt clear of the ayah above and the bismillah/ayah below.
+    let band = CGRect(x: textLeft, y: top + 4, width: textRight - textLeft, height: max(10, bottom - top - 8))
     let radius: CGFloat = 8
     accentColor.withAlphaComponent(0.10).setFill()
     UIBezierPath(roundedRect: band, cornerRadius: radius).fill()
-    // Double frame: accent outer + gold inner (Indo-Pak surah cartouche).
     accentColor.setStroke()
     let outer = UIBezierPath(roundedRect: band, cornerRadius: radius)
     outer.lineWidth = 1.4
@@ -497,54 +496,51 @@ final class Hifz16PageView: UIView {
 
     let withBismillah = needsInlineBismillah(line)
     let meta = line.surah.flatMap { surahHeadings[$0] }
-    let sideWidth = min(78, max(52, band.width * 0.20))
     let cartouchePad: CGFloat = 3
     let cartoucheH = max(14, band.height - 8)
     let cartoucheY = band.midY - cartoucheH / 2
-    let sideSize = max(11, min(14, cartoucheH * 0.62))
+    let sideSize = max(10, min(13, cartoucheH * 0.58))
     let sideFont = UIFont.systemFont(ofSize: sideSize, weight: .semibold)
+    let slots = surahSideSlots(
+      bandWidth: band.width,
+      revelation: meta?.revelation ?? "",
+      ayahCount: meta?.ayahCount ?? 0,
+      sideFont: sideFont,
+      pad: cartouchePad
+    )
 
-    if let meta {
-      if !meta.revelation.isEmpty {
-        let box = CGRect(x: band.maxX - sideWidth - cartouchePad, y: cartoucheY, width: sideWidth, height: cartoucheH)
-        drawSideCartouche(in: box)
-        drawInkFittedText(meta.revelation, font: sideFont, color: accentColor, in: box.insetBy(dx: 3, dy: 1), align: .center)
-      }
-      if meta.ayahCount > 0 {
-        let box = CGRect(x: band.minX + cartouchePad, y: cartoucheY, width: sideWidth, height: cartoucheH)
-        drawSideCartouche(in: box)
-        drawInkFittedText(
-          "آياتها \(arabicDigits(meta.ayahCount))",
-          font: sideFont,
-          color: accentColor,
-          in: box.insetBy(dx: 3, dy: 1),
-          align: .center
-        )
-      }
+    if let revelation = meta?.revelation, !revelation.isEmpty, slots.rightWidth > 8 {
+      let box = CGRect(x: band.maxX - slots.rightWidth - cartouchePad, y: cartoucheY, width: slots.rightWidth, height: cartoucheH)
+      drawSideCartouche(in: box)
+      drawInkFittedText(revelation, font: sideFont, color: accentColor, in: box.insetBy(dx: 3, dy: 1), align: .center, minScale: 0.62, clip: true)
+    }
+    if let count = meta?.ayahCount, count > 0, slots.leftWidth > 8 {
+      let box = CGRect(x: band.minX + cartouchePad, y: cartoucheY, width: slots.leftWidth, height: cartoucheH)
+      drawSideCartouche(in: box)
+      drawInkFittedText(
+        "آياتها \(arabicDigits(count))",
+        font: sideFont,
+        color: accentColor,
+        in: box.insetBy(dx: 3, dy: 1),
+        align: .center,
+        minScale: 0.62,
+        clip: true
+      )
     }
 
     let nameFont = UIFont(name: font.fontName, size: font.pointSize) ?? font
-    let center = band.insetBy(dx: sideWidth + 8, dy: 3)
-    if !withBismillah {
-      drawInkFittedText(line.text, font: nameFont, color: accentColor, in: center, align: .center)
-    } else {
-      let nameWidth = center.width * 0.38
-      let bismWidth = center.width - nameWidth - 6
-      drawInkFittedText(
-        line.text,
-        font: nameFont,
-        color: accentColor,
-        in: CGRect(x: center.maxX - nameWidth, y: center.minY, width: nameWidth, height: center.height),
-        align: .right
-      )
-      drawInkFittedText(
-        Self.inlineBismillah,
-        font: nameFont,
-        color: accentColor,
-        in: CGRect(x: center.minX, y: center.minY, width: bismWidth, height: center.height),
-        align: .center
-      )
-    }
+    let center = CGRect(
+      x: band.minX + slots.leftWidth + cartouchePad + 6,
+      y: band.minY + 3,
+      width: max(20, band.width - slots.leftWidth - slots.rightWidth - cartouchePad * 2 - 12),
+      height: max(8, band.height - 6)
+    )
+    drawSurahCenterContent(
+      name: line.text,
+      withBismillah: withBismillah,
+      font: nameFont,
+      in: center
+    )
   }
 
   private func drawSideCartouche(in box: CGRect) {
@@ -556,10 +552,81 @@ final class Hifz16PageView: UIView {
     path.stroke()
   }
 
+  /// Measured side chips; center keeps at least 42% of the band.
+  private func surahSideSlots(
+    bandWidth: CGFloat,
+    revelation: String,
+    ayahCount: Int,
+    sideFont: UIFont,
+    pad: CGFloat
+  ) -> (leftWidth: CGFloat, rightWidth: CGFloat) {
+    let maxSide = min(78, max(40, bandWidth * 0.24))
+    let minCenter = bandWidth * 0.42
+    var right: CGFloat = 0
+    var left: CGFloat = 0
+    if !revelation.isEmpty {
+      right = min(maxSide, measure(revelation, font: sideFont) + 8)
+    }
+    if ayahCount > 0 {
+      left = min(maxSide, measure("آياتها \(arabicDigits(ayahCount))", font: sideFont) + 8)
+    }
+    let used = left + right + pad * 2 + 12
+    if used > bandWidth - minCenter {
+      let scale = max(0.55, (bandWidth - minCenter - pad * 2 - 12) / max(1, left + right))
+      left *= scale
+      right *= scale
+    }
+    return (left, right)
+  }
+
+  /// Surah name (and optional stacked bismillah) clipped to the center slot.
+  private func drawSurahCenterContent(name: String, withBismillah: Bool, font: UIFont, in center: CGRect) {
+    guard center.width > 4, center.height > 4 else { return }
+    if !withBismillah {
+      drawInkFittedText(name, font: font, color: accentColor, in: center, align: .center, minScale: 0.62, clip: true)
+      return
+    }
+    let gap: CGFloat = 2
+    let nameH = max(8, (center.height - gap) * 0.52)
+    let bismH = max(8, center.height - gap - nameH)
+    drawInkFittedText(
+      name,
+      font: font,
+      color: accentColor,
+      in: CGRect(x: center.minX, y: center.minY, width: center.width, height: nameH),
+      align: .center,
+      minScale: 0.62,
+      clip: true
+    )
+    drawInkFittedText(
+      Self.inlineBismillah,
+      font: font,
+      color: accentColor,
+      in: CGRect(x: center.minX, y: center.maxY - bismH, width: center.width, height: bismH),
+      align: .center,
+      minScale: 0.62,
+      clip: true
+    )
+  }
+
   private func drawOpeningPlaque(line: Line, font: UIFont, textLeft: CGFloat, textRight: CGFloat, top: CGFloat, bottom: CGFloat) {
     let width = textRight - textLeft
-    let sideWidth = min(78, max(52, width * 0.18))
-    let plaque = CGRect(x: textLeft + sideWidth, y: top + 1, width: width - sideWidth * 2, height: max(10, bottom - top - 2))
+    let meta = line.surah.flatMap { surahHeadings[$0] }
+    let sideProbe = UIFont.systemFont(ofSize: 12, weight: .semibold)
+    let slots = surahSideSlots(
+      bandWidth: width,
+      revelation: meta?.revelation ?? "",
+      ayahCount: meta?.ayahCount ?? 0,
+      sideFont: sideProbe,
+      pad: 2
+    )
+    let sideGap: CGFloat = 4
+    let plaque = CGRect(
+      x: textLeft + slots.leftWidth + sideGap,
+      y: top + 4,
+      width: max(40, width - slots.leftWidth - slots.rightWidth - sideGap * 2),
+      height: max(10, bottom - top - 8)
+    )
     let notch = plaque.height * 0.35
     let path = UIBezierPath()
     path.move(to: CGPoint(x: plaque.minX + notch, y: plaque.minY))
@@ -574,9 +641,6 @@ final class Hifz16PageView: UIView {
     accentColor.setStroke()
     path.lineWidth = 1.2
     path.stroke()
-    Self.gold.setStroke()
-    let goldPath = path.copy() as? UIBezierPath ?? path
-    // Inner gold stroke via inset approximation: redraw slightly inset.
     let inset = plaque.insetBy(dx: 2.5, dy: 2.5)
     let notch2 = inset.height * 0.35
     let inner = UIBezierPath()
@@ -596,30 +660,38 @@ final class Hifz16PageView: UIView {
     ctx.addPath(path.cgPath)
     ctx.clip()
     let nameFont = UIFont(name: font.fontName, size: font.pointSize) ?? font
-    drawInkFittedText(line.text, font: nameFont, color: accentColor, in: plaque.insetBy(dx: notch * 0.45, dy: 2), align: .center)
+    drawInkFittedText(
+      line.text,
+      font: nameFont,
+      color: accentColor,
+      in: plaque.insetBy(dx: notch * 0.45, dy: 2),
+      align: .center,
+      minScale: 0.62,
+      clip: true
+    )
     ctx.restoreGState()
-    _ = goldPath
 
-    let meta = line.surah.flatMap { surahHeadings[$0] }
-    let sideSize = max(11, min(14, plaque.height * 0.55))
+    let sideSize = max(10, min(13, plaque.height * 0.55))
     let sideFont = UIFont.systemFont(ofSize: sideSize, weight: .semibold)
     let cartoucheH = max(14, plaque.height - 4)
     let cartoucheY = plaque.midY - cartoucheH / 2
     if let meta {
-      if !meta.revelation.isEmpty {
-        let box = CGRect(x: textRight - sideWidth, y: cartoucheY, width: sideWidth, height: cartoucheH)
+      if !meta.revelation.isEmpty, slots.rightWidth > 8 {
+        let box = CGRect(x: textRight - slots.rightWidth, y: cartoucheY, width: slots.rightWidth, height: cartoucheH)
         drawSideCartouche(in: box)
-        drawInkFittedText(meta.revelation, font: sideFont, color: accentColor, in: box.insetBy(dx: 3, dy: 1), align: .center)
+        drawInkFittedText(meta.revelation, font: sideFont, color: accentColor, in: box.insetBy(dx: 3, dy: 1), align: .center, minScale: 0.62, clip: true)
       }
-      if meta.ayahCount > 0 {
-        let box = CGRect(x: textLeft, y: cartoucheY, width: sideWidth, height: cartoucheH)
+      if meta.ayahCount > 0, slots.leftWidth > 8 {
+        let box = CGRect(x: textLeft, y: cartoucheY, width: slots.leftWidth, height: cartoucheH)
         drawSideCartouche(in: box)
         drawInkFittedText(
           "آياتها \(arabicDigits(meta.ayahCount))",
           font: sideFont,
           color: accentColor,
           in: box.insetBy(dx: 3, dy: 1),
-          align: .center
+          align: .center,
+          minScale: 0.62,
+          clip: true
         )
       }
     }
@@ -1008,12 +1080,11 @@ final class Hifz16PageView: UIView {
     ctx.restoreGState()
   }
 
-  /// Highlight and hit-test each ayah's own glyphs. A shared row no longer lights up as one block.
+  /// Highlight and hit-test each ayah's own glyphs. Fill hugs ink bounds, clipped to the row.
   private func paintAyahSpans(run: DrawnRun, surah: Int, ayahStart: Int, ayahEnd: Int, rowTop: CGFloat, rowBottom: CGFloat) {
     let spans = ayahSpans(run.text, startAyah: ayahStart, endAyah: ayahEnd)
-    let bandHeight = max(8, rowBottom - rowTop)
-    let visualTop = rowTop + bandHeight * 0.05
-    let visualBottom = rowBottom - bandHeight * 0.05
+    let rowClipTop = rowTop + 1
+    let rowClipBottom = rowBottom - 1
     for span in spans where span.end > span.start {
       let startX = CGFloat(CTLineGetOffsetForStringIndex(run.line, span.start, nil)) * run.scaleX
       let endX = CGFloat(CTLineGetOffsetForStringIndex(run.line, span.end, nil)) * run.scaleX
@@ -1022,24 +1093,52 @@ final class Hifz16PageView: UIView {
       let hit = CGRect(x: glyphLeft, y: rowTop, width: max(1, glyphRight - glyphLeft), height: max(1, rowBottom - rowTop))
       if hit.width > 1 { hits.append(Hit(surah: surah, ayah: span.ayah, rect: hit)) }
       guard highlightSurah == surah && highlightAyah == span.ayah && highlightAyah > 0 else { continue }
-      let visual = CGRect(
-        x: glyphLeft - 4,
-        y: visualTop,
-        width: max(1, glyphRight - glyphLeft + 8),
-        height: max(8, visualBottom - visualTop)
+      let ink = spanInkBounds(run: run, start: span.start, end: span.end)
+        ?? CGRect(x: glyphLeft, y: rowTop + 2, width: max(1, glyphRight - glyphLeft), height: max(8, rowBottom - rowTop - 4))
+      var visual = ink.insetBy(dx: -3, dy: -2)
+      let clippedTop = max(visual.minY, rowClipTop)
+      let clippedBottom = min(visual.maxY, rowClipBottom)
+      visual = CGRect(
+        x: visual.minX,
+        y: clippedTop,
+        width: max(1, visual.width),
+        height: max(6, clippedBottom - clippedTop)
       )
-      let radius: CGFloat = 6
-      UIColor(red: 184 / 255, green: 230 / 255, blue: 204 / 255, alpha: 100 / 255).setFill()
+      let radius: CGFloat = min(6, visual.height * 0.35)
+      UIColor(red: 184 / 255, green: 230 / 255, blue: 204 / 255, alpha: 0.55).setFill()
       UIBezierPath(roundedRect: visual, cornerRadius: radius).fill()
-      let strokeWidth: CGFloat = 1.25
+      let strokeWidth: CGFloat = 1.5
       let border = visual.insetBy(dx: strokeWidth / 2, dy: strokeWidth / 2)
       if border.width > strokeWidth && border.height > strokeWidth {
         let stroke = UIBezierPath(roundedRect: border, cornerRadius: max(0, radius - strokeWidth / 2))
         stroke.lineWidth = strokeWidth
-        UIColor(red: 36 / 255, green: 140 / 255, blue: 100 / 255, alpha: 210 / 255).setStroke()
+        UIColor(red: 36 / 255, green: 140 / 255, blue: 100 / 255, alpha: 0.9).setStroke()
         stroke.stroke()
       }
     }
+  }
+
+  /// View-space ink box for a UTF-16 substring of a drawn run (CT y-up → UIKit y-down).
+  private func spanInkBounds(run: DrawnRun, start: Int, end: Int) -> CGRect? {
+    guard end > start, let runs = CTLineGetGlyphRuns(run.line) as? [CTRun], !runs.isEmpty else { return nil }
+    var union = CGRect.null
+    for ctRun in runs {
+      let runRange = CTRunGetStringRange(ctRun)
+      let s = max(runRange.location, start)
+      let e = min(runRange.location + runRange.length, end)
+      if e <= s { continue }
+      let local = CFRange(location: s - runRange.location, length: e - s)
+      let bounds = CTRunGetImageBounds(ctRun, nil, local)
+      if bounds.isNull || bounds.isInfinite || bounds.height < 0.5 { continue }
+      let view = CGRect(
+        x: run.originX + bounds.minX * run.scaleX,
+        y: run.baseline - bounds.maxY,
+        width: max(1, bounds.width * run.scaleX),
+        height: max(1, bounds.height)
+      )
+      union = union.isNull ? view : union.union(view)
+    }
+    return union.isNull ? nil : union
   }
 
   private func ayahSpans(_ text: NSString, startAyah: Int, endAyah: Int) -> [AyahSpan] {
@@ -1519,10 +1618,18 @@ final class Hifz16PageView: UIView {
   }
 
   /// Fit by ink height (not typographic ascent+descent) so cartouche text stays readable.
-  private func drawInkFittedText(_ text: String, font: UIFont, color: UIColor, in box: CGRect, align: BoxAlign) {
+  private func drawInkFittedText(
+    _ text: String,
+    font: UIFont,
+    color: UIColor,
+    in box: CGRect,
+    align: BoxAlign,
+    minScale: CGFloat = 0.62,
+    clip: Bool = false
+  ) {
     guard !text.isEmpty, box.width > 2, box.height > 2, let ctx = UIGraphicsGetCurrentContext() else { return }
     var size = font.pointSize
-    let floor = max(8.5, font.pointSize * 0.78)
+    let floor = max(7.5, font.pointSize * minScale)
     var used = font
     while size > floor {
       used = UIFont(name: font.fontName, size: size) ?? font.withSize(size)
@@ -1535,7 +1642,7 @@ final class Hifz16PageView: UIView {
     var descent: CGFloat = 0
     let natural = CGFloat(CTLineGetTypographicBounds(line, &ascent, &descent, nil))
     let ink = markInk(text, font: used)
-    let scale = min(1, max(0.92, min(box.width / max(1, natural), box.height * 0.92 / max(1, ink.height))))
+    let scale = min(1, max(minScale, min(box.width / max(1, natural), box.height * 0.92 / max(1, ink.height))))
     let drawnWidth = natural * scale
     let baseline = box.midY + (ascent - descent) / 2
     let left: CGFloat
@@ -1545,6 +1652,7 @@ final class Hifz16PageView: UIView {
     case .right: left = box.maxX - drawnWidth
     }
     ctx.saveGState()
+    if clip { ctx.clip(to: box) }
     ctx.translateBy(x: left, y: baseline)
     ctx.scaleBy(x: scale, y: -1)
     ctx.textMatrix = .identity

@@ -1,0 +1,42 @@
+{
+  "surah": 112,
+  "source": "mokhtasar-pashto",
+  "author": "مرکز تفسیر للدراسات القرآنیة",
+  "title": "تفسیر المختصر",
+  "language": "pashto",
+  "intro": [],
+  "passages": [
+    {
+      "type": "passage",
+      "ayahStart": 1,
+      "ayahEnd": 1,
+      "paragraphs": [
+        "اې رسوله! ووايه: هغه په الوهيت کې يو الله دی، له هغه پرته بل الله نشته."
+      ]
+    },
+    {
+      "type": "passage",
+      "ayahStart": 2,
+      "ayahEnd": 2,
+      "paragraphs": [
+        "هغه داسې سردار دی چې د بشپړتيا او ښایست صفتونو په هغه پای موندلې ده، هغه چې ټول مخلوقات ورته اړ دي."
+      ]
+    },
+    {
+      "type": "passage",
+      "ayahStart": 3,
+      "ayahEnd": 3,
+      "paragraphs": [
+        "هغه ذات چې نه يې هيڅوک زيږولي او نه له هيچا زېږېدلی، نه هغه لره زوی شته هغه پاک دی او نه هغه لره پلار شته."
+      ]
+    },
+    {
+      "type": "passage",
+      "ayahStart": 4,
+      "ayahEnd": 4,
+      "paragraphs": [
+        "او نه هغه لره په پيداکولو کې څوک ورته دي"
+      ]
+    }
+  ]
+}

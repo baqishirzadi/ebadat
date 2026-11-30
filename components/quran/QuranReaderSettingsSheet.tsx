@@ -29,6 +29,7 @@ const PAGE_TONES: { id: QuranPageTone; colors: string[] }[] = [
   { id: 'dark', colors: ['#0E1311'] },
 ];
 const TRANSLATIONS = ['none', 'dari', 'pashto', 'turkish', 'english'] as const;
+const TAFSIR_SOURCES = ['anwar', 'mokhtasar-pashto'] as const;
 const HIFZ_FONT_LABELS: Record<HifzFontFamily, UiMessageKey> = {
   indopak: 'quran.reader.hifzFont.indopak',
 };
@@ -44,12 +45,17 @@ export function QuranReaderSettingsSheet({ visible, onClose, fixedMushaf = false
     setHifzFont,
     setQuranFont,
     setTranslationLanguage,
+    setTafsirSourceId,
   } = useApp();
   const { t, isLatin } = useI18n();
   const { settings, update, tokens } = useQuranReaderSettings();
   const selectedSize = state.preferences.arabicFontSize;
   const sizeIndex = FONT_SIZES.indexOf(selectedSize);
   const hifzPreviewPt = hifzBaseFontPt('small');
+  const readingMode = state.preferences.quranReadingMode
+    ?? (state.preferences.hifz16Line ? 'hifz15' : 'translation');
+  const isTafsirMode = readingMode === 'tafsir';
+  const isTranslationMode = readingMode === 'translation';
 
   const changeFontSize = (delta: number) => {
     const next = Math.max(0, Math.min(FONT_SIZES.length - 1, sizeIndex + delta));
@@ -316,7 +322,7 @@ export function QuranReaderSettingsSheet({ visible, onClose, fixedMushaf = false
             </View>
             </> : null}
 
-            {!fixedMushaf ? <>
+            {!fixedMushaf && isTranslationMode ? <>
             <SettingLabel>{t('quran.reader.translation')}</SettingLabel>
             <View style={styles.translationGrid}>
               {TRANSLATIONS.map((translation) => {
@@ -335,6 +341,32 @@ export function QuranReaderSettingsSheet({ visible, onClose, fixedMushaf = false
                   >
                     <LocalizedText style={[styles.optionText, { color: selected ? theme.tint : theme.textSecondary }]}>
                       {t(`quran.reader.translation.${translation}`)}
+                    </LocalizedText>
+                  </Pressable>
+                );
+              })}
+            </View>
+            </> : null}
+
+            {!fixedMushaf && isTafsirMode ? <>
+            <SettingLabel>{t('quran.reader.tafsir')}</SettingLabel>
+            <View style={styles.translationGrid}>
+              {TAFSIR_SOURCES.map((sourceId) => {
+                const selected = state.preferences.tafsirSourceId === sourceId;
+                return (
+                  <Pressable
+                    key={sourceId}
+                    testID={`quran-reader-tafsir-${sourceId}`}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected }}
+                    onPress={() => setTafsirSourceId(sourceId)}
+                    style={[
+                      styles.tafsirOption,
+                      { borderColor: selected ? theme.tint : theme.cardBorder, backgroundColor: selected ? theme.backgroundSecondary : 'transparent' },
+                    ]}
+                  >
+                    <LocalizedText style={[styles.optionText, { color: selected ? theme.tint : theme.textSecondary }]}>
+                      {t(`quran.reader.tafsir.${sourceId}` as UiMessageKey)}
                     </LocalizedText>
                   </Pressable>
                 );
@@ -386,4 +418,5 @@ const styles = StyleSheet.create({
   fontName: { fontSize: 11, textAlign: 'center' },
   translationGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingBottom: 8 },
   translationOption: { width: '31%', minHeight: 42, borderWidth: 1, borderRadius: 8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
+  tafsirOption: { width: '48%', minHeight: 42, borderWidth: 1, borderRadius: 8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
 });

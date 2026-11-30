@@ -28,6 +28,12 @@ import { SearchButton } from './SearchButton';
 import { JuzList } from './JuzList';
 import { forwardChevronName, rowStyle } from '@/utils/i18n/direction';
 import { useI18n } from '@/utils/i18n/useI18n';
+import {
+  defaultTafsirSourceForLanguage,
+  getTafsirSource,
+  isTafsirSourceId,
+} from '@/utils/tafsirCatalog';
+import type { UiMessageKey } from '@/utils/i18n/catalog';
 
 const ITEM_HEIGHT = 108;
 const SEPARATOR_HEIGHT = Spacing.md;
@@ -218,6 +224,15 @@ export function SurahList() {
   const hifz16Line = readingMode === 'hifz15';
   const isTafsirMode = readingMode === 'tafsir';
   const isTranslationMode = readingMode === 'translation';
+  const tafsirSourceId = isTafsirSourceId(state.preferences.tafsirSourceId)
+    ? state.preferences.tafsirSourceId
+    : defaultTafsirSourceForLanguage(state.preferences.appLanguage);
+  const tafsirSubtitleKey = (
+    tafsirSourceId === 'mokhtasar-pashto'
+      ? 'quran.reading.subtitle.tafsir.mokhtasar-pashto'
+      : 'quran.reading.subtitle.tafsir.anwar'
+  ) as UiMessageKey;
+  const tafsirSource = getTafsirSource(tafsirSourceId);
   const directionalRow = rowStyle(language);
   const { position } = useReadingPosition();
   const router = useRouter();
@@ -366,7 +381,7 @@ export function SurahList() {
           {hifz16Line
             ? t('quran.reading.subtitle.hifz16')
             : isTafsirMode
-              ? t('quran.reading.subtitle.tafsir')
+              ? t(tafsirSubtitleKey)
               : t('quran.reading.subtitle.translation')}
         </CenteredText>
       </View>
@@ -437,7 +452,9 @@ export function SurahList() {
             active: isTafsirMode,
             icon: 'chrome-reader-mode',
             label: t('quran.reading.tafsir.chip'),
-            a11y: t('quran.reading.subtitle.tafsir'),
+            a11y: tafsirSource
+              ? `${tafsirSource.title} — ${tafsirSource.author}`
+              : t(tafsirSubtitleKey),
             testID: 'quran-reading-tafsir',
             onPress: () => setQuranReadingMode('tafsir'),
           },

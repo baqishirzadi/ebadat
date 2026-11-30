@@ -1,5 +1,5 @@
 /**
- * Language-locked tafsir reader (Dari→Anwar, Pashto→Maarif) with optional downloads.
+ * Offline tafsir reader. Source comes from preferences (follow_app or manual pick).
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -32,15 +32,8 @@ import {
   findTafsirPassageIndexForAyah,
   getTafsirSource,
   getTafsirSurah,
-  isBundledTafsirSurah,
-  isTafsirSurahAvailableLocally,
+  isTafsirSourceId,
 } from '@/utils/tafsirCatalog';
-import {
-  downloadMissingPublishedTafsirSurahs,
-  downloadTafsirSurah,
-  getTafsirRemoteManifest,
-  isTafsirSurahPublished,
-} from '@/utils/tafsirDownloadService';
 import { attributionRepeatsAuthor, splitTafsirParagraph } from '@/utils/tafsirText';
 import { keepWaqfMarks } from '@/utils/quranText';
 import { useI18n } from '@/utils/i18n/useI18n';
@@ -125,17 +118,16 @@ export const TafsirView = React.memo(function TafsirView({
   activePlayingAyahRef.current = activePlayingAyah;
   const lastFollowedAyahRef = useRef<number | null>(null);
 
-  // Locked to app language so Dari Anwar and Pashto Maarif never mix.
-  const sourceId = defaultTafsirSourceForLanguage(state.preferences.appLanguage) as TafsirSourceId;
+  const sourceId = (
+    isTafsirSourceId(state.preferences.tafsirSourceId)
+      ? state.preferences.tafsirSourceId
+      : defaultTafsirSourceForLanguage(state.preferences.appLanguage)
+  ) as TafsirSourceId;
   const source = useMemo(() => getTafsirSource(sourceId), [sourceId]);
 
   const [tafsir, setTafsir] = useState<TafsirSurahData | null>(null);
   const [localReady, setLocalReady] = useState(false);
-  const [published, setPublished] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [downloading, setDownloading] = useState(false);
-  const [downloadError, setDownloadError] = useState<string | null>(null);
-  const [batchProgress, setBatchProgress] = useState<string | null>(null);
 
   const surah = useMemo(() => getSurah(surahNumber), [getSurah, surahNumber]);
   const isPashtoSource = source?.language === 'pashto';
@@ -177,16 +169,10 @@ export const TafsirView = React.memo(function TafsirView({
 
   const reloadLocal = useCallback(async () => {
     setLoading(true);
-    setDownloadError(null);
     try {
-      const [available, data, manifest] = await Promise.all([
-        isTafsirSurahAvailableLocally(sourceId, surahNumber),
-        getTafsirSurah(sourceId, surahNumber),
-        getTafsirRemoteManifest(false),
-      ]);
-      setLocalReady(available);
+      const data = await getTafsirSurah(sourceId, surahNumber);
       setTafsir(data);
-      setPublished(isTafsirSurahPublished(manifest, sourceId, surahNumber) || isBundledTafsirSurah(sourceId, surahNumber));
+      setLocalReady(Boolean(data));
     } finally {
       setLoading(false);
     }
@@ -276,39 +262,6 @@ export const TafsirView = React.memo(function TafsirView({
 
   const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 35 }).current;
 
-  const handleDownloadSurah = useCallback(async () => {
-    setDownloading(true);
-    setDownloadError(null);
-    setBatchProgress(null);
-    try {
-      await downloadTafsirSurah(sourceId, surahNumber);
-      await reloadLocal();
-    } catch {
-      setDownloadError(t('quran.tafsir.downloadFailed'));
-    } finally {
-      setDownloading(false);
-    }
-  }, [reloadLocal, sourceId, surahNumber, t]);
-
-  const handleDownloadRemaining = useCallback(async () => {
-    setDownloading(true);
-    setDownloadError(null);
-    try {
-      await downloadMissingPublishedTafsirSurahs(sourceId, {
-        onProgress: ({ index, queue, surahNumber: current }) => {
-          setBatchProgress(`${current} (${index}/${queue})`);
-        },
-        isLocal: (value) => isTafsirSurahAvailableLocally(sourceId, value),
-      });
-      await reloadLocal();
-    } catch {
-      setDownloadError(t('quran.tafsir.downloadFailed'));
-    } finally {
-      setDownloading(false);
-      setBatchProgress(null);
-    }
-  }, [reloadLocal, sourceId, t]);
-
   const playAyahFromPassage = useCallback((passage: TafsirPassage) => {
     const playing = activePlayingAyahRef.current;
     const ayah =
@@ -391,37 +344,8 @@ export const TafsirView = React.memo(function TafsirView({
               {t('quran.tafsir.unavailableTitle')}
             </RtlProse>
             <RtlProse style={[styles.unavailableBody, { color: readerTokens?.textSecondary ?? theme.textSecondary, fontFamily: commentaryFontFamily }]}>
-              {published ? t('quran.tafsir.unavailableBody') : t('quran.tafsir.unpublishedBody')}
+              {t('quran.tafsir.unavailableBody')}
             </RtlProse>
-            {downloadError ? (
-              <RtlProse style={[styles.errorText, { color: '#B00020' }]}>
-                {downloadError}
-              </RtlProse>
-            ) : null}
-            {published ? (
-              <View style={styles.unavailableActions}>
-                <Pressable
-                  testID="quran-tafsir-download-surah"
-                  disabled={downloading}
-                  onPress={() => { void handleDownloadSurah(); }}
-                  style={[styles.fallbackButton, { backgroundColor: accentColor, opacity: downloading ? 0.6 : 1 }]}
-                >
-                  <Text style={styles.fallbackButtonText}>
-                    {downloading ? t('quran.tafsir.downloading') : t('quran.tafsir.downloadSurah')}
-                  </Text>
-                </Pressable>
-                <Pressable
-                  testID="quran-tafsir-download-remaining"
-                  disabled={downloading}
-                  onPress={() => { void handleDownloadRemaining(); }}
-                  style={[styles.fallbackButtonOutline, { borderColor: accentColor, opacity: downloading ? 0.6 : 1 }]}
-                >
-                  <Text style={[styles.fallbackButtonOutlineText, { color: accentColor }]}>
-                    {batchProgress ? batchProgress : t('quran.tafsir.downloadRemaining')}
-                  </Text>
-                </Pressable>
-              </View>
-            ) : null}
             <View style={styles.unavailableActions}>
               <Pressable
                 testID="quran-tafsir-fallback-hifz"
@@ -539,18 +463,12 @@ export const TafsirView = React.memo(function TafsirView({
       activePlayingAyah,
       attributionLine,
       authorLine,
-      batchProgress,
       commentaryBoldFontFamily,
       commentaryFontFamily,
       dividerColor,
-      downloadError,
-      downloading,
-      handleDownloadRemaining,
-      handleDownloadSurah,
       onSwitchToHifz15,
       onSwitchToTranslation,
       playAyahFromPassage,
-      published,
       readerTokens?.text,
       readerTokens?.textSecondary,
       renderAyahArabic,
@@ -713,28 +631,12 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 26,
   },
-  errorText: {
-    fontSize: 13,
-    lineHeight: 20,
-  },
   unavailableActions: {
     flexDirection: 'row',
     justifyContent: 'center',
     flexWrap: 'wrap',
     gap: 10,
     marginTop: 4,
-  },
-  fallbackButton: {
-    minHeight: 40,
-    paddingHorizontal: 14,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  fallbackButtonText: {
-    color: '#FFFFFF',
-    fontFamily: 'Vazirmatn-Bold',
-    fontSize: 13,
   },
   fallbackButtonOutline: {
     minHeight: 40,

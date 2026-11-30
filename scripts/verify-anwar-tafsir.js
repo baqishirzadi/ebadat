@@ -125,11 +125,13 @@ for (const fileName of jsonFiles) {
   }
 }
 
+const ALL_SURAHS = Array.from({ length: 114 }, (_, i) => i + 1);
+
 const catalog = readJson(CATALOG_PATH);
 const anwarCatalog = catalog.sources.find((source) => source.id === 'anwar');
 if (!anwarCatalog) fail('catalog missing anwar source');
-if (JSON.stringify(anwarCatalog.bundledSurahs) !== JSON.stringify([1, 2])) {
-  fail('catalog anwar.bundledSurahs must remain [1, 2]');
+if (JSON.stringify(anwarCatalog.bundledSurahs) !== JSON.stringify(ALL_SURAHS)) {
+  fail('catalog anwar.bundledSurahs must be 1..114');
 }
 if (!/دکتور\s*عبدالرؤوف\s*مخلص/.test(anwarCatalog.author || '')) {
   fail('catalog anwar.author must name دکتور عبدالرؤوف مخلص');
@@ -137,8 +139,11 @@ if (!/دکتور\s*عبدالرؤوف\s*مخلص/.test(anwarCatalog.author || ''
 if (catalog.sources.some((source) => String(source.id).startsWith('kabuli'))) {
   fail('catalog must not include Kabuli sources');
 }
-const maarifCatalog = catalog.sources.find((source) => source.id === 'maarif-pashto');
-if (!maarifCatalog) fail('catalog missing maarif-pashto source');
+const mokhtasarCatalog = catalog.sources.find((source) => source.id === 'mokhtasar-pashto');
+if (!mokhtasarCatalog) fail('catalog missing mokhtasar-pashto source');
+if (catalog.sources.some((source) => source.id === 'maarif-pashto')) {
+  fail('catalog must not include retired maarif-pashto source');
+}
 
 const manifest = readJson(MANIFEST_PATH);
 const published = manifest.sources?.anwar?.surahs;
@@ -151,13 +156,17 @@ for (const surah of meta.availableSurahs) {
 if (manifest.sources?.['kabuli-dari'] || manifest.sources?.['kabuli-pashto']) {
   fail('manifest must not list Kabuli sources');
 }
-if (!manifest.sources?.['maarif-pashto']) {
-  fail('manifest missing maarif-pashto source entry');
+if (manifest.sources?.['maarif-pashto']) {
+  fail('manifest must not list retired maarif-pashto source');
+}
+if (!manifest.sources?.['mokhtasar-pashto']) {
+  fail('manifest missing mokhtasar-pashto source entry');
 }
 
 const wiringFiles = [
   'utils/anwarTafsir.ts',
   'utils/tafsirCatalog.ts',
+  'utils/tafsirBundledLoaders.generated.ts',
   'components/quran/TafsirView.tsx',
   'app/quran/[surah].tsx',
   'context/AppContext.tsx',
@@ -176,28 +185,51 @@ for (const relative of wiringFiles) {
   if (relative.endsWith('types/quran.ts') && !source.includes('QuranReadingMode')) {
     fail('types missing QuranReadingMode');
   }
+  if (relative.endsWith('TafsirView.tsx')) {
+    if (source.includes('tafsirDownloadService') || source.includes('downloadTafsirSurah')) {
+      fail('TafsirView must not depend on remote tafsir downloads');
+    }
+  }
   if (relative.endsWith('tafsirCatalog.ts')) {
-    if (!source.includes("1: () => require('@/data/tafsir/anwar/001.json')")) {
-      fail('tafsirCatalog missing bundled Fatiha loader');
+    if (!source.includes('bundledTafsirLoaders')) {
+      fail('tafsirCatalog must import bundledTafsirLoaders');
     }
-    if (!source.includes("2: () => require('@/data/tafsir/anwar/002.json')")) {
-      fail('tafsirCatalog missing bundled Baqarah loader');
-    }
-    if (/anwar:\s*\{[^}]*3:\s*\(\)\s*=>\s*require/.test(source)) {
-      fail('tafsirCatalog must not bundle surah 3+');
-    }
-    if (!source.includes('functions/v1/tafsir-packs')) {
-      fail('tafsirCatalog must derive Cloud tafsir-packs URL');
+    if (source.includes('functions/v1/tafsir-packs') || source.includes('expo-file-system')) {
+      fail('tafsirCatalog must be local-bundled only (no remote/FS download path)');
     }
     if (source.includes('kabuli-dari') || source.includes('kabuli-pashto')) {
       fail('tafsirCatalog must not reference Kabuli sources');
     }
-    if (!source.includes('maarif-pashto')) {
-      fail('tafsirCatalog missing maarif-pashto source wiring');
+    if (!source.includes('mokhtasar-pashto')) {
+      fail('tafsirCatalog missing mokhtasar-pashto source wiring');
+    }
+  }
+  if (relative.endsWith('tafsirBundledLoaders.generated.ts')) {
+    if (!source.includes("require('@/data/tafsir/anwar/001.json')")) {
+      fail('bundled loaders missing Anwar Fatiha');
+    }
+    if (!source.includes("require('@/data/tafsir/anwar/114.json')")) {
+      fail('bundled loaders missing Anwar 114');
+    }
+    if (!source.includes("require('@/data/tafsir/mokhtasar-pashto/001.json')")) {
+      fail('bundled loaders missing Mokhtasar Fatiha');
+    }
+    if (!source.includes("require('@/data/tafsir/mokhtasar-pashto/114.json')")) {
+      fail('bundled loaders missing Mokhtasar 114');
+    }
+    const anwarRequires = (source.match(/data\/tafsir\/anwar\/\d{3}\.json/g) || []).length;
+    const mokhtasarRequires = (source.match(/data\/tafsir\/mokhtasar-pashto\/\d{3}\.json/g) || []).length;
+    if (anwarRequires !== 114) fail(`bundled Anwar loaders expected 114, found ${anwarRequires}`);
+    if (mokhtasarRequires !== 114) {
+      fail(`bundled Mokhtasar loaders expected 114, found ${mokhtasarRequires}`);
     }
   }
 }
 
+if (fs.existsSync(path.join(ROOT, 'utils', 'tafsirDownloadService.ts'))) {
+  fail('retired utils/tafsirDownloadService.ts must be removed');
+}
+
 console.log(
-  `[verify:anwar-tafsir] PASS: ${meta.availableSurahs.length} surahs, author=${meta.author}, bundled=1,2`,
+  `[verify:anwar-tafsir] PASS: ${meta.availableSurahs.length} surahs, author=${meta.author}, bundled=1..114`,
 );

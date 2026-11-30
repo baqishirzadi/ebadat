@@ -4,6 +4,8 @@
  * Does not invent new ZWNJ inside ordinary words or rewrite meaning.
  */
 
+const { normalizeDariHonorifics } = require('./normalizeDariHonorifics');
+
 const ZWNJ = '\u200c';
 
 const LETTER = '[\\u0621-\\u063A\\u0641-\\u064A\\u067E\\u0686\\u0698\\u06A9\\u06AF\\u06CC]';
@@ -123,16 +125,8 @@ function normalizeDariTafsirText(input, options = {}) {
   const ensurePeriod = options.ensurePeriod !== false;
   let text = String(input || '');
 
-  // Closed honorific / symbol fixes from the Word export only.
-  text = text
-    .replace(/رسول\s*خدا\s*ص(?=[\s\.\,،؛:!؟»"'\)\]\}]|$)/g, 'رسول خدا ﷺ')
-    .replace(/پیامبر\s*ص(?=[\s\.\,،؛:!؟»"'\)\]\}]|$)/g, 'پیامبر ﷺ')
-    .replace(/رسول‌الله\s*ص(?=[\s\.\,،؛:!؟»"'\)\]\}]|$)/g, 'رسول‌الله ﷺ')
-    .replace(/آن\s*حضرت\s*ص(?=[\s\.\,،؛:!؟»"'\)\]\}]|$)/g, 'آن حضرت ﷺ')
-    .replace(/([^\s،.؛:!?»"'\(\[]{2,})\s*÷/g, '$1 علیه‌السلام')
-    .replace(/خداوند\s*[ﷲﻷأ]/g, 'خداوند جل جلاله')
-    .replace(/خدای\s*[ﷲﻷأ]/g, 'خدای جل جلاله')
-    .replace(/(^|[^\u0600-\u06FF])أ(?=[^\u0600-\u06FF]|$)/g, '$1جل جلاله');
+  // Word-font honorific stubs (ص/ب/س/ش/÷) → full forms, before prose cleanup.
+  text = normalizeDariHonorifics(text);
 
   // Arabic yeh/kaf in Dari prose.
   text = text.replace(/ي/g, 'ی').replace(/ك/g, 'ک');
