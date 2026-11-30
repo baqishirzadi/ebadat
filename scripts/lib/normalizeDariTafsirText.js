@@ -125,7 +125,7 @@ function normalizeDariTafsirText(input, options = {}) {
   const ensurePeriod = options.ensurePeriod !== false;
   let text = String(input || '');
 
-  // Word-font honorific stubs (ص/ب/س/ش/÷) → full forms, before prose cleanup.
+  // Word-font honorific stubs / long phrases → compact marks (ﷺ ؓ ؑ ﷻ).
   text = normalizeDariHonorifics(text);
 
   // Arabic yeh/kaf in Dari prose.
