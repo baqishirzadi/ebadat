@@ -123,11 +123,11 @@ export const quranMessages = {
     arabic: 'تفسير القرآن',
   },
   'quran.reading.subtitle.tafsir.anwar': {
-    dari: 'تفسیر انوار القرآن — عبدالرؤوف مخلص',
-    pashto: 'تفسیر انوار القرآن — عبدالرؤوف مخلص',
-    english: 'Anwar al-Quran — Abdul Rauf Mukhlis',
-    turkish: 'Envarü’l-Kur’an — Abdürrauf Muhlis',
-    arabic: 'تفسير أنوار القرآن — عبد الرؤوف مخلص',
+    dari: 'تفسیر انوار القرآن — دکتور عبدالرؤوف مخلص',
+    pashto: 'تفسیر انوار القرآن — دکتور عبدالرؤوف مخلص',
+    english: 'Anwar al-Quran — Dr. Abdul Rauf Mukhlis',
+    turkish: 'Envarü’l-Kur’an — Dr. Abdürrauf Muhlis',
+    arabic: 'تفسير أنوار القرآن — الدكتور عبد الرؤوف مخلص',
   },
   'quran.reading.subtitle.tafsir.mokhtasar-pashto': {
     dari: 'تفسیر المختصر — مرکز تفسیر',

@@ -1,0 +1,87 @@
+appId: com.afghandev.ebadat
+---
+# Smoke: قرآنکریم ↔ ترجمه ↔ تفسیر stay wired without UI breakage.
+- launchApp
+- waitForAnimationToEnd:
+    timeout: 20000
+- openLink: "ebadat://quran/2?ayah=1&hifzPage=2"
+- waitForAnimationToEnd:
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: "quran-reader-ready"
+    timeout: 40000
+- extendedWaitUntil:
+    visible:
+      id: "quran-reader-hifz16"
+    timeout: 20000
+# Default / current mushaf chip should be reachable and selected after hifz deep link.
+- assertVisible:
+    id: "quran-reader-hifz16"
+- assertVisible:
+    id: "quran-reader-translation"
+- assertVisible:
+    id: "quran-reader-tafsir"
+
+# ترجمه
+- tapOn:
+    id: "quran-reader-translation"
+- waitForAnimationToEnd:
+    timeout: 12000
+- extendedWaitUntil:
+    visible:
+      id: "quran-reader-translation"
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: "quran-ayah-row-2-1"
+    timeout: 25000
+- assertVisible:
+    id: "quran-play-ayah-2-1"
+
+# تفسیر
+- tapOn:
+    id: "quran-reader-tafsir"
+- waitForAnimationToEnd:
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: "quran-tafsir-list"
+    timeout: 25000
+- assertVisible:
+    id: "quran-tafsir-passage-2-1"
+
+# Back to قرآنکریم
+- tapOn:
+    id: "quran-reader-hifz16"
+- waitForAnimationToEnd:
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: "quran-reader-hifz16"
+    timeout: 20000
+- assertVisible:
+    id: "quran-reader-hifz16"
+
+# Handoff while audio can start: play from translation, jump to tafsir
+- tapOn:
+    id: "quran-reader-translation"
+- waitForAnimationToEnd:
+    timeout: 12000
+- extendedWaitUntil:
+    visible:
+      id: "quran-play-ayah-2-1"
+    timeout: 20000
+- tapOn:
+    id: "quran-play-ayah-2-1"
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn:
+    id: "quran-reader-tafsir"
+- waitForAnimationToEnd:
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: "quran-tafsir-list"
+    timeout: 25000
+- takeScreenshot: ios-quran-modes-smoke

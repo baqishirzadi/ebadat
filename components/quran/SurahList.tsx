@@ -220,7 +220,7 @@ export function SurahList() {
   const { theme, themeMode, state, setQuranReadingMode } = useApp();
   const { t, n, language } = useI18n();
   const readingMode = state.preferences.quranReadingMode
-    ?? (state.preferences.hifz16Line ? 'hifz15' : 'translation');
+    ?? (state.preferences.hifz16Line === false ? 'translation' : 'hifz15');
   const hifz16Line = readingMode === 'hifz15';
   const isTafsirMode = readingMode === 'tafsir';
   const isTranslationMode = readingMode === 'translation';

@@ -76,7 +76,7 @@ export default function QuranReaderScreen() {
   const { getSurah } = useQuranData();
   const quranFontFamily = getQuranFontFamily(state.preferences.quranFont);
   const readingMode: QuranReadingMode = state.preferences.quranReadingMode ?? (
-    state.preferences.hifz16Line ? 'hifz15' : 'translation'
+    state.preferences.hifz16Line === false ? 'translation' : 'hifz15'
   );
   const hifz16Line = readingMode === 'hifz15';
   const isTafsirMode = readingMode === 'tafsir';
@@ -786,7 +786,12 @@ export default function QuranReaderScreen() {
           >
             <MaterialIcons name={surahDownloaded ? 'check-circle' : 'download'} size={20} color={readerTokens.accent} />
           </Pressable>
-          <View style={[styles.modeSwitch, { borderColor: readerTokens.border }]}>
+          <View
+            style={[
+              styles.modeSwitch,
+              { borderColor: readerTokens.border, backgroundColor: readerTokens.surface },
+            ]}
+          >
             {([
               {
                 id: 'hifz15' as const,
@@ -819,7 +824,13 @@ export default function QuranReaderScreen() {
                 hitSlop={4}
                 style={[
                   styles.modeSegment,
-                  segment.selected && [styles.modeSegmentActive, { backgroundColor: readerTokens.surface }],
+                  segment.selected && [
+                    styles.modeSegmentActive,
+                    {
+                      backgroundColor: readerTokens.page,
+                      borderColor: readerTokens.accent,
+                    },
+                  ],
                 ]}
               >
                 <LocalizedText
@@ -896,6 +907,7 @@ export default function QuranReaderScreen() {
           onSwitchToTranslation={switchToTranslation}
           onSwitchToHifz15={switchToHifz16}
           activePlayingAyah={activeAyahNumber}
+          isPlaying={isPlaying}
           contentPaddingTop={contentPaddingTop}
           contentPaddingBottom={contentPaddingBottom}
           readerTokens={readerTokens}
@@ -1028,27 +1040,28 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   modeSwitch: {
+    // Parent topBar sets direction: rtl|ltr — flex row starts at the reading edge,
+    // so [قرآنکریم, ترجمه, تفسیر] keeps قرآنکریم first without a second reverse.
     flexDirection: 'row',
     alignItems: 'center',
     borderRadius: 12,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'transparent',
-    padding: 1,
-    gap: 1,
+    padding: 2,
+    gap: 2,
   },
   modeSegment: {
-    minHeight: 26,
-    paddingHorizontal: 5,
+    minHeight: 30,
+    paddingHorizontal: 8,
     borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
   },
   modeSegmentActive: {
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1.5,
   },
   modeSegmentText: {
     fontFamily: 'Vazirmatn-Bold',
-    fontSize: 10,
+    fontSize: 12,
   },
   modeSegmentTextActive: {
     fontWeight: '700',
