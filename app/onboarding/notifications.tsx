@@ -5,6 +5,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, Platform, StyleSheet, View } from 'react-native';
 
 import { OnboardingShell } from '@/components/onboarding/OnboardingShell';
+import { OnboardingStatusBlock } from '@/components/onboarding/OnboardingStatusBlock';
 import { RtlText } from '@/components/ui/RtlText';
 import { RtlView } from '@/components/ui/RtlView';
 import { BorderRadius, Spacing, Typography } from '@/constants/theme';
@@ -121,11 +122,7 @@ export default function OnboardingNotificationsScreen() {
       compactHeader
       contentAlign="center"
     >
-      <RtlView style={styles.content}>
-        <View style={[styles.iconCircle, { backgroundColor: `${theme.tint}18` }]}>
-          <MaterialIcons name="notifications-active" size={36} color={theme.tint} />
-        </View>
-
+      <OnboardingStatusBlock icon="notifications-active" tone="tint">
         <View style={[styles.previewShell, styles.shadow]}>
           <LinearGradient colors={THEME_GRADIENT} style={styles.previewHeader}>
             <MaterialIcons name="schedule" size={18} color="rgba(255,255,255,0.9)" />
@@ -184,29 +181,15 @@ export default function OnboardingNotificationsScreen() {
             })}
           </RtlView>
         </View>
-      </RtlView>
+      </OnboardingStatusBlock>
     </OnboardingShell>
   );
 }
 
 const styles = StyleSheet.create({
-  content: {
-    gap: Spacing.sm,
-    alignItems: 'center',
-    flex: 1,
-    justifyContent: 'center',
-  },
-  iconCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
-    alignSelf: 'center',
-  },
   previewShell: {
     width: '100%',
-    borderRadius: BorderRadius.lg,
+    borderRadius: BorderRadius.xl,
     overflow: 'hidden',
   },
   shadow: {

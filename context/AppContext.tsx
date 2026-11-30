@@ -6,7 +6,7 @@
 import React, { createContext, useContext, useReducer, useEffect, useRef, useState, useCallback, ReactNode } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { I18nManager } from 'react-native';
-import { ThemeMode, QuranFontFamily, DariFontFamily, PashtoFontFamily, HifzFontFamily, Themes, ThemeColors, QuranFonts, HifzFonts, PashtoFonts, DEFAULT_PASHTO_FONT, resolveThemeMode } from '@/constants/theme';
+import { ThemeMode, QuranFontFamily, DariFontFamily, PashtoFontFamily, HifzFontFamily, Themes, ThemeColors, QuranFonts, DariFonts, HifzFonts, PashtoFonts, DEFAULT_PASHTO_FONT, resolveThemeMode } from '@/constants/theme';
 import {
   Bookmark,
   ReadingPosition,
@@ -14,9 +14,12 @@ import {
   ViewMode,
   AppLanguage,
   TranslationLanguage,
+  QuranReadingMode,
+  TafsirSourceId,
 } from '@/types/quran';
 import { applyNativeLayoutDirection } from '@/utils/i18n/direction';
 import { DEFAULT_APP_LANGUAGE, isAppLanguage, isRtlLanguage } from '@/utils/i18n/languages';
+import { defaultTafsirSourceForLanguage, isTafsirSourceId } from '@/utils/tafsirCatalog';
 
 // Storage keys
 const STORAGE_KEYS = {
@@ -30,6 +33,24 @@ const STORAGE_KEYS = {
 const PASHTO_FONT_MIGRATION_TARGET = 2;
 const HIFZ16_DEFAULT_TARGET = 1;
 const TRANSLATION_DEFAULTS_TARGET = 1;
+
+const READING_MODES = new Set<QuranReadingMode>(['hifz15', 'translation', 'tafsir']);
+
+function isQuranReadingMode(value: unknown): value is QuranReadingMode {
+  return typeof value === 'string' && READING_MODES.has(value as QuranReadingMode);
+}
+
+function readingModeFromLegacyHifz(hifz16Line: boolean): QuranReadingMode {
+  return hifz16Line ? 'hifz15' : 'translation';
+}
+
+function withReadingMode(preferences: UserPreferences, mode: QuranReadingMode): UserPreferences {
+  return {
+    ...preferences,
+    quranReadingMode: mode,
+    hifz16Line: mode === 'hifz15',
+  };
+}
 
 /** Arabic UI keeps the mushaf text and does not add a second Arabic paraphrase. */
 function followedQuranTranslation(language: AppLanguage): TranslationLanguage {
@@ -48,10 +69,14 @@ const DEFAULT_PREFERENCES: UserPreferences = {
   translationFontSize: 'small',
   translationDefaultsVersion: TRANSLATION_DEFAULTS_TARGET,
   viewMode: 'scroll',
+  quranReadingMode: 'hifz15',
   hifz16Line: true,
   hifzFont: 'indopak',
+  hifzFontSize: 'small',
   hifz16DefaultVersion: HIFZ16_DEFAULT_TARGET,
   showTranslation: 'dari',
+  tafsirSourceId: 'anwar',
+  tafsirSourceManual: false,
   autoPlayAudio: true,
   repeatAyah: false,
 };
@@ -85,9 +110,12 @@ type AppAction =
   | { type: 'SET_ARABIC_FONT_SIZE'; payload: 'small' | 'medium' | 'large' | 'xlarge' }
   | { type: 'SET_TRANSLATION_FONT_SIZE'; payload: 'small' | 'medium' | 'large' | 'xlarge' }
   | { type: 'SET_VIEW_MODE'; payload: ViewMode }
+  | { type: 'SET_QURAN_READING_MODE'; payload: QuranReadingMode }
   | { type: 'SET_HIFZ16_LINE'; payload: boolean }
   | { type: 'SET_HIFZ_FONT'; payload: HifzFontFamily }
+  | { type: 'SET_HIFZ_FONT_SIZE'; payload: 'small' }
   | { type: 'SET_TRANSLATION_LANGUAGE'; payload: TranslationLanguage }
+  | { type: 'SET_TAFSIR_SOURCE'; payload: TafsirSourceId }
   | { type: 'SET_AUTO_PLAY'; payload: boolean }
   | { type: 'SET_REPEAT_AYAH'; payload: boolean }
   | { type: 'ADD_BOOKMARK'; payload: Bookmark }
@@ -110,7 +138,8 @@ function appReducer(state: AppState, action: AppAction): AppState {
         isInitialized: true,
       };
 
-    case 'SET_APP_LANGUAGE':
+    case 'SET_APP_LANGUAGE': {
+      const followTafsir = !state.preferences.tafsirSourceManual;
       return {
         ...state,
         preferences: {
@@ -119,8 +148,12 @@ function appReducer(state: AppState, action: AppAction): AppState {
           ...(state.preferences.translationLanguageMode === 'follow_app'
             ? { showTranslation: followedQuranTranslation(action.payload) }
             : {}),
+          ...(followTafsir
+            ? { tafsirSourceId: defaultTafsirSourceForLanguage(action.payload) }
+            : {}),
         },
       };
+    }
     
     case 'SET_THEME':
       return {
@@ -164,16 +197,41 @@ function appReducer(state: AppState, action: AppAction): AppState {
         preferences: { ...state.preferences, viewMode: action.payload },
       };
 
+    case 'SET_QURAN_READING_MODE': {
+      let next = withReadingMode(state.preferences, action.payload);
+      if (
+        action.payload === 'tafsir'
+        && !next.tafsirSourceManual
+      ) {
+        next = {
+          ...next,
+          tafsirSourceId: defaultTafsirSourceForLanguage(next.appLanguage),
+        };
+      }
+      return {
+        ...state,
+        preferences: next,
+      };
+    }
+
     case 'SET_HIFZ16_LINE':
       return {
         ...state,
-        preferences: { ...state.preferences, hifz16Line: action.payload },
+        preferences: withReadingMode(
+          state.preferences,
+          action.payload ? 'hifz15' : 'translation',
+        ),
       };
 
     case 'SET_HIFZ_FONT':
       return {
         ...state,
         preferences: { ...state.preferences, hifzFont: action.payload },
+      };
+    case 'SET_HIFZ_FONT_SIZE':
+      return {
+        ...state,
+        preferences: { ...state.preferences, hifzFontSize: action.payload },
       };
     
     case 'SET_TRANSLATION_LANGUAGE':
@@ -183,6 +241,16 @@ function appReducer(state: AppState, action: AppAction): AppState {
           ...state.preferences,
           showTranslation: action.payload === 'arabic' ? 'none' : action.payload,
           translationLanguageMode: 'manual',
+        },
+      };
+
+    case 'SET_TAFSIR_SOURCE':
+      return {
+        ...state,
+        preferences: {
+          ...state.preferences,
+          tafsirSourceId: action.payload,
+          tafsirSourceManual: true,
         },
       };
     
@@ -234,6 +302,10 @@ function isValidQuranFontFamily(value: unknown): value is QuranFontFamily {
   return typeof value === 'string' && value in QuranFonts;
 }
 
+function isValidDariFontFamily(value: unknown): value is DariFontFamily {
+  return typeof value === 'string' && value in DariFonts;
+}
+
 function isValidHifzFontFamily(value: unknown): value is HifzFontFamily {
   return typeof value === 'string' && value in HifzFonts;
 }
@@ -271,9 +343,12 @@ interface AppContextType {
   
   // View actions
   setViewMode: (mode: ViewMode) => void;
+  setQuranReadingMode: (mode: QuranReadingMode) => void;
   setHifz16Line: (enabled: boolean) => void;
   setHifzFont: (font: HifzFontFamily) => void;
+  setHifzFontSize: (size: 'small') => void;
   setTranslationLanguage: (lang: TranslationLanguage) => void;
+  setTafsirSourceId: (sourceId: TafsirSourceId) => void;
   
   // Audio actions
   setAutoPlay: (enabled: boolean) => void;
@@ -454,10 +529,65 @@ export function AppProvider({ children }: { children: ReactNode }) {
         preferencesNormalized = true;
       }
 
+      // Prefer the explicit three-way mode when present; otherwise derive from the
+      // legacy boolean. Never invent `tafsir` for existing installs.
+      if (!isQuranReadingMode(preferences.quranReadingMode)) {
+        preferences = withReadingMode(
+          preferences,
+          readingModeFromLegacyHifz(preferences.hifz16Line !== false),
+        );
+        preferencesNormalized = true;
+      } else if (preferences.hifz16Line !== (preferences.quranReadingMode === 'hifz15')) {
+        preferences = withReadingMode(preferences, preferences.quranReadingMode);
+        preferencesNormalized = true;
+      }
+
+      if (typeof preferences.tafsirSourceManual !== 'boolean') {
+        preferences = {
+          ...preferences,
+          tafsirSourceManual: false,
+        };
+        preferencesNormalized = true;
+      }
+
+      if (!isTafsirSourceId(preferences.tafsirSourceId)) {
+        preferences = {
+          ...preferences,
+          tafsirSourceId: defaultTafsirSourceForLanguage(preferences.appLanguage),
+        };
+        preferencesNormalized = true;
+      } else if (
+        !preferences.tafsirSourceManual
+        && preferences.tafsirSourceId !== defaultTafsirSourceForLanguage(preferences.appLanguage)
+      ) {
+        preferences = {
+          ...preferences,
+          tafsirSourceId: defaultTafsirSourceForLanguage(preferences.appLanguage),
+        };
+        preferencesNormalized = true;
+      }
+
+      if (!isValidDariFontFamily(preferences.dariFont)) {
+        preferences = {
+          ...preferences,
+          dariFont: 'vazirmatn',
+        };
+        preferencesNormalized = true;
+      }
+
       if (!isValidHifzFontFamily(preferences.hifzFont)) {
         preferences = {
           ...preferences,
           hifzFont: 'indopak',
+        };
+        preferencesNormalized = true;
+      }
+
+      if (preferences.hifzFontSize !== 'small') {
+        // Only small fits the gold frame; medium/large/xlarge all collapse.
+        preferences = {
+          ...preferences,
+          hifzFontSize: 'small',
         };
         preferencesNormalized = true;
       }
@@ -469,8 +599,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         !Number.isFinite(hifz16DefaultVersion) || hifz16DefaultVersion < HIFZ16_DEFAULT_TARGET;
       if (needsHifz16DefaultMigration) {
         preferences = {
-          ...preferences,
-          hifz16Line: true,
+          ...withReadingMode(preferences, 'hifz15'),
           hifz16DefaultVersion: HIFZ16_DEFAULT_TARGET,
         };
         preferencesNormalized = true;
@@ -578,6 +707,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     dispatch({ type: 'SET_VIEW_MODE', payload: mode });
   };
 
+  const setQuranReadingMode = (mode: QuranReadingMode) => {
+    dispatch({ type: 'SET_QURAN_READING_MODE', payload: mode });
+  };
+
   const setHifz16Line = (enabled: boolean) => {
     dispatch({ type: 'SET_HIFZ16_LINE', payload: enabled });
   };
@@ -586,8 +719,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
     dispatch({ type: 'SET_HIFZ_FONT', payload: font });
   };
 
+  const setHifzFontSize = (size: 'small') => {
+    dispatch({ type: 'SET_HIFZ_FONT_SIZE', payload: size });
+  };
+
   const setTranslationLanguage = (lang: TranslationLanguage) => {
     dispatch({ type: 'SET_TRANSLATION_LANGUAGE', payload: lang });
+  };
+
+  const setTafsirSourceId = (sourceId: TafsirSourceId) => {
+    dispatch({ type: 'SET_TAFSIR_SOURCE', payload: sourceId });
   };
 
   const setAutoPlay = (enabled: boolean) => {
@@ -651,9 +792,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setArabicFontSize,
     setTranslationFontSize,
     setViewMode,
+    setQuranReadingMode,
     setHifz16Line,
     setHifzFont,
+    setHifzFontSize,
     setTranslationLanguage,
+    setTafsirSourceId,
     setAutoPlay,
     setRepeatAyah,
     addBookmark,

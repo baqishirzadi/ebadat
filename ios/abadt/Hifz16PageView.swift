@@ -47,6 +47,16 @@ final class Hifz16PageView: UIView {
     let ayah: Int
   }
 
+  private struct MarginMark {
+    let kind: String
+    let line: Int
+    let rukuInSurah: Int?
+    let ayahCount: Int?
+    let rukuInJuz: Int?
+    let endAyah: Int?
+    let label: String?
+  }
+
   /// A shaped line plus the Core Text origin used both to paint and to hit-test.
   private struct DrawnRun {
     let text: NSString
@@ -54,6 +64,8 @@ final class Hifz16PageView: UIView {
     let font: UIFont
     let originX: CGFloat
     let baseline: CGFloat
+    /// Horizontal stretch so short opening ayahs meet both column edges.
+    let scaleX: CGFloat
   }
 
   private enum BoxAlign {
@@ -70,8 +82,10 @@ final class Hifz16PageView: UIView {
   private static let gold = UIColor(red: 196 / 255, green: 163 / 255, blue: 90 / 255, alpha: 1)
 
   private var lines: [Line] = []
+  private var marginMarks: [MarginMark] = []
   private var pageNumber = 1
   private var juzNumber = 1
+  private var headerSurahName = ""
   private var paperColor = UIColor(red: 251 / 255, green: 247 / 255, blue: 239 / 255, alpha: 1)
   private var inkColor = UIColor(red: 26 / 255, green: 46 / 255, blue: 40 / 255, alpha: 1)
   private var accentColor = UIColor(red: 14 / 255, green: 107 / 255, blue: 79 / 255, alpha: 1)
@@ -79,11 +93,23 @@ final class Hifz16PageView: UIView {
   private var bottomInset: CGFloat = 0
   private var lineCount: CGFloat = 15
   private var fontFamily = "Amiri Quran"
+  /// Row-height fraction for the body. Single size: small 0.46.
+  private var bodyScale: CGFloat = 0.46
   private var highlightSurah = 0
   private var highlightAyah = 0
   private var hits: [Hit] = []
   private var touchMoved = false
   private var touchStart = CGPoint.zero
+  /// Outer gutter for ruku / rub marks — outside the gold frame, flush left.
+  private let marksGutter: CGFloat = 34
+  private let leftOuterPad: CGFloat = 2
+  private let rightOuterPad: CGFloat = 4
+  /// Surah-start notes: مكية/مدنية + ayah count, keyed by surah number.
+  private var surahHeadings: [Int: (revelation: String, ayahCount: Int)] = [:]
+  /// Top of glued waqf stacks above ayah circles (ayah number → ink Y), for stacking ع.
+  private var circleWaqfTop: [Int: CGFloat] = [:]
+  /// Drawn ayah runs keyed by page line number (for ruku-on-circle).
+  private var runsByLine: [Int: DrawnRun] = [:]
 
   override init(frame: CGRect) {
     super.init(frame: frame)
@@ -99,6 +125,7 @@ final class Hifz16PageView: UIView {
           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
     pageNumber = json["page"] as? Int ?? pageNumber
     juzNumber = json["juz"] as? Int ?? juzNumber
+    headerSurahName = json["headerSurahName"] as? String ?? ""
     var parsed: [Line] = []
     if let source = json["lines"] as? [[String: Any]] {
       for (index, item) in source.enumerated() {
@@ -114,6 +141,32 @@ final class Hifz16PageView: UIView {
       }
     }
     lines = parsed
+    var marks: [MarginMark] = []
+    if let source = json["marginMarks"] as? [[String: Any]] {
+      for item in source {
+        marks.append(MarginMark(
+          kind: item["kind"] as? String ?? "",
+          line: item["line"] as? Int ?? 0,
+          rukuInSurah: item["rukuInSurah"] as? Int,
+          ayahCount: item["ayahCount"] as? Int,
+          rukuInJuz: item["rukuInJuz"] as? Int,
+          endAyah: item["endAyah"] as? Int,
+          label: item["label"] as? String
+        ))
+      }
+    }
+    marginMarks = marks
+    var headings: [Int: (revelation: String, ayahCount: Int)] = [:]
+    if let source = json["surahHeadings"] as? [[String: Any]] {
+      for item in source {
+        guard let surah = item["surah"] as? Int else { continue }
+        headings[surah] = (
+          revelation: item["revelation"] as? String ?? "",
+          ayahCount: item["ayahCount"] as? Int ?? 0
+        )
+      }
+    }
+    surahHeadings = headings
     isAccessibilityElement = true
     accessibilityLabel = "Hafiz page \(pageNumber)"
     setNeedsDisplay()
@@ -121,6 +174,12 @@ final class Hifz16PageView: UIView {
 
   @objc func setFontFamily(_ family: String?) {
     fontFamily = family?.isEmpty == false ? family! : "Amiri Quran"
+    setNeedsDisplay()
+  }
+
+  @objc func setBodyScale(_ value: NSNumber?) {
+    // Fixed small size — ignore stale larger payloads so text stays in frame.
+    bodyScale = 0.46
     setNeedsDisplay()
   }
 
@@ -170,28 +229,30 @@ final class Hifz16PageView: UIView {
     paperColor.setFill()
     ctx.fill(bounds)
 
-    let pad: CGFloat = 10
     let outerTop = topInset + 8
     let outerBottom = bounds.height - bottomInset - 8
-    let left = pad
-    let right = bounds.width - pad
-    guard outerBottom > outerTop + 40, right > left + 40 else { return }
+    // Marks gutter sits left of the gold frame so ruku/ربع never collide with ayahs.
+    let frameLeft = leftOuterPad + marksGutter
+    let frameRight = bounds.width - rightOuterPad
+    guard outerBottom > outerTop + 40, frameRight > frameLeft + 40 else { return }
 
     let opening = pageNumber <= 2
     let gold = UIColor(red: 196 / 255, green: 163 / 255, blue: 90 / 255, alpha: 1)
     if !opening {
       gold.setStroke()
       ctx.setLineWidth(1)
-      ctx.stroke(CGRect(x: left, y: outerTop, width: right - left, height: outerBottom - outerTop))
+      ctx.stroke(CGRect(x: frameLeft, y: outerTop, width: frameRight - frameLeft, height: outerBottom - outerTop))
     }
 
-    let textTop = opening ? outerTop + 8 : outerTop + 30
-    let textBottom = outerBottom - 6
+    // Match Android/RN: regular chrome drives rowHeight even on opening pages so
+    // the floral overlay and the centered 7.5-row block stay aligned.
+    let textTop = outerTop + 30
+    let textBottom = outerBottom - 5
     let rowHeight = (textBottom - textTop) / lineCount
     guard rowHeight > 8 else { return }
 
-    let textLeft: CGFloat = opening ? 44 : left + 9
-    let textRight: CGFloat = opening ? bounds.width - 44 : right - 9
+    let textLeft: CGFloat = opening ? 44 : frameLeft + 9
+    let textRight: CGFloat = opening ? bounds.width - 44 : frameRight - 9
     let textWidth = textRight - textLeft
     let ayahLines = lines.filter { $0.type == "ayah" && !$0.text.isEmpty }
     let family = resolvedFontName()
@@ -205,47 +266,62 @@ final class Hifz16PageView: UIView {
       let openingLines = lines.filter { $0.type != "spacer" && !$0.text.isEmpty }
       let areaTop = topInset + 60
       let areaBottom = bounds.height - bottomInset - 46
-      var y = areaTop + ((areaBottom - areaTop) - 7.5 * rowHeight) / 2
+      // Real span (Fatiha name+7 ayahs, Baqarah name+1.5 bismillah+6 ayahs), not a fixed 7.5 slot.
+      let span = openingLines.reduce(CGFloat(0)) { partial, line in
+        partial + (line.type == "basmallah" ? 1.5 : 1)
+      }
+      let blockHeight = span * rowHeight
+      let band = max(0, areaBottom - areaTop)
+      let startY = areaTop + max(0, (band - blockHeight) / 2)
+      var y = startY
       for line in openingLines {
         openingRows[line.number] = y
         y += (line.type == "basmallah" ? 1.5 : 1) * rowHeight
       }
     }
 
-    let metaFont = UIFont.systemFont(ofSize: 11, weight: .semibold)
-    let metaY = opening ? topInset + 36 : outerTop + 3
-    let metaStrip = CGRect(x: textLeft, y: metaY, width: textWidth, height: 18)
-    let metaHalf = metaStrip.width * 0.5
+    let metaFont = UIFont.systemFont(ofSize: 14, weight: .semibold)
+    let metaY = opening ? topInset + 52 : outerTop + 3
+    // Keep textTop = outerTop+30 so larger page/juz chrome does not shrink body rows.
+    let metaStrip = CGRect(x: textLeft, y: metaY, width: textWidth, height: 21)
+    let metaThird = metaStrip.width / 3
     drawFittedText(
       arabicDigits(pageNumber),
       font: metaFont,
       color: accentColor,
-      in: CGRect(x: metaStrip.minX, y: metaStrip.minY, width: metaHalf, height: metaStrip.height),
+      in: CGRect(x: metaStrip.minX, y: metaStrip.minY, width: metaThird, height: metaStrip.height),
       align: .left
     )
+    if !headerSurahName.isEmpty {
+      drawFittedText(
+        headerSurahName,
+        font: metaFont,
+        color: accentColor,
+        in: CGRect(x: metaStrip.minX + metaThird, y: metaStrip.minY, width: metaThird, height: metaStrip.height),
+        align: .center
+      )
+    }
     drawFittedText(
       "الجزء \(arabicDigits(juzNumber))",
       font: metaFont,
       color: accentColor,
-      in: CGRect(x: metaStrip.midX, y: metaStrip.minY, width: metaHalf, height: metaStrip.height),
+      in: CGRect(x: metaStrip.maxX - metaThird, y: metaStrip.minY, width: metaThird, height: metaStrip.height),
       align: .right
     )
     if !opening {
       gold.setStroke()
       ctx.setLineWidth(1)
-      ctx.move(to: CGPoint(x: left + 7, y: outerTop + 25))
-      ctx.addLine(to: CGPoint(x: right - 7, y: outerTop + 25))
+      ctx.move(to: CGPoint(x: frameLeft + 7, y: outerTop + 25))
+      ctx.addLine(to: CGPoint(x: frameRight - 7, y: outerTop + 25))
       ctx.strokePath()
     }
 
     hits.removeAll()
+    circleWaqfTop.removeAll(keepingCapacity: true)
+    runsByLine.removeAll(keepingCapacity: true)
     for line in lines {
       if line.type == "spacer" || line.text.isEmpty { continue }
-      var top = openingRows[line.number] ?? (textTop + CGFloat(max(0, min(15, line.number - 1))) * rowHeight)
-      // Al-Baqarah's bismillah sits tight under the plaque. Nudge only that line.
-      if pageNumber == 2 && line.type == "basmallah" {
-        top += rowHeight * 0.34
-      }
+      let top = openingRows[line.number] ?? (textTop + CGFloat(max(0, min(15, line.number - 1))) * rowHeight)
       let bottom = top + rowHeight
       let lineSize: CGFloat = {
         switch line.type {
@@ -258,42 +334,52 @@ final class Hifz16PageView: UIView {
 
       if line.type == "surah_name" {
         if opening {
-          drawOpeningPlaque(text: line.text, font: font, textLeft: textLeft, textRight: textRight, top: top, bottom: bottom)
+          drawOpeningPlaque(line: line, font: font, textLeft: textLeft, textRight: textRight, top: top, bottom: bottom)
         } else {
           drawHeadingBand(line: line, top: top, bottom: bottom, textLeft: textLeft, textRight: textRight, font: font)
         }
         continue
       }
 
-      let fatihaBismillah = pageNumber == 1 && line.type == "ayah" && line.surah == 1 && line.ayahStart == 1 && line.ayahEnd == 1
-      var centered = line.centered || line.type == "basmallah" || fatihaBismillah
-      if line.type == "ayah" && centered && !fatihaBismillah {
+      let isBasmallah = line.type == "basmallah"
+        || (pageNumber == 1 && line.type == "ayah" && line.surah == 1 && line.ayahStart == 1 && line.ayahEnd == 1)
+      // Opening pages justify ayahs edge-to-edge; plaque/bismillah stay centered.
+      var centered = isBasmallah || (line.centered && !opening)
+      if !opening && line.type == "ayah" && centered && !isBasmallah {
         if measure(line.text, font: font) >= textWidth * 0.55 { centered = false }
+      }
+      if opening && line.type == "ayah" && !isBasmallah {
+        centered = false
       }
 
       let color = line.type == "ayah" ? inkColor : accentColor
       var prepared = line.type == "ayah"
         ? prepareAyahLine(line.text)
         : PreparedAyah(text: line.text, columns: [], maddaAnchors: [], smallMeemAnchors: [], highMeemAnchors: [])
-      // The imported Qudratullah layout already fixes every word break.
-      // Re-applying synthetic kashida would change the printed geometry.
-      if line.type == "ayah" && !centered && !fontFamily.lowercased().contains("indopak") {
-        prepared = stretchPrepared(prepared, font: font, width: textWidth)
+      // Keep the source page breaks, but justify ordinary rows with safe
+      // joining-letter kashida. Opening pages stretch harder so short Fatiha
+      // lines meet both inner edges.
+      if line.type == "ayah" && !centered {
+        prepared = stretchPrepared(prepared, font: font, width: textWidth, opening: opening)
       }
 
       var usedFont = font
-      let floor = max(11, font.pointSize * 0.72)
+      // Width-fit may shrink a dense line; preferred body is the fixed small size.
+      let floor = max(11, font.pointSize * 0.88)
       while usedFont.pointSize > floor && measure(prepared.text, font: usedFont) > textWidth {
         let next = usedFont.pointSize - 0.5
         usedFont = UIFont(name: family, size: next) ?? usedFont.withSize(next)
       }
-      let baseline = letterBaseline(top: top, rowHeight: rowHeight, font: bodyFont)
+      let lineBaseline = letterBaseline(top: top, rowHeight: rowHeight, font: bodyFont)
+      // Wider pause band so صلى / ط / م stay legible above the letters.
+      let baseline = line.type == "ayah" ? lineBaseline + bodyFont.pointSize * 0.42 : lineBaseline
       guard let run = makeDrawnRun(
         prepared.text,
         font: usedFont,
         color: color,
         in: CGRect(x: textLeft, y: baseline, width: textWidth, height: rowHeight),
-        centered: centered
+        centered: centered,
+        forceFill: opening && line.type == "ayah" && !centered
       ) else { continue }
 
       if line.type == "ayah", let surah = line.surah, let start = line.ayahStart {
@@ -308,6 +394,8 @@ final class Hifz16PageView: UIView {
       }
       drawRun(run)
       if line.type == "ayah" {
+        runsByLine[line.number] = run
+        drawAyahOrnaments(run: run, color: accentColor, rowTop: top, rowBottom: bottom)
         drawRaisedMarks(run: run, anchors: prepared.maddaAnchors, glyph: "\u{0653}", riseEm: 1.0, glyphScale: 1, color: color)
         // Iqlab meem sits in the same band as sukoon. A small lift clears it
         // without climbing into the line above.
@@ -316,6 +404,20 @@ final class Hifz16PageView: UIView {
         drawPauseColumns(run: run, columns: prepared.columns, rowTop: top, color: color)
       }
     }
+
+    drawRukuAinAboveCircles(accent: accentColor, rowTopForLine: { lineNumber in
+      openingRows[lineNumber] ?? (textTop + CGFloat(max(0, min(14, lineNumber - 1))) * rowHeight)
+    })
+
+    drawMarginMarks(
+      textTop: textTop,
+      rowHeight: rowHeight,
+      openingRows: openingRows,
+      pageBottom: outerBottom,
+      marginLeft: opening ? 1 : 1,
+      marginRight: opening ? textLeft - 4 : frameLeft - 2,
+      accent: accentColor
+    )
   }
 
   override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
@@ -344,55 +446,85 @@ final class Hifz16PageView: UIView {
 
   private func drawHeadingBand(line: Line, top: CGFloat, bottom: CGFloat, textLeft: CGFloat, textRight: CGFloat, font: UIFont) {
     // Stay inside this row. A band that hangs into the next row sits on the bismillah.
-    let band = CGRect(x: textLeft, y: top + 3, width: textRight - textLeft, height: max(8, bottom - top - 6))
-    let radius: CGFloat = 7
-    accentColor.withAlphaComponent(0.11).setFill()
+    let band = CGRect(x: textLeft, y: top + 2, width: textRight - textLeft, height: max(10, bottom - top - 4))
+    let radius: CGFloat = 8
+    accentColor.withAlphaComponent(0.10).setFill()
     UIBezierPath(roundedRect: band, cornerRadius: radius).fill()
+    // Double frame: accent outer + gold inner (Indo-Pak surah cartouche).
     accentColor.setStroke()
-    let stroke = UIBezierPath(roundedRect: band, cornerRadius: radius)
-    stroke.lineWidth = 1
-    stroke.stroke()
-    guard let ctx = UIGraphicsGetCurrentContext() else { return }
+    let outer = UIBezierPath(roundedRect: band, cornerRadius: radius)
+    outer.lineWidth = 1.4
+    outer.stroke()
     Self.gold.setStroke()
-    ctx.setLineWidth(0.6)
-    ctx.move(to: CGPoint(x: band.minX + 10, y: band.minY - 1.5))
-    ctx.addLine(to: CGPoint(x: band.maxX - 10, y: band.minY - 1.5))
-    ctx.move(to: CGPoint(x: band.minX + 10, y: band.maxY + 1.5))
-    ctx.addLine(to: CGPoint(x: band.maxX - 10, y: band.maxY + 1.5))
-    ctx.strokePath()
+    let inner = UIBezierPath(roundedRect: band.insetBy(dx: 2.2, dy: 2.2), cornerRadius: max(2, radius - 2))
+    inner.lineWidth = 0.9
+    inner.stroke()
 
-    let clip = band.insetBy(dx: 4, dy: 2)
-    ctx.saveGState()
-    ctx.addPath(UIBezierPath(roundedRect: clip, cornerRadius: max(1, radius - 2)).cgPath)
-    ctx.clip()
     let withBismillah = needsInlineBismillah(line)
+    let meta = line.surah.flatMap { surahHeadings[$0] }
+    let sideWidth = min(78, max(52, band.width * 0.20))
+    let cartouchePad: CGFloat = 3
+    let cartoucheH = max(14, band.height - 8)
+    let cartoucheY = band.midY - cartoucheH / 2
+    let sideSize = max(11, min(14, cartoucheH * 0.62))
+    let sideFont = UIFont.systemFont(ofSize: sideSize, weight: .semibold)
+
+    if let meta {
+      if !meta.revelation.isEmpty {
+        let box = CGRect(x: band.maxX - sideWidth - cartouchePad, y: cartoucheY, width: sideWidth, height: cartoucheH)
+        drawSideCartouche(in: box)
+        drawInkFittedText(meta.revelation, font: sideFont, color: accentColor, in: box.insetBy(dx: 3, dy: 1), align: .center)
+      }
+      if meta.ayahCount > 0 {
+        let box = CGRect(x: band.minX + cartouchePad, y: cartoucheY, width: sideWidth, height: cartoucheH)
+        drawSideCartouche(in: box)
+        drawInkFittedText(
+          "آياتها \(arabicDigits(meta.ayahCount))",
+          font: sideFont,
+          color: accentColor,
+          in: box.insetBy(dx: 3, dy: 1),
+          align: .center
+        )
+      }
+    }
+
+    let nameFont = UIFont(name: font.fontName, size: font.pointSize) ?? font
+    let center = band.insetBy(dx: sideWidth + 8, dy: 3)
     if !withBismillah {
-      drawFittedText(line.text, font: font, color: accentColor, in: clip.insetBy(dx: clip.width * 0.04, dy: 0), align: .center)
+      drawInkFittedText(line.text, font: nameFont, color: accentColor, in: center, align: .center)
     } else {
-      let inner = clip.insetBy(dx: 2, dy: 0)
-      let nameWidth = inner.width * 0.36
-      let bismWidth = inner.width - nameWidth - 8
-      drawFittedText(
+      let nameWidth = center.width * 0.38
+      let bismWidth = center.width - nameWidth - 6
+      drawInkFittedText(
         line.text,
-        font: font,
+        font: nameFont,
         color: accentColor,
-        in: CGRect(x: inner.maxX - nameWidth, y: inner.minY, width: nameWidth, height: inner.height),
+        in: CGRect(x: center.maxX - nameWidth, y: center.minY, width: nameWidth, height: center.height),
         align: .right
       )
-      drawFittedText(
+      drawInkFittedText(
         Self.inlineBismillah,
-        font: font,
+        font: nameFont,
         color: accentColor,
-        in: CGRect(x: inner.minX, y: inner.minY, width: bismWidth, height: inner.height),
+        in: CGRect(x: center.minX, y: center.minY, width: bismWidth, height: center.height),
         align: .center
       )
     }
-    ctx.restoreGState()
   }
 
-  private func drawOpeningPlaque(text: String, font: UIFont, textLeft: CGFloat, textRight: CGFloat, top: CGFloat, bottom: CGFloat) {
+  private func drawSideCartouche(in box: CGRect) {
+    let path = UIBezierPath(roundedRect: box, cornerRadius: max(4, box.height * 0.28))
+    UIColor.white.withAlphaComponent(0.88).setFill()
+    path.fill()
+    Self.gold.setStroke()
+    path.lineWidth = 0.8
+    path.stroke()
+  }
+
+  private func drawOpeningPlaque(line: Line, font: UIFont, textLeft: CGFloat, textRight: CGFloat, top: CGFloat, bottom: CGFloat) {
     let width = textRight - textLeft
-    let plaque = CGRect(x: textLeft + width * 0.18, y: top + 1, width: width * 0.64, height: max(8, bottom - top - 2))
+    let sideWidth = min(78, max(52, width * 0.18))
+    let plaque = CGRect(x: textLeft + sideWidth, y: top + 1, width: width - sideWidth * 2, height: max(10, bottom - top - 2))
     let notch = plaque.height * 0.35
     let path = UIBezierPath()
     path.move(to: CGPoint(x: plaque.minX + notch, y: plaque.minY))
@@ -402,17 +534,60 @@ final class Hifz16PageView: UIView {
     path.addLine(to: CGPoint(x: plaque.minX + notch, y: plaque.maxY))
     path.addLine(to: CGPoint(x: plaque.minX, y: plaque.midY))
     path.close()
-    accentColor.withAlphaComponent(0.14).setFill()
+    accentColor.withAlphaComponent(0.12).setFill()
     path.fill()
-    Self.gold.setStroke()
-    path.lineWidth = 1
+    accentColor.setStroke()
+    path.lineWidth = 1.2
     path.stroke()
+    Self.gold.setStroke()
+    let goldPath = path.copy() as? UIBezierPath ?? path
+    // Inner gold stroke via inset approximation: redraw slightly inset.
+    let inset = plaque.insetBy(dx: 2.5, dy: 2.5)
+    let notch2 = inset.height * 0.35
+    let inner = UIBezierPath()
+    inner.move(to: CGPoint(x: inset.minX + notch2, y: inset.minY))
+    inner.addLine(to: CGPoint(x: inset.maxX - notch2, y: inset.minY))
+    inner.addLine(to: CGPoint(x: inset.maxX, y: inset.midY))
+    inner.addLine(to: CGPoint(x: inset.maxX - notch2, y: inset.maxY))
+    inner.addLine(to: CGPoint(x: inset.minX + notch2, y: inset.maxY))
+    inner.addLine(to: CGPoint(x: inset.minX, y: inset.midY))
+    inner.close()
+    Self.gold.setStroke()
+    inner.lineWidth = 0.9
+    inner.stroke()
+
     guard let ctx = UIGraphicsGetCurrentContext() else { return }
     ctx.saveGState()
     ctx.addPath(path.cgPath)
     ctx.clip()
-    drawFittedText(text, font: font, color: accentColor, in: plaque.insetBy(dx: notch * 0.45, dy: 2), align: .center)
+    let nameFont = UIFont(name: font.fontName, size: font.pointSize) ?? font
+    drawInkFittedText(line.text, font: nameFont, color: accentColor, in: plaque.insetBy(dx: notch * 0.45, dy: 2), align: .center)
     ctx.restoreGState()
+    _ = goldPath
+
+    let meta = line.surah.flatMap { surahHeadings[$0] }
+    let sideSize = max(11, min(14, plaque.height * 0.55))
+    let sideFont = UIFont.systemFont(ofSize: sideSize, weight: .semibold)
+    let cartoucheH = max(14, plaque.height - 4)
+    let cartoucheY = plaque.midY - cartoucheH / 2
+    if let meta {
+      if !meta.revelation.isEmpty {
+        let box = CGRect(x: textRight - sideWidth, y: cartoucheY, width: sideWidth, height: cartoucheH)
+        drawSideCartouche(in: box)
+        drawInkFittedText(meta.revelation, font: sideFont, color: accentColor, in: box.insetBy(dx: 3, dy: 1), align: .center)
+      }
+      if meta.ayahCount > 0 {
+        let box = CGRect(x: textLeft, y: cartoucheY, width: sideWidth, height: cartoucheH)
+        drawSideCartouche(in: box)
+        drawInkFittedText(
+          "آياتها \(arabicDigits(meta.ayahCount))",
+          font: sideFont,
+          color: accentColor,
+          in: box.insetBy(dx: 3, dy: 1),
+          align: .center
+        )
+      }
+    }
   }
 
   private func needsInlineBismillah(_ line: Line) -> Bool {
@@ -422,25 +597,27 @@ final class Hifz16PageView: UIView {
     return next?.type != "basmallah"
   }
 
-  private func stretch(_ text: String, font: UIFont, width: CGFloat) -> String {
-    let filled = fill(text, font: font, width: width, maxPerSlot: 4)
+  private func stretch(_ text: String, font: UIFont, width: CGFloat, pauseAnchors: [Int] = [], opening: Bool = false) -> String {
+    let firstCap = opening ? 10 : 4
+    let secondCap = opening ? 16 : 6
+    let filled = fill(text, font: font, width: width, maxPerSlot: firstCap, pauseAnchors: pauseAnchors)
     if measure(filled, font: font) >= width * 0.97 { return filled }
-    return fill(text, font: font, width: width, maxPerSlot: 6)
+    return fill(text, font: font, width: width, maxPerSlot: secondCap, pauseAnchors: pauseAnchors)
   }
 
   /// Widest tatweel fill that still fits. A second, slightly longer cap is used
   /// only when four per join still leaves a visible gap.
-  private func fill(_ text: String, font: UIFont, width: CGFloat, maxPerSlot: Int) -> String {
+  private func fill(_ text: String, font: UIFont, width: CGFloat, maxPerSlot: Int, pauseAnchors: [Int]) -> String {
     let natural = measure(text, font: font)
     if natural >= width { return text }
-    let slots = HifzKashida.slots(text)
+    let slots = HifzKashida.slots(text, pauseAnchors: pauseAnchors)
     if slots.isEmpty { return text }
     var low = 0
     var high = max(slots.count * maxPerSlot, 8)
     var best = text
     while low <= high {
       let count = (low + high) / 2
-      let candidate = HifzKashida.apply(text, count: count, maxPerSlot: maxPerSlot)
+      let candidate = HifzKashida.apply(text, count: count, maxPerSlot: maxPerSlot, pauseAnchors: pauseAnchors)
       if measure(candidate, font: font) <= width {
         best = candidate
         low = count + 1
@@ -452,17 +629,109 @@ final class Hifz16PageView: UIView {
   }
 
   /// Stretch the body after pause marks are lifted, and keep column anchors on the new string.
-  private func stretchPrepared(_ prepared: PreparedAyah, font: UIFont, width: CGFloat) -> PreparedAyah {
-    let stretched = stretch(prepared.text, font: font, width: width)
-    if stretched == prepared.text { return prepared }
-    func map(_ index: Int) -> Int { mapIndex(prepared.text, stretched, index) }
-    return PreparedAyah(
-      text: stretched,
-      columns: prepared.columns.map { PauseColumn(anchor: map($0.anchor), marks: $0.marks) },
-      maddaAnchors: prepared.maddaAnchors.map(map),
-      smallMeemAnchors: prepared.smallMeemAnchors.map(map),
-      highMeemAnchors: prepared.highMeemAnchors.map(map)
+  private func stretchPrepared(_ prepared: PreparedAyah, font: UIFont, width: CGFloat, opening: Bool = false) -> PreparedAyah {
+    let stretched = stretch(
+      prepared.text,
+      font: font,
+      width: width,
+      pauseAnchors: prepared.columns.map(\.anchor),
+      opening: opening
     )
+    var result = prepared
+    if stretched != prepared.text {
+      func map(_ index: Int) -> Int { mapIndex(prepared.text, stretched, index) }
+      result = PreparedAyah(
+        text: stretched,
+        columns: prepared.columns.map { PauseColumn(anchor: map($0.anchor), marks: $0.marks) },
+        maddaAnchors: prepared.maddaAnchors.map(map),
+        smallMeemAnchors: prepared.smallMeemAnchors.map(map),
+        highMeemAnchors: prepared.highMeemAnchors.map(map)
+      )
+    }
+
+    let spaced = fillWordSpacing(result.text, font: font, width: width, maxExtra: opening ? 5 : 2)
+    guard spaced.text != result.text else { return result }
+    func mapSpacing(_ index: Int) -> Int {
+      index + spaced.insertions.reduce(0) { total, entry in
+        total + (entry.key < index ? entry.value : 0)
+      }
+    }
+    return PreparedAyah(
+      text: spaced.text,
+      columns: result.columns.map { PauseColumn(anchor: mapSpacing($0.anchor), marks: $0.marks) },
+      maddaAnchors: result.maddaAnchors.map(mapSpacing),
+      smallMeemAnchors: result.smallMeemAnchors.map(mapSpacing),
+      highMeemAnchors: result.highMeemAnchors.map(mapSpacing)
+    )
+  }
+
+  /// Adds evenly distributed word spaces after safe kashida has been exhausted.
+  /// Pause clusters and ayah-number boundaries stay attached.
+  private func fillWordSpacing(
+    _ text: String,
+    font: UIFont,
+    width: CGFloat,
+    maxExtra: Int = 2
+  ) -> (text: String, insertions: [Int: Int]) {
+    guard !text.isEmpty, measure(text, font: font) < width * 0.97 else { return (text, [:]) }
+    let source = text as NSString
+    var slots: [Int] = []
+    if source.length > 2 {
+      for index in 1..<(source.length - 1) where source.character(at: index) == 0x20 {
+        let left = source.substring(with: NSRange(location: 0, length: index)).components(separatedBy: " ").last ?? ""
+        let right = source.substring(from: index + 1).components(separatedBy: " ").first ?? ""
+        guard containsArabicBase(left), containsArabicBase(right),
+              !containsProtectedMarkerOrPause(left), !containsProtectedMarkerOrPause(right) else { continue }
+        slots.append(index)
+      }
+    }
+    guard !slots.isEmpty else { return (text, [:]) }
+    let perSlot = max(1, maxExtra)
+
+    func candidate(_ count: Int) -> (text: String, insertions: [Int: Int]) {
+      var insertions: [Int: Int] = [:]
+      for offset in 0..<count {
+        let slot = slots[offset % slots.count]
+        let current = insertions[slot, default: 0]
+        if current < perSlot { insertions[slot] = current + 1 }
+      }
+      var output = ""
+      output.reserveCapacity(source.length + count)
+      for index in 0..<source.length {
+        output.append(contentsOf: source.substring(with: NSRange(location: index, length: 1)))
+        if let extra = insertions[index], extra > 0 {
+          output.append(String(repeating: " ", count: extra))
+        }
+      }
+      return (output, insertions)
+    }
+
+    var low = 0
+    var high = slots.count * perSlot
+    var best = (text, [Int: Int]())
+    while low <= high {
+      let count = (low + high) / 2
+      let next = candidate(count)
+      if measure(next.text, font: font) <= width {
+        best = next
+        low = count + 1
+      } else {
+        high = count - 1
+      }
+    }
+    return best
+  }
+
+  private func containsArabicBase(_ text: String) -> Bool {
+    text.unicodeScalars.contains { scalar in
+      (0x0621...0x064A).contains(scalar.value) || scalar.value == 0x0671 || scalar.value == 0x06CC
+    }
+  }
+
+  private func containsProtectedMarkerOrPause(_ text: String) -> Bool {
+    text.unicodeScalars.contains { scalar in
+      scalar.value == 0xFD3F || scalar.value == 0xFD3E || scalar.value == 0x0614 || scalar.value == 0x0615 || (0x06D6...0x06DC).contains(scalar.value)
+    }
   }
 
   /// UTF-16 index in `original` after tatweel has been inserted in `stretched`.
@@ -488,20 +757,207 @@ final class Hifz16PageView: UIView {
     return min(d, dst.length)
   }
 
-  private func makeDrawnRun(_ text: String, font: UIFont, color: UIColor, in box: CGRect, centered: Bool) -> DrawnRun? {
+  private func makeDrawnRun(
+    _ text: String,
+    font: UIFont,
+    color: UIColor,
+    in box: CGRect,
+    centered: Bool,
+    forceFill: Bool = false
+  ) -> DrawnRun? {
     if text.isEmpty { return nil }
     // Tatweel fills the line. Core Text justification stretches final yeh into a dash.
-    let drawLine = makeLine(text, font: font, color: color)
+    // Ayah markers use a clear system-font slot so Amiri's decorative brackets do not hide the digits.
+    let drawLine = makeAyahLine(text, font: font, color: color)
+    var ascent: CGFloat = 0
+    var descent: CGFloat = 0
+    let natural = CGFloat(CTLineGetTypographicBounds(drawLine, &ascent, &descent, nil))
+    var scaleX: CGFloat = 1
+    if forceFill && !centered && natural > 1 && natural < box.width * 0.985 {
+      scaleX = min(1.35, box.width / natural)
+    }
+    let layoutWidth = natural * scaleX
     let flush: CGFloat = centered ? 0.5 : 1
-    let pen = CGFloat(CTLineGetPenOffsetForFlush(drawLine, flush, Double(box.width)))
-    return DrawnRun(text: text as NSString, line: drawLine, font: font, originX: box.minX + pen, baseline: box.minY)
+    let pen = CGFloat(CTLineGetPenOffsetForFlush(drawLine, flush, Double(box.width / max(scaleX, 0.01))))
+    // For scaled RTL flush-right, keep the right edge on the column.
+    let originX: CGFloat
+    if scaleX != 1 && !centered {
+      originX = box.maxX - layoutWidth
+    } else {
+      originX = box.minX + pen * scaleX
+    }
+    return DrawnRun(
+      text: text as NSString,
+      line: drawLine,
+      font: font,
+      originX: originX,
+      baseline: box.minY,
+      scaleX: scaleX
+    )
+  }
+
+  private func ornamentDiameter(digitCount: Int, body: CGFloat) -> CGFloat {
+    let base = body * (digitCount >= 3 ? 1.15 : digitCount == 2 ? 1.05 : 0.95)
+    return max(16, min(30, base))
+  }
+
+  private func makeAyahLine(_ text: String, font: UIFont, color: UIColor) -> CTLine {
+    let paragraph = NSMutableParagraphStyle()
+    paragraph.baseWritingDirection = .rightToLeft
+    paragraph.alignment = .right
+    let attr = NSMutableAttributedString(string: text, attributes: [
+      .font: font,
+      .foregroundColor: color,
+      .paragraphStyle: paragraph,
+      NSAttributedString.Key(kCTLanguageAttributeName as String): "ar",
+    ])
+    let ns = text as NSString
+    let matches = Self.ayahMarkerRegex.matches(in: text, range: NSRange(location: 0, length: ns.length))
+    for match in matches {
+      let digits = ns.substring(with: match.range(at: 1))
+      let diameter = ornamentDiameter(digitCount: digits.count, body: font.pointSize)
+      let slotFont = UIFont.monospacedDigitSystemFont(ofSize: diameter * 0.72, weight: .semibold)
+      attr.addAttributes([
+        .font: slotFont,
+        .foregroundColor: UIColor.clear,
+      ], range: match.range)
+    }
+    return CTLineCreateWithAttributedString(attr)
+  }
+
+  private func drawAyahOrnaments(run: DrawnRun, color: UIColor, rowTop: CGFloat, rowBottom: CGFloat) {
+    let ns = run.text
+    if ns.length == 0 { return }
+    let matches = Self.ayahMarkerRegex.matches(in: ns as String, range: NSRange(location: 0, length: ns.length))
+    for match in matches {
+      let digits = ns.substring(with: match.range(at: 1))
+      let startX = CGFloat(CTLineGetOffsetForStringIndex(run.line, match.range.location, nil))
+      let endX = CGFloat(CTLineGetOffsetForStringIndex(run.line, match.range.location + match.range.length, nil))
+      let centerX = run.originX + ((startX + endX) / 2) * run.scaleX
+      let diameter = ornamentDiameter(digitCount: digits.count, body: run.font.pointSize)
+      // Sit with the letter body (UIKit Y grows down; smaller k = lower on screen).
+      let midY = run.baseline - run.font.pointSize * 0.08
+      let clampedY = min(max(midY, rowTop + diameter / 2 + 1), rowBottom - diameter / 2 - 1)
+      let rect = CGRect(x: centerX - diameter / 2, y: clampedY - diameter / 2, width: diameter, height: diameter)
+      // Light fill + dark digits so 1–3 digit numbers stay readable.
+      UIColor.white.withAlphaComponent(0.92).setFill()
+      UIBezierPath(ovalIn: rect).fill()
+      color.withAlphaComponent(0.16).setFill()
+      UIBezierPath(ovalIn: rect).fill()
+      color.setStroke()
+      let ring = UIBezierPath(ovalIn: rect.insetBy(dx: 0.7, dy: 0.7))
+      ring.lineWidth = 1.2
+      ring.stroke()
+      let digitSize = diameter * (digits.count >= 3 ? 0.44 : digits.count == 2 ? 0.52 : 0.62)
+      let digitFont = UIFont.systemFont(ofSize: digitSize, weight: .semibold)
+      drawFittedText(digits, font: digitFont, color: color, in: rect.insetBy(dx: 2, dy: 2), align: .center)
+    }
+  }
+
+  private func drawMarginMarks(
+    textTop: CGFloat,
+    rowHeight: CGFloat,
+    openingRows: [Int: CGFloat],
+    pageBottom: CGFloat,
+    marginLeft: CGFloat,
+    marginRight: CGFloat,
+    accent: UIColor
+  ) {
+    guard marginRight > marginLeft + 8, !marginMarks.isEmpty else { return }
+    let width = marginRight - marginLeft
+    // Sort by line so collision push is deterministic top-to-bottom.
+    let ordered = marginMarks.filter { $0.line >= 1 }.sorted {
+      $0.line < $1.line || ($0.line == $1.line && ($0.kind == "ruku" ? 0 : 1) < ($1.kind == "ruku" ? 0 : 1))
+    }
+    var occupied: [CGRect] = []
+    for mark in ordered {
+      let rowTop = openingRows[mark.line] ?? (textTop + CGFloat(max(0, min(14, mark.line - 1))) * rowHeight)
+      let rukuH = min(rowHeight * 1.15, 42)
+      let rubH = max(12, min(16, rowHeight * 0.40))
+      let height = mark.kind == "ruku" ? rukuH : rubH
+      // Center ruku / rub on the ending row.
+      let y = rowTop + (rowHeight - height) / 2
+      var box = CGRect(x: marginLeft, y: y, width: width, height: height)
+      // Push down past earlier marks; if past page bottom, pull up.
+      for prior in occupied {
+        if box.intersects(prior.insetBy(dx: -1, dy: -2)) {
+          box.origin.y = prior.maxY + 3
+        }
+      }
+      if box.maxY > pageBottom - 2 {
+        box.origin.y = max(textTop + 2, pageBottom - 2 - box.height)
+      }
+      if mark.kind == "ruku" {
+        drawRukuMark(mark, in: box, accent: accent)
+      } else if mark.kind == "rub", let label = mark.label {
+        drawRubMark(label: label, in: box, accent: accent)
+      }
+      occupied.append(box)
+    }
+  }
+
+  private func drawRukuMark(_ mark: MarginMark, in box: CGRect, accent: UIColor) {
+    // Indo-Pak stack: surah-ruku / ع / ayah-count / juz-ruku — compact so body stays primary.
+    let cx = box.midX
+    let digitSize = max(9, min(10.5, box.width * 0.34))
+    let ainSize = max(14, min(16, box.width * 0.52))
+    let digitFont = UIFont.systemFont(ofSize: digitSize, weight: .semibold)
+    let ainFont = UIFont.systemFont(ofSize: ainSize, weight: .bold)
+    let top = arabicDigits(mark.rukuInSurah ?? 0)
+    let inner = arabicDigits(mark.ayahCount ?? 0)
+    let bottom = arabicDigits(mark.rukuInJuz ?? 0)
+    let gap: CGFloat = 0.7
+    let topInk = markInk(top, font: digitFont).height
+    let ainInk = markInk("ع", font: ainFont).height
+    let midInk = markInk(inner, font: digitFont).height
+    let botInk = markInk(bottom, font: digitFont).height
+    let stack = topInk + ainInk + midInk + botInk + gap * 3
+    var cursor = box.midY - stack / 2
+    if let ctx = UIGraphicsGetCurrentContext() {
+      ctx.saveGState()
+      accent.withAlphaComponent(0.40).setStroke()
+      ctx.setLineWidth(0.45)
+      ctx.move(to: CGPoint(x: box.minX + 2, y: cursor - 1.5))
+      ctx.addLine(to: CGPoint(x: box.maxX - 2, y: cursor - 1.5))
+      ctx.strokePath()
+      ctx.restoreGState()
+    }
+    cursor += topInk
+    drawInkLabel(top, font: digitFont, color: accent, centerX: cx, inkBottom: cursor)
+    cursor += gap + ainInk
+    drawInkLabel("ع", font: ainFont, color: accent, centerX: cx, inkBottom: cursor)
+    cursor += gap + midInk
+    drawInkLabel(inner, font: digitFont, color: accent, centerX: cx, inkBottom: cursor)
+    cursor += gap + botInk
+    drawInkLabel(bottom, font: digitFont, color: accent, centerX: cx, inkBottom: cursor)
+    if let ctx = UIGraphicsGetCurrentContext() {
+      ctx.saveGState()
+      accent.withAlphaComponent(0.40).setStroke()
+      ctx.setLineWidth(0.45)
+      ctx.move(to: CGPoint(x: box.minX + 2, y: cursor + 1.5))
+      ctx.addLine(to: CGPoint(x: box.maxX - 2, y: cursor + 1.5))
+      ctx.strokePath()
+      ctx.restoreGState()
+    }
+  }
+
+  private func drawRubMark(label: String, in box: CGRect, accent: UIColor) {
+    let printed: String
+    switch label {
+    case "ربع": printed = "الربع"
+    case "نصف": printed = "النصف"
+    case "ثلاثة": printed = "الثلثة"
+    default: printed = label
+    }
+    let font = UIFont.systemFont(ofSize: max(9.5, min(11, box.width * 0.36)), weight: .semibold)
+    drawInkFittedText(printed, font: font, color: accent, in: box, align: .center)
   }
 
   private func drawRun(_ run: DrawnRun) {
     guard let ctx = UIGraphicsGetCurrentContext() else { return }
     ctx.saveGState()
     ctx.translateBy(x: run.originX, y: run.baseline)
-    ctx.scaleBy(x: 1, y: -1)
+    ctx.scaleBy(x: run.scaleX, y: -1)
     ctx.textMatrix = .identity
     ctx.textPosition = .zero
     CTLineDraw(run.line, ctx)
@@ -515,8 +971,8 @@ final class Hifz16PageView: UIView {
     let visualTop = rowTop + bandHeight * 0.05
     let visualBottom = rowBottom - bandHeight * 0.05
     for span in spans where span.end > span.start {
-      let startX = CGFloat(CTLineGetOffsetForStringIndex(run.line, span.start, nil))
-      let endX = CGFloat(CTLineGetOffsetForStringIndex(run.line, span.end, nil))
+      let startX = CGFloat(CTLineGetOffsetForStringIndex(run.line, span.start, nil)) * run.scaleX
+      let endX = CGFloat(CTLineGetOffsetForStringIndex(run.line, span.end, nil)) * run.scaleX
       let glyphLeft = run.originX + min(startX, endX)
       let glyphRight = run.originX + max(startX, endX)
       let hit = CGRect(x: glyphLeft, y: rowTop, width: max(1, glyphRight - glyphLeft), height: max(1, rowBottom - rowTop))
@@ -641,7 +1097,25 @@ final class Hifz16PageView: UIView {
   }
 
   private func isPauseMark(_ codePoint: Int) -> Bool {
-    codePoint == 0x0614 || codePoint == 0x0615 || (0x06D6...0x06DC).contains(codePoint)
+    codePoint == 0x0614 || codePoint == 0x0615
+      || (0x06D6...0x06DC).contains(codePoint)
+      || codePoint == 0x06E9
+  }
+
+  /// Short printed labels for Indo-Pak stop/wasl signs (and sajdah).
+  private func pauseLabel(_ codePoint: Int) -> String {
+    switch codePoint {
+    case 0x06D6: return "صلى"
+    case 0x06D7: return "قلى"
+    case 0x06D8: return "م"
+    case 0x06D9: return "لا"
+    case 0x06DA: return "ج"
+    case 0x06DB: return "ۛ"
+    case 0x06DC: return "ص"
+    case 0x0615, 0x0614: return "ط"
+    case 0x06E9: return "سجدة"
+    default: return scalarValue(codePoint).map(String.init) ?? ""
+    }
   }
 
   private func isArabicBase(_ codePoint: Int) -> Bool {
@@ -692,7 +1166,7 @@ final class Hifz16PageView: UIView {
     let safeStart = min(max(0, start), safeEnd)
     let a = CGFloat(CTLineGetOffsetForStringIndex(run.line, safeStart, nil))
     let b = CGFloat(CTLineGetOffsetForStringIndex(run.line, safeEnd, nil))
-    return run.originX + (a + b) / 2
+    return run.originX + ((a + b) / 2) * run.scaleX
   }
 
   private func pauseCenter(_ run: DrawnRun, anchor: Int) -> CGFloat {
@@ -725,36 +1199,125 @@ final class Hifz16PageView: UIView {
   private func drawPauseColumns(run: DrawnRun, columns: [PauseColumn], rowTop: CGFloat, color: UIColor) {
     if columns.isEmpty || run.text.length == 0 { return }
     let body = run.font.pointSize
-    let columnBottom = run.baseline - body * 1.05
+    // Sit just above letter tops; marks before ﴿n﴾ sit above the ayah circle.
+    let columnBottom = run.baseline - body * 0.55
     let rowLimit = rowTop + 1
-    let room = columnBottom - rowLimit
-    let gap: CGFloat = 1
-    let preferred: CGFloat = 0.62
-    let floorScale: CGFloat = 0.50
+    let inkColor = color
     for column in columns {
-      let x = pauseCenter(run, anchor: column.anchor)
-      let probe = UIFont(name: run.font.fontName, size: body) ?? run.font
-      var stack: CGFloat = 0
-      var heights: [CGFloat] = []
-      for mark in column.marks {
-        let sample = scalarValue(mark).map(String.init) ?? "\u{06D6}"
-        let height = max(markInk(sample, font: probe).height, body * 0.2)
-        heights.append(height)
-        stack += height
+      var x = pauseCenter(run, anchor: column.anchor)
+      var stackBottom = columnBottom
+      var gluedAyah: Int? = nil
+      var onCircle = false
+      if let glued = ayahMarkerAfterPause(in: run.text, from: column.anchor) {
+        x = rangeCenter(run, start: glued.range.location, end: glued.range.location + glued.range.length)
+        let digitCount = max(1, glued.digits.count)
+        let ornamentTop = run.baseline - body * 0.08 - ornamentDiameter(digitCount: digitCount, body: body) / 2
+        stackBottom = min(columnBottom, ornamentTop - 1)
+        gluedAyah = parseAyahDigits(glued.digits)
+        onCircle = true
       }
-      if heights.count > 1 { stack += gap * CGFloat(heights.count - 1) }
-      let fitted = (stack > 0 && room > 0 && stack * preferred > room) ? room / stack : preferred
-      let scale = min(preferred, max(floorScale, fitted))
-      let font = UIFont(name: run.font.fontName, size: body * scale) ?? probe.withSize(body * scale)
-      var inkBottom = columnBottom
-      for mark in column.marks {
-        guard let scalar = scalarValue(mark) else { continue }
-        let sample = String(scalar)
-        let bounds = markInk(sample, font: font)
-        drawMark(sample, font: font, color: color, centerX: x, inkBottom: inkBottom)
-        inkBottom -= max(bounds.height, body * scale * 0.2) + gap
+      let labels = column.marks.map(pauseLabel).filter { !$0.isEmpty }
+      if labels.isEmpty { continue }
+      // Compact above ﴿n﴾ so waqf does not crowd the previous line or circle ع.
+      let preferred: CGFloat = onCircle ? 0.52 : 0.55
+      let floor: CGFloat = onCircle ? 0.38 : 0.42
+      let gap: CGFloat = 0.8
+      let probe = UIFont.systemFont(ofSize: body * preferred, weight: .semibold)
+      let unitHeights = labels.map { max(body * preferred * 0.40, markInk($0, font: probe).height) }
+      let gaps = gap * CGFloat(max(0, labels.count - 1))
+      let natural = unitHeights.reduce(0, +) + gaps
+      let room = max(0, stackBottom - rowLimit)
+      let scale: CGFloat
+      if natural <= room || room <= 0 {
+        scale = preferred
+      } else {
+        // Multi-label stacks may go below floor so they never invade the previous line.
+        let fitted = preferred * room / natural
+        let hardFloor: CGFloat = labels.count > 1 ? 0.32 : floor
+        scale = min(preferred, max(hardFloor, fitted))
+      }
+      let font = UIFont.systemFont(ofSize: body * scale, weight: .semibold)
+      var inkBottom = stackBottom
+      for label in labels {
+        let height = max(body * scale * 0.42, markInk(label, font: font).height)
+        drawInkLabel(label, font: font, color: inkColor, centerX: x, inkBottom: inkBottom)
+        inkBottom -= height + gap
+      }
+      if let ayah = gluedAyah {
+        let previous = circleWaqfTop[ayah] ?? .greatestFiniteMagnitude
+        circleWaqfTop[ayah] = min(previous, inkBottom)
       }
     }
+  }
+
+  /// Skip spaces, tatweel, format chars, and annotation dots after a pause; glue when ﴿n﴾ follows.
+  private func ayahMarkerAfterPause(in text: NSString, from anchor: Int) -> (range: NSRange, digits: String)? {
+    var index = min(max(0, anchor), text.length)
+    while index < text.length {
+      let (cp, len) = codePoint(in: text, at: index)
+      if isWhitespace(cp) || cp == 0x0640 || isSkipAfterPause(cp) {
+        index += len
+        continue
+      }
+      break
+    }
+    if index >= text.length { return nil }
+    let restLen = min(28, text.length - index)
+    let match = Self.ayahMarkerRegex.firstMatch(
+      in: text as String,
+      range: NSRange(location: index, length: restLen)
+    )
+    guard let match, match.range.location == index else { return nil }
+    let digits = text.substring(with: match.range(at: 1))
+    return (match.range, digits)
+  }
+
+  private func isSkipAfterPause(_ codePoint: Int) -> Bool {
+    // Decorative dots / Quran annotation marks / zero-width format between pause and ﴿n﴾.
+    if codePoint == 0x06EC || codePoint == 0x06EB || codePoint == 0x06EA
+      || codePoint == 0x06ED || codePoint == 0x06E9 {
+      return true
+    }
+    // ZWSP, ZWNJ, ZWJ, WNJ, BOM, Arabic letter mark, etc.
+    if codePoint == 0x200B || codePoint == 0x200C || codePoint == 0x200D
+      || codePoint == 0x200E || codePoint == 0x200F || codePoint == 0xFEFF
+      || codePoint == 0x061C || codePoint == 0x2060 {
+      return true
+    }
+    guard let scalar = scalarValue(codePoint) else { return false }
+    return scalar.properties.generalCategory == .format
+  }
+
+  /// Indo-Pak: رکو ع also sits above the end-ayah circle (margin stack stays separately).
+  private func drawRukuAinAboveCircles(accent: UIColor, rowTopForLine: (Int) -> CGFloat) {
+    for mark in marginMarks where mark.kind == "ruku" {
+      guard let endAyah = mark.endAyah, endAyah > 0 else { continue }
+      guard let run = runsByLine[mark.line] else { continue }
+      guard let marker = findAyahMarker(in: run.text, ayah: endAyah) else { continue }
+      let body = run.font.pointSize
+      let x = rangeCenter(run, start: marker.location, end: marker.location + marker.length)
+      let digitCount = max(1, arabicDigits(endAyah).count)
+      let ornamentTop = run.baseline - body * 0.08 - ornamentDiameter(digitCount: digitCount, body: body) / 2
+      // Waqf nearest the circle; ع above with gap. Skip if no room — never clamp into the circle.
+      let waqfTop = circleWaqfTop[endAyah] ?? (ornamentTop - 1)
+      let scale: CGFloat = 0.42
+      let font = UIFont.systemFont(ofSize: body * scale, weight: .bold)
+      let height = max(body * scale * 0.42, markInk("ع", font: font).height)
+      let rowTop = rowTopForLine(mark.line)
+      let inkBottom = waqfTop - 1.5
+      if inkBottom - height < rowTop + 1 { continue }
+      drawInkLabel("ع", font: font, color: accent, centerX: x, inkBottom: inkBottom)
+    }
+  }
+
+  private func findAyahMarker(in text: NSString, ayah: Int) -> NSRange? {
+    let wanted = arabicDigits(ayah)
+    let matches = Self.ayahMarkerRegex.matches(in: text as String, range: NSRange(location: 0, length: text.length))
+    for match in matches {
+      let digits = text.substring(with: match.range(at: 1))
+      if digits == wanted { return match.range }
+    }
+    return nil
   }
 
   private func markInk(_ text: String, font: UIFont) -> CGRect {
@@ -766,7 +1329,12 @@ final class Hifz16PageView: UIView {
   }
 
   private func drawMark(_ text: String, font: UIFont, color: UIColor, centerX: CGFloat, inkBottom: CGFloat) {
-    guard let ctx = UIGraphicsGetCurrentContext() else { return }
+    drawInkLabel(text, font: font, color: color, centerX: centerX, inkBottom: inkBottom)
+  }
+
+  /// Draw by glyph ink bounds so Arabic system labels keep their full point size.
+  private func drawInkLabel(_ text: String, font: UIFont, color: UIColor, centerX: CGFloat, inkBottom: CGFloat) {
+    guard !text.isEmpty, let ctx = UIGraphicsGetCurrentContext() else { return }
     let line = makeLine(text, font: font, color: color)
     let bounds = markInk(text, font: font)
     let baseline = inkBottom + bounds.minY
@@ -774,6 +1342,41 @@ final class Hifz16PageView: UIView {
     ctx.saveGState()
     ctx.translateBy(x: originX, y: baseline)
     ctx.scaleBy(x: 1, y: -1)
+    ctx.textMatrix = .identity
+    ctx.textPosition = .zero
+    CTLineDraw(line, ctx)
+    ctx.restoreGState()
+  }
+
+  /// Fit by ink height (not typographic ascent+descent) so cartouche text stays readable.
+  private func drawInkFittedText(_ text: String, font: UIFont, color: UIColor, in box: CGRect, align: BoxAlign) {
+    guard !text.isEmpty, box.width > 2, box.height > 2, let ctx = UIGraphicsGetCurrentContext() else { return }
+    var size = font.pointSize
+    let floor = max(8.5, font.pointSize * 0.78)
+    var used = font
+    while size > floor {
+      used = UIFont(name: font.fontName, size: size) ?? font.withSize(size)
+      let ink = markInk(text, font: used)
+      if measure(text, font: used) <= box.width && ink.height <= box.height * 0.92 { break }
+      size -= 0.5
+    }
+    let line = makeLine(text, font: used, color: color)
+    var ascent: CGFloat = 0
+    var descent: CGFloat = 0
+    let natural = CGFloat(CTLineGetTypographicBounds(line, &ascent, &descent, nil))
+    let ink = markInk(text, font: used)
+    let scale = min(1, max(0.92, min(box.width / max(1, natural), box.height * 0.92 / max(1, ink.height))))
+    let drawnWidth = natural * scale
+    let baseline = box.midY + (ascent - descent) / 2
+    let left: CGFloat
+    switch align {
+    case .left: left = box.minX
+    case .center: left = box.midX - drawnWidth / 2
+    case .right: left = box.maxX - drawnWidth
+    }
+    ctx.saveGState()
+    ctx.translateBy(x: left, y: baseline)
+    ctx.scaleBy(x: scale, y: -1)
     ctx.textMatrix = .identity
     ctx.textPosition = .zero
     CTLineDraw(line, ctx)
@@ -806,7 +1409,8 @@ final class Hifz16PageView: UIView {
 
   private func fitFont(_ text: String, base: UIFont, maxWidth: CGFloat, maxHeight: CGFloat) -> (UIFont, CGFloat) {
     var size = base.pointSize
-    let floor = max(8, base.pointSize * 0.72)
+    // Keep page/juz from over-shrinking relative to the 14pt meta chrome.
+    let floor = max(10, base.pointSize * 0.78)
     var used = base
     while size > floor {
       used = UIFont(name: base.fontName, size: size) ?? base.withSize(size)
@@ -833,25 +1437,30 @@ final class Hifz16PageView: UIView {
 
   /// Largest body whose ink, including the yeh bowl and tall marks, fits the row.
   private func bodySize(rowHeight: CGFloat, textWidth: CGFloat, family: String, samples: [String]) -> CGFloat {
-    var size = min(rowHeight * 0.50, 29)
-    let floor: CGFloat = 12
+    let preferred = min(rowHeight * bodyScale, min(38, rowHeight * 0.82))
+    var size = preferred
+    // Keep size steps visible: never shrink below ~92% of the preferred body.
+    let floor = max(12, preferred * 0.92)
+    // Large/xlarge get a higher ink ceiling so settings steps stay visible.
+    let inkCap = rowHeight * (bodyScale >= 0.60 ? 0.76 : bodyScale >= 0.48 ? 0.70 : 0.66)
     while size > floor {
       let font = UIFont(name: family, size: size) ?? UIFont.systemFont(ofSize: size)
       let ink = inkSpan(font)
       let widest = samples.map { measure($0, font: font) }.max() ?? 0
-      if ink <= rowHeight * 0.88 && widest <= textWidth { break }
+      if ink <= inkCap && widest <= textWidth { break }
       size -= 0.5
     }
     return max(floor, size)
   }
 
-  /// Same baseline on every row: the ink box sits in the middle, with equal space above and below.
+  /// Bias slack upward: more room above the letters for waqf columns.
   private func letterBaseline(top: CGFloat, rowHeight: CGFloat, font: UIFont) -> CGFloat {
     let bounds = inkBounds(font)
     let ascent = max(1, bounds.maxY)
     let descent = max(1, -bounds.minY)
     let slack = max(0, rowHeight - (ascent + descent))
-    return top + slack / 2 + ascent
+    // Put ~70% of free space above the ink box for larger pause labels.
+    return top + slack * 0.70 + ascent
   }
 
   /// Tallest mark to deepest bowl. Amiri's em box is much larger than the ink and must not set the size.
@@ -880,7 +1489,8 @@ final class Hifz16PageView: UIView {
 
   private func measure(_ text: String, font: UIFont) -> CGFloat {
     if text.isEmpty { return 0 }
-    return CGFloat(CTLineGetTypographicBounds(makeLine(text, font: font, color: .black), nil, nil, nil))
+    let line = text.contains("﴿") ? makeAyahLine(text, font: font, color: .black) : makeLine(text, font: font, color: .black)
+    return CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
   }
 
   private func resolvedFontName() -> String {
@@ -915,15 +1525,19 @@ private enum HifzKashida {
   private static let tatweel: Character = "\u{0640}"
   private static let marks = CharacterSet(charactersIn: "\u{064B}"..."\u{065F}")
     .union(CharacterSet(charactersIn: "\u{0670}\u{06D6}\u{06D7}\u{06D8}\u{06D9}\u{06DA}\u{06DB}\u{06DC}\u{06DD}\u{06DE}\u{06DF}\u{06E0}\u{06E1}\u{06E2}\u{06E3}\u{06E4}\u{06E5}\u{06E6}\u{06E7}\u{06E8}\u{06E9}\u{06EA}\u{06EB}\u{06EC}\u{06ED}"))
-  static func slots(_ text: String) -> [Int] {
+  static func slots(_ text: String, pauseAnchors: [Int] = []) -> [Int] {
     let chars = Array(text)
-    var found: [Int] = []
+    let protectedAnchors = Set(pauseAnchors.map { anchor in
+      text.distance(from: text.startIndex, to: String.Index(utf16Offset: min(max(0, anchor), (text as NSString).length), in: text))
+    })
+    var bestByWord: [Int: (insertAt: Int, score: CGFloat)] = [:]
     var i = 0
     while i < chars.count - 1 {
       // Marks sit on the same Swift character as their letter, so compare the base.
       guard let base = chars[i].unicodeScalars.first,
             carrierScalars.contains(base),
-            !cannotJoinScalars.contains(base) else {
+            !cannotJoinScalars.contains(base),
+            !isAllahWord(chars, at: i) else {
         i += 1
         continue
       }
@@ -932,12 +1546,49 @@ private enum HifzKashida {
       // A pause glued to a space is one character. It is not a letter, so no
       // tatweel may go before it — that was turning the final yeh of بالهدی into a dash.
       if j < chars.count, let next = chars[j].unicodeScalars.first,
-         isJoiningLetter(next), !cannotJoinScalars.contains(next) {
-        found.append(j)
+         isJoiningLetter(next), !cannotJoinScalars.contains(next),
+         !protectedAnchors.contains(where: { $0 > i && $0 <= j }) {
+        let wordStart = findWordStart(chars, from: i)
+        let wordEnd = findWordEnd(chars, from: i)
+        let middle = CGFloat(wordStart + wordEnd) / 2
+        let score = 1 - abs(CGFloat(i) - middle) / CGFloat(max(chars.count, 1))
+        if bestByWord[wordStart] == nil || score > bestByWord[wordStart]!.score {
+          bestByWord[wordStart] = (j, score)
+        }
       }
       i += 1
     }
-    return found
+    return bestByWord.values.map(\.insertAt).sorted()
+  }
+
+  private static func findWordStart(_ chars: [Character], from index: Int) -> Int {
+    var start = index
+    while start > 0 {
+      let previous = chars[start - 1]
+      if previous.isWhitespace || previous == "﴿" || previous == "﴾" { break }
+      start -= 1
+    }
+    return start
+  }
+
+  private static func findWordEnd(_ chars: [Character], from index: Int) -> Int {
+    var end = index
+    while end < chars.count {
+      let current = chars[end]
+      if current.isWhitespace || current == "﴿" || current == "﴾" { break }
+      end += 1
+    }
+    return end
+  }
+
+  private static func isAllahWord(_ chars: [Character], at index: Int) -> Bool {
+    let start = findWordStart(chars, from: index)
+    let end = findWordEnd(chars, from: index)
+    let word = String(chars[start..<end])
+    let normalized = String(word.unicodeScalars.filter { scalar in
+      scalar.value != 0x0640 && !marks.contains(scalar)
+    })
+    return normalized.replacingOccurrences(of: "ٱ", with: "ا").contains("الله")
   }
 
   private static let carrierScalars: Set<Unicode.Scalar> = Set("بتثجحخسشصضطظكلمنهفقييی".unicodeScalars)
@@ -955,11 +1606,11 @@ private enum HifzKashida {
     !ch.unicodeScalars.isEmpty && ch.unicodeScalars.allSatisfy { marks.contains($0) }
   }
 
-  static func apply(_ text: String, count: Int, maxPerSlot: Int) -> String {
-    let points = slots(text)
+  static func apply(_ text: String, count: Int, maxPerSlot: Int, pauseAnchors: [Int] = []) -> String {
+    let points = slots(text, pauseAnchors: pauseAnchors)
     if points.isEmpty || count <= 0 { return text }
     let cap = max(1, min(12, maxPerSlot))
-    var extras = min(count, points.count * cap)
+    let extras = min(count, points.count * cap)
     var inserts = [Int: Int]()
     var placed = 0
     while placed < extras {

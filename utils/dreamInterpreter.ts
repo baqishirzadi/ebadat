@@ -43,7 +43,8 @@ const DREAM_ANON_KEY =
   extra.hanafiMuftiAnonKey ||
   '';
 
-const MAX_MESSAGES = 24;
+/** Sent to the edge on each turn — keep short to cut token spend. Local history can be longer. */
+const MAX_MESSAGES = 10;
 const MAX_CONTENT_LENGTH = 4000;
 const READ_TIMEOUT_MS = 90_000;
 

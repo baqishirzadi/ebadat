@@ -234,7 +234,7 @@ export default function AdhkarDetailScreen() {
   const totalProgress = totalCount > 0 ? (currentCount / totalCount) * 100 : 0;
 
   return (
-    <View style={[styles.container, { backgroundColor: theme.background }]}>
+    <View testID="ios-adhkar-detail-ready" style={[styles.container, { backgroundColor: theme.background }]}>
       <Stack.Screen
         options={{
           title: content(categoryInfo, 'name'),

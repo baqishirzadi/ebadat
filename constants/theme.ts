@@ -257,8 +257,8 @@ export const Colors = {
 // Arabic Quran Font Type
 export type QuranFontFamily = 'qpcHafs' | 'scheherazade';
 
-// Dari/Farsi Font Type
-export type DariFontFamily = 'vazirmatn' | 'amiri';
+// Dari/Farsi Font Type (Noto Naskh shared with Pashto for long-form commentary)
+export type DariFontFamily = 'vazirmatn' | 'amiri' | 'naskh';
 
 // Pashto Font Type  
 export type PashtoFontFamily = 'naskh' | 'amiri';
@@ -300,18 +300,27 @@ export const QuranFonts: Record<QuranFontFamily, {
 
 export const DariFonts: Record<DariFontFamily, {
   name: string;
+  boldName: string;
   displayName: string;
   displayNameDari: string;
 }> = {
   vazirmatn: {
     name: 'Vazirmatn',
+    boldName: 'Vazirmatn-Bold',
     displayName: 'Vazirmatn (Modern)',
     displayNameDari: 'وزیرمتن (مدرن)',
   },
   amiri: {
     name: 'Amiri',
+    boldName: 'Amiri-Bold',
     displayName: 'Amiri (Traditional)',
     displayNameDari: 'امیری (سنتی)',
+  },
+  naskh: {
+    name: 'NotoNaskhArabic-Regular',
+    boldName: 'NotoNaskhArabic-Bold',
+    displayName: 'Noto Naskh',
+    displayNameDari: 'نسخ (نوتو)',
   },
 };
 

@@ -46,7 +46,7 @@ appId: com.afghandev.ebadat
       id: hifz16-page-1
     timeout: 10000
 - assertNotVisible:
-    id: hifz16-page-548
+    id: hifz16-page-610
 - tapOn:
     id: hifz16-navigator-open
 - extendedWaitUntil:
@@ -256,7 +256,7 @@ appId: com.afghandev.ebadat
 - tapOn:
     id: hifz16-navigator-page
 - eraseText: 2
-- inputText: "548"
+- inputText: "610"
 - tapOn:
     id: hifz16-navigator-page-go
 - extendedWaitUntil:
@@ -281,7 +281,7 @@ appId: com.afghandev.ebadat
 - assertVisible:
     id: hifz16-page-meta
 - assertVisible:
-    id: hifz16-page-548
+    id: hifz16-page-610
 - tapOn:
     id: quran-reader-settings
 - assertVisible:

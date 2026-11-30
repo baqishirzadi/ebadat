@@ -118,11 +118,21 @@ serve(async (req) => {
         return jsonResponse({ error: "Missing user_id" }, 400);
       }
 
-      const payload = {
+      const payload: Record<string, unknown> = {
         user_id: userId,
         device_token: body.device_token ?? null,
         notification_enabled: body.notification_enabled ?? true,
       };
+      const language = body.app_language ?? body.language;
+      if (
+        language === "dari" ||
+        language === "pashto" ||
+        language === "english" ||
+        language === "turkish" ||
+        language === "arabic"
+      ) {
+        payload.app_language = language;
+      }
 
       const { error } = await supabase
         .from("user_metadata")

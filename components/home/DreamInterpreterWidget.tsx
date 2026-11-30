@@ -22,7 +22,8 @@ interface DreamInterpreterWidgetProps {
 
 function DreamInterpreterWidgetInner({ onInputFocus }: DreamInterpreterWidgetProps) {
   const { state } = useApp();
-  const { isStreaming, error, isConfigured, sendMessage, dismissError } = useDreamInterpreter();
+  const { isStreaming, error, isConfigured, quotaRemaining, sendMessage, dismissError } = useDreamInterpreter();
+  const canSend = isConfigured && !isStreaming && quotaRemaining > 0;
   const { t, fontFamily, language, isLatin, isPashto } = useI18n();
   const isEnglish = isLatin;
   const isRtlHome = !isEnglish;
@@ -35,11 +36,11 @@ function DreamInterpreterWidgetInner({ onInputFocus }: DreamInterpreterWidgetPro
 
   const handleSend = useCallback(() => {
     const text = input.trim();
-    if (!text || isStreaming || !isConfigured) return;
+    if (!text || !canSend) return;
     setInput('');
     void sendMessage(text);
     router.push('/dream-chat' as never);
-  }, [input, isConfigured, isStreaming, sendMessage]);
+  }, [canSend, input, sendMessage]);
 
   const openFullChat = useCallback(() => {
     router.push('/dream-chat' as never);
@@ -149,7 +150,7 @@ function DreamInterpreterWidgetInner({ onInputFocus }: DreamInterpreterWidgetPro
         sendLabel={t('common.send')}
         maxLength={DREAM_INPUT_MAX_LENGTH}
         isStreaming={isStreaming}
-        isConfigured={isConfigured}
+        isConfigured={canSend}
       />
     </RtlView>
   );

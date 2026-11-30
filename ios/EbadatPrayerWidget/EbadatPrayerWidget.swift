@@ -24,7 +24,9 @@ struct EbadatPrayerWidget: Widget {
   private static var supportedFamilies: [WidgetFamily] {
     var families: [WidgetFamily] = [.systemMedium]
     if #available(iOSApplicationExtension 16.0, *) {
-      families.append(contentsOf: [.accessoryRectangular, .accessoryCircular, .accessoryInline])
+      // One lock-screen shape only — rectangular — so the gallery is not cluttered
+      // with circular/inline variants of the same prayer times.
+      families.append(.accessoryRectangular)
     }
     return families
   }

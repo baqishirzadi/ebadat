@@ -1,11 +1,11 @@
-import { MaterialIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 
+import { OnboardingChoiceCard } from '@/components/onboarding/OnboardingChoiceCard';
 import { OnboardingShell } from '@/components/onboarding/OnboardingShell';
 import { RtlView } from '@/components/ui/RtlView';
-import { BorderRadius, Spacing, Typography } from '@/constants/theme';
+import { Spacing, Typography } from '@/constants/theme';
 import { useApp, useLocalizedFontPreferences } from '@/context/AppContext';
 import type { AppLanguage } from '@/types/quran';
 import { languageChoiceStyle } from '@/utils/i18n/languageChoiceStyle';
@@ -59,38 +59,27 @@ export default function OnboardingLanguageScreen() {
       primaryLabel={t('onboarding.continue')}
       onPrimary={handleContinue}
       scrollable={false}
+      contentAlign="center"
     >
       <RtlView style={styles.list}>
         {APP_LANGUAGE_ORDER.map((key) => {
           const active = selected === key;
           return (
-            <Pressable
+            <OnboardingChoiceCard
               key={key}
+              selected={active}
               onPress={() => handleSelect(key)}
-              style={[
-                styles.option,
-                {
-                  backgroundColor: active ? `${theme.tint}14` : theme.card,
-                  borderColor: active ? theme.tint : theme.cardBorder,
-                },
-              ]}
-            >
-              <Text
-                style={[
-                  languageChoiceStyle(key, fonts, { bold: true, fontSize: Typography.ui.body }),
-                  { color: theme.text, flex: 1 },
-                ]}
-              >
-                {LANGUAGE_LABELS[key]}
-              </Text>
-              {active ? (
-                <View style={[styles.check, { backgroundColor: theme.tint }]}>
-                  <MaterialIcons name="check" size={16} color={theme.onTint} />
-                </View>
-              ) : (
-                <View style={[styles.checkPlaceholder, { borderColor: theme.cardBorder }]} />
-              )}
-            </Pressable>
+              label={
+                <Text
+                  style={[
+                    languageChoiceStyle(key, fonts, { bold: true, fontSize: Typography.ui.body }),
+                    { color: active ? theme.tint : theme.text, flexShrink: 1 },
+                  ]}
+                >
+                  {LANGUAGE_LABELS[key]}
+                </Text>
+              }
+            />
           );
         })}
       </RtlView>
@@ -102,30 +91,7 @@ const styles = StyleSheet.create({
   list: {
     flex: 1,
     justifyContent: 'center',
-    gap: Spacing.sm,
+    gap: Spacing.md,
     width: '100%',
-  },
-  option: {
-    borderWidth: 2,
-    borderRadius: BorderRadius.lg,
-    paddingVertical: Spacing.sm,
-    paddingHorizontal: Spacing.md,
-    width: '100%',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-  },
-  check: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  checkPlaceholder: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    borderWidth: 1.5,
   },
 });

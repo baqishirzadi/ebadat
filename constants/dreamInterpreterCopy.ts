@@ -17,6 +17,8 @@ export const DREAM_COPY = {
     receiveError: 'خطا در دریافت پاسخ.',
     emptyReply: 'پاسخی دریافت نشد.',
     unavailable: 'سرویس موقتاً در دسترس نیست. لطفاً بعداً تلاش کنید.',
+    quotaExhausted: 'سهم روزانهٔ تعبیر خواب تمام شد. فردا دوباره می‌توانید بپرسید.',
+    quotaRemaining: '{remaining} از {limit} سوال امروز باقی است',
     chips: [
       'خواب دیدم باران می‌بارد',
       'آب زلال دیدم',
@@ -46,6 +48,8 @@ export const DREAM_COPY = {
     receiveError: 'د ځواب ترلاسه کولو تېروتنه.',
     emptyReply: 'ځواب ترلاسه نه شو.',
     unavailable: 'خدمت اوس مهال شتون نه لري. مهرباني وکړئ وروسته هڅه وکړئ.',
+    quotaExhausted: 'د خوب تعبیر ورځنۍ ونډه پای ته ورسېده. سبا بیا پوښتلای شئ.',
+    quotaRemaining: 'نن له {limit} پوښتنو څخه {remaining} پاتې دي',
     chips: [
       'خوب مې ولید چې باران ورېږي',
       'صافه اوبه مې ولیدې',
@@ -76,6 +80,8 @@ export const DREAM_COPY = {
     receiveError: 'Could not receive the reply.',
     emptyReply: 'No reply was received.',
     unavailable: 'The service is temporarily unavailable. Please try again later.',
+    quotaExhausted: 'Today’s dream question limit is used up. You can ask again tomorrow.',
+    quotaRemaining: '{remaining} of {limit} questions left today',
     chips: [
       'I dreamt it was raining',
       'I saw clear water',
@@ -106,6 +112,8 @@ export const DREAM_COPY = {
     receiveError: 'Yanıt alınamadı.',
     emptyReply: 'Bir yanıt gelmedi.',
     unavailable: 'Hizmet geçici olarak kapalı. Lütfen sonra tekrar deneyin.',
+    quotaExhausted: 'Bugünkü rüya soru hakkınız bitti. Yarın yeniden sorabilirsiniz.',
+    quotaRemaining: 'Bugün {limit} sorudan {remaining} kaldı',
     chips: [
       'Yağmur yağdığını gördüm',
       'Berrak su gördüm',
@@ -136,6 +144,8 @@ export const DREAM_COPY = {
     receiveError: 'تعذر استلام الرد.',
     emptyReply: 'لم يصل رد.',
     unavailable: 'الخدمة غير متاحة مؤقتًا. حاولوا لاحقًا.',
+    quotaExhausted: 'انتهى حد أسئلة تفسير الرؤى لهذا اليوم. يمكنكم السؤال غداً.',
+    quotaRemaining: 'يتبقى {remaining} من {limit} أسئلة اليوم',
     chips: [
       'رأيت مطرًا ينزل',
       'رأيت ماءً صافيًا',

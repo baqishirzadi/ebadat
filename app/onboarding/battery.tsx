@@ -1,13 +1,10 @@
-import { MaterialIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Linking, Platform, StyleSheet, View } from 'react-native';
+import { Linking, Platform } from 'react-native';
 
 import { usePermissionStepResume } from '@/hooks/usePermissionStepResume';
 import { OnboardingShell } from '@/components/onboarding/OnboardingShell';
-import { RtlText } from '@/components/ui/RtlText';
-import { RtlView } from '@/components/ui/RtlView';
-import { Spacing, Typography } from '@/constants/theme';
+import { OnboardingStatusBlock } from '@/components/onboarding/OnboardingStatusBlock';
 import { useApp } from '@/context/AppContext';
 import { usePrayer } from '@/context/PrayerContext';
 import { checkBatteryOptimizationExempt, openBatteryOptimizationSettings } from '@/utils/adhanHealth';
@@ -23,7 +20,7 @@ import {
 } from '@/utils/prayerOnboarding';
 
 export default function OnboardingBatteryScreen() {
-  const { theme, state: appState } = useApp();
+  const { state: appState } = useApp();
   const locale = adhanPermissionLocale(appState.preferences.appLanguage);
   const { t } = useI18n();
   const { requestPrayerSchedule } = usePrayer();
@@ -92,34 +89,12 @@ export default function OnboardingBatteryScreen() {
       showBack
       contentAlign="center"
     >
-      <RtlView style={styles.content}>
-        <View style={[styles.iconCircle, { backgroundColor: `${theme.warning}18` }]}>
-          <MaterialIcons name="battery-alert" size={48} color={theme.warning} />
-        </View>
-        <RtlText align="center" style={[styles.status, { color: exempt ? theme.tint : theme.textSecondary }]}>
-          {exempt ? t('onboarding.battery.exempt') : t('onboarding.battery.optional')}
-        </RtlText>
-      </RtlView>
+      <OnboardingStatusBlock
+        icon="battery-alert"
+        tone={exempt ? 'tint' : 'warning'}
+        status={exempt ? t('onboarding.battery.exempt') : t('onboarding.battery.optional')}
+        statusTone={exempt ? 'tint' : 'muted'}
+      />
     </OnboardingShell>
   );
 }
-
-const styles = StyleSheet.create({
-  content: {
-    gap: Spacing.md,
-    alignItems: 'center',
-    paddingTop: Spacing.md,
-  },
-  iconCircle: {
-    width: 88,
-    height: 88,
-    borderRadius: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  status: {
-    fontFamily: 'Vazirmatn',
-    fontSize: Typography.ui.body,
-    lineHeight: 26,
-  },
-});

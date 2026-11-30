@@ -5,7 +5,10 @@
 
 import hifzMeta from '@/data/hifz15-meta.json';
 import hifzPages from '@/data/hifz15-pages.json';
+import hifzStructure from '@/data/hifz15-structure.json';
+import { getSurah } from '@/data/surahNames';
 import { splitAyahSpans, visibleLength } from '@/utils/hifzKashida';
+import { indexHifzMarkerEnds, prepareHifzAyahLineForDraw } from '@/utils/hifzMarkers';
 
 export type HifzLineType = 'ayah' | 'surah_name' | 'basmallah' | 'spacer';
 
@@ -25,6 +28,62 @@ export interface HifzPage {
   lines: HifzLine[];
 }
 
+export type HifzRuku = {
+  index: number;
+  surah: number;
+  startAyah: number;
+  endAyah: number;
+  ayahCount: number;
+  rukuInSurah: number;
+  juz: number;
+  rukuInJuz: number;
+};
+
+export type HifzRub = {
+  index: number;
+  surah: number;
+  ayah: number;
+  juz: number;
+  indexInJuz: number;
+  printedLabel: string | null;
+  unicode: string | null;
+  meaning: 'quarter' | 'half' | 'three-quarters' | null;
+};
+
+export type HifzMarginMark =
+  | {
+      kind: 'ruku';
+      line: number;
+      rukuInSurah: number;
+      ayahCount: number;
+      rukuInJuz: number;
+      /** Last ayah of this ruku — native draws ع above that circle. */
+      endAyah: number;
+    }
+  | {
+      kind: 'rub';
+      line: number;
+      label: string;
+      meaning: 'quarter' | 'half' | 'three-quarters';
+    };
+
+/** Surah-start notes drawn inside the heading band (native + RN). */
+export type HifzSurahHeadingMeta = {
+  surah: number;
+  /** مكية or مدنية */
+  revelation: string;
+  ayahCount: number;
+};
+
+/** Page payload for native / RN paint: wrap markers stripped, margin marks attached. */
+export type HifzDisplayPage = HifzPage & {
+  headerSurah: number;
+  headerSurahName: string;
+  marginMarks: HifzMarginMark[];
+  /** One entry per surah_name row on this page. */
+  surahHeadings: HifzSurahHeadingMeta[];
+};
+
 type HifzPayload = {
   version: number;
   mushaf: string;
@@ -41,6 +100,14 @@ type HifzMeta = {
 
 const payload = hifzPages as HifzPayload;
 const meta = hifzMeta as HifzMeta;
+const structure = hifzStructure as {
+  version: number;
+  mushaf: string;
+  rukus: HifzRuku[];
+  rubs: HifzRub[];
+};
+
+indexHifzMarkerEnds(payload.pages);
 
 /**
  * The fixed 15-line reader navigates these relationships constantly while audio is
@@ -230,9 +297,155 @@ export function hifzAyahVisibleLengthOnPage(
     ) {
       continue;
     }
-    for (const span of splitAyahSpans(line.text, line.ayahStart, line.ayahEnd)) {
+    const prepared = prepareHifzAyahLineForDraw(line, pageNumber);
+    for (const span of splitAyahSpans(prepared.text, line.ayahStart, line.ayahEnd)) {
       if (span.ayah === ayahNumber) total += visibleLength(span.text);
     }
   }
   return total;
+}
+
+/** Surah that owns the page header: opening heading row, else first ayah on the page. */
+export function pageHeaderSurah(page: HifzPage): number | null {
+  const firstContent = page.lines.find(
+    (line) =>
+      (line.type === 'surah_name' && line.surahNumber != null) ||
+      (line.type === 'ayah' && line.surahNumber != null) ||
+      (line.type === 'basmallah' && line.surahNumber != null),
+  );
+  return firstContent?.surahNumber ?? null;
+}
+
+export function pageHeaderSurahName(page: HifzPage): string {
+  const surah = pageHeaderSurah(page);
+  if (surah == null) return '';
+  const named = getSurah(surah);
+  return named ? `سُورَةُ ${named.arabic}` : `سُورَةُ ${surah}`;
+}
+
+const rukuByEndAyah = new Map<string, HifzRuku>();
+const labeledRubByStartAyah = new Map<string, HifzRub>();
+
+for (const ruku of structure.rukus) {
+  rukuByEndAyah.set(ayahKey(ruku.surah, ruku.endAyah), ruku);
+}
+for (const rub of structure.rubs) {
+  if (!rub.printedLabel || !rub.meaning) continue;
+  labeledRubByStartAyah.set(ayahKey(rub.surah, rub.ayah), rub);
+}
+
+export function getHifzRukus(): HifzRuku[] {
+  return structure.rukus;
+}
+
+export function getHifzRubs(): HifzRub[] {
+  return structure.rubs;
+}
+
+export function getHifzLabeledRubs(): HifzRub[] {
+  return structure.rubs.filter((rub) => rub.printedLabel != null);
+}
+
+function lineContainsAyah(line: HifzLine, surah: number, ayah: number): boolean {
+  return (
+    line.type === 'ayah' &&
+    line.surahNumber === surah &&
+    line.ayahStart != null &&
+    line.ayahEnd != null &&
+    line.ayahStart <= ayah &&
+    ayah <= line.ayahEnd
+  );
+}
+
+/** Last ayah fragment on this page for a given surah:ayah (for ruku end anchoring). */
+function lastLineForAyah(page: HifzPage, surah: number, ayah: number): HifzLine | null {
+  let found: HifzLine | null = null;
+  for (const line of page.lines) {
+    if (lineContainsAyah(line, surah, ayah)) found = line;
+  }
+  return found;
+}
+
+function firstLineForAyah(page: HifzPage, surah: number, ayah: number): HifzLine | null {
+  for (const line of page.lines) {
+    if (lineContainsAyah(line, surah, ayah)) return line;
+  }
+  return null;
+}
+
+export function marginMarksForPage(page: HifzPage): HifzMarginMark[] {
+  const marks: HifzMarginMark[] = [];
+  const seenRuku = new Set<number>();
+  const seenRub = new Set<number>();
+
+  for (const line of page.lines) {
+    if (line.type !== 'ayah' || line.surahNumber == null || line.ayahStart == null || line.ayahEnd == null) {
+      continue;
+    }
+    for (let ayah = line.ayahStart; ayah <= line.ayahEnd; ayah += 1) {
+      const key = ayahKey(line.surahNumber, ayah);
+      const ruku = rukuByEndAyah.get(key);
+      if (ruku && !seenRuku.has(ruku.index)) {
+        const anchor = lastLineForAyah(page, ruku.surah, ruku.endAyah);
+        if (anchor && listHifzPagesForAyah(ruku.surah, ruku.endAyah).at(-1) === page.page) {
+          seenRuku.add(ruku.index);
+          marks.push({
+            kind: 'ruku',
+            line: anchor.line,
+            rukuInSurah: ruku.rukuInSurah,
+            ayahCount: ruku.ayahCount,
+            rukuInJuz: ruku.rukuInJuz,
+            endAyah: ruku.endAyah,
+          });
+        }
+      }
+      const rub = labeledRubByStartAyah.get(key);
+      if (rub && rub.printedLabel && rub.meaning && !seenRub.has(rub.index)) {
+        const anchor = firstLineForAyah(page, rub.surah, rub.ayah);
+        if (anchor && listHifzPagesForAyah(rub.surah, rub.ayah)[0] === page.page) {
+          seenRub.add(rub.index);
+          marks.push({
+            kind: 'rub',
+            line: anchor.line,
+            label: rub.printedLabel,
+            meaning: rub.meaning,
+          });
+        }
+      }
+    }
+  }
+
+  return marks.sort((a, b) => a.line - b.line || (a.kind === 'ruku' ? -1 : 1));
+}
+
+function surahHeadingMeta(surah: number): HifzSurahHeadingMeta {
+  const info = getSurah(surah);
+  return {
+    surah,
+    revelation: info?.revelationType === 'مدنی' ? 'مدنية' : 'مكية',
+    ayahCount: info?.ayahCount ?? 0,
+  };
+}
+
+/** Display-ready page: terminal markers only, header surah, margin marks. */
+export function toHifzDisplayPage(page: HifzPage): HifzDisplayPage {
+  const headerSurah = pageHeaderSurah(page) ?? 1;
+  const surahHeadings: HifzSurahHeadingMeta[] = [];
+  for (const line of page.lines) {
+    if (line.type === 'surah_name' && line.surahNumber != null) {
+      surahHeadings.push(surahHeadingMeta(line.surahNumber));
+    }
+  }
+  return {
+    ...page,
+    headerSurah,
+    headerSurahName: pageHeaderSurahName(page),
+    marginMarks: marginMarksForPage(page),
+    surahHeadings,
+    lines: page.lines.map((line) => {
+      if (line.type !== 'ayah' || !line.text) return line;
+      const prepared = prepareHifzAyahLineForDraw(line, page.page);
+      return { ...line, text: prepared.text };
+    }),
+  };
 }

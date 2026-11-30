@@ -5,6 +5,14 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
 
 import {
+  AI_DAILY_LIMITS,
+  getAiDailyQuota,
+  getCachedAiDailyQuota,
+  refundAiDailyQuota,
+  subscribeAiDailyQuota,
+  tryConsumeAiDailyQuota,
+} from '@/utils/aiDailyQuota';
+import {
   askDreamInterpreter,
   isDreamInterpreterConfigured,
 } from '@/utils/dreamInterpreter';
@@ -28,6 +36,8 @@ interface DreamInterpreterStore {
   isLoading: boolean;
   error: string | null;
   streamingContent: string;
+  quotaRemaining: number;
+  quotaLimit: number;
 }
 
 const INITIAL_STORE: DreamInterpreterStore = {
@@ -38,6 +48,8 @@ const INITIAL_STORE: DreamInterpreterStore = {
   isLoading: true,
   error: null,
   streamingContent: '',
+  quotaRemaining: AI_DAILY_LIMITS.dream,
+  quotaLimit: AI_DAILY_LIMITS.dream,
 };
 
 function storeLangToAppLanguage(lang: DreamStoreLang): AppLanguage {
@@ -66,6 +78,10 @@ function setStore(patch: Partial<DreamInterpreterStore>): void {
   emit();
 }
 
+function applyQuotaSnapshot(remaining: number, limit: number): void {
+  setStore({ quotaRemaining: remaining, quotaLimit: limit });
+}
+
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
@@ -78,12 +94,17 @@ function getSnapshot(): DreamInterpreterStore {
 async function ensureLoaded(): Promise<void> {
   if (!loadPromise) {
     loadPromise = (async () => {
-      const persisted = await loadDreamInterpreterState();
+      const [persisted, quota] = await Promise.all([
+        loadDreamInterpreterState(),
+        getAiDailyQuota('dream'),
+      ]);
       setStore({
         messages: persisted.messages,
         lastMessageAt: persisted.lastMessageAt,
         lang: persisted.lang,
         isLoading: false,
+        quotaRemaining: quota.remaining,
+        quotaLimit: quota.limit,
       });
     })();
   }
@@ -110,6 +131,7 @@ async function streamForMessages(history: StoredDreamInterpreterMessage[]): Prom
   }));
 
   let assistantText = '';
+  let gotDelta = false;
   const sessionState = computeDreamSessionState(store.lastMessageAt);
 
   await askDreamInterpreter(apiMessages, {
@@ -117,6 +139,7 @@ async function streamForMessages(history: StoredDreamInterpreterMessage[]): Prom
     language: storeLangToAppLanguage(store.lang),
     signal: controller.signal,
     onDelta: (chunk) => {
+      gotDelta = true;
       assistantText += chunk;
       setStore({ streamingContent: assistantText });
     },
@@ -142,6 +165,11 @@ async function streamForMessages(history: StoredDreamInterpreterMessage[]): Prom
     },
     onError: (message) => {
       if (controller.signal.aborted) return;
+      if (!gotDelta) {
+        void refundAiDailyQuota('dream').then((quota) => {
+          applyQuotaSnapshot(quota.remaining, quota.limit);
+        });
+      }
       setStore({
         isStreaming: false,
         streamingContent: '',
@@ -156,6 +184,14 @@ export function useDreamInterpreter() {
 
   useEffect(() => {
     void ensureLoaded();
+    const unsubscribeQuota = subscribeAiDailyQuota('dream', (quota) => {
+      applyQuotaSnapshot(quota.remaining, quota.limit);
+    });
+    const cached = getCachedAiDailyQuota('dream');
+    applyQuotaSnapshot(cached.remaining, cached.limit);
+    return () => {
+      unsubscribeQuota();
+    };
   }, []);
 
   const sendMessage = useCallback(async (text: string) => {
@@ -168,6 +204,13 @@ export function useDreamInterpreter() {
     }
 
     await ensureLoaded();
+
+    const consume = await tryConsumeAiDailyQuota('dream');
+    applyQuotaSnapshot(consume.snapshot.remaining, consume.snapshot.limit);
+    if (!consume.ok) {
+      setStore({ error: dreamUiCopy().quotaExhausted });
+      return false;
+    }
 
     const userMessage: StoredDreamInterpreterMessage = {
       role: 'user',
@@ -194,6 +237,13 @@ export function useDreamInterpreter() {
     if (!last || last.role !== 'user') return false;
     if (!isDreamInterpreterConfigured()) {
       setStore({ error: dreamUiCopy().notConfigured });
+      return false;
+    }
+
+    const consume = await tryConsumeAiDailyQuota('dream');
+    applyQuotaSnapshot(consume.snapshot.remaining, consume.snapshot.limit);
+    if (!consume.ok) {
+      setStore({ error: dreamUiCopy().quotaExhausted });
       return false;
     }
 
@@ -238,6 +288,8 @@ export function useDreamInterpreter() {
     error: snapshot.error,
     streamingContent: snapshot.streamingContent,
     lang: snapshot.lang,
+    quotaRemaining: snapshot.quotaRemaining,
+    quotaLimit: snapshot.quotaLimit,
     isConfigured: isDreamInterpreterConfigured(),
     sendMessage,
     retryLast,

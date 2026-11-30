@@ -1,0 +1,41 @@
+EbadatApp → Lovable Cloud apply checklist
+========================================
+
+1) Deploy Edge Functions (Build mode)
+   From repo paths (paste each index.ts):
+   - supabase/functions/article-admin/index.ts
+   - supabase/functions/hadith-admin/index.ts
+   - supabase/functions/hadith-client/index.ts
+   - supabase/functions/support-admin/index.ts
+   - supabase/functions/broadcast-admin/index.ts
+   - supabase/functions/dua-client/index.ts   (required for push token → user_metadata)
+   - supabase/functions/dua-admin/index.ts    (optional compatibility)
+   Do NOT deploy dua-autonomous.
+
+2) Secrets
+   ADMIN_PIN=0852
+   ARTICLE_ADMIN_PIN=0852
+   HADITH_ADMIN_PIN=0852
+   SUPPORT_ADMIN_PIN=0852
+   BROADCAST_ADMIN_PIN=0852
+   SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY must be available to functions.
+
+3) Apply schema migration (required for article-of-day notifications)
+   - supabase/migrations/034_article_notification_sent_at_and_languages.sql
+
+4) Import content SQL (order matters)
+   - supabase/imports/001_import_scholars.sql
+   - supabase/imports/002_import_articles.sql
+   - supabase/imports/003_import_hadith_entries.sql
+
+5) Acceptance probes
+   GET /functions/v1/naat-catalog → 200
+   POST /functions/v1/support-admin with x-admin-pin:0852 → not 404
+   POST /functions/v1/broadcast-admin with x-admin-pin:0852 → not 404
+   POST /functions/v1/article-admin → not 404
+   POST /functions/v1/hadith-client → not 404
+   POST /functions/v1/dua-client with action metadata → not 404
+   REST articles/scholars/hadith_entries return rows after SQL import
+
+Mobile app is already pointed at:
+https://sifmemjhejnopduwoajr.supabase.co

@@ -17,3 +17,4 @@ export { SearchButton } from './SearchButton';
 export { SurahDecoratedCard } from './SurahDecoratedCard';
 export { Hifz16View } from './Hifz16View';
 export { HifzIdleDock } from './HifzIdleDock';
+export { TafsirView } from './TafsirView';

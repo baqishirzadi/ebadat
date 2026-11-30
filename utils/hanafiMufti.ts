@@ -66,7 +66,8 @@ const MUFTI_ANON_KEY =
   extra.supabaseAnonKey ||
   '';
 
-const MAX_MESSAGES = 40;
+/** Sent to the edge on each turn — keep short to cut token spend. Local history can be longer. */
+const MAX_MESSAGES = 12;
 const MAX_CONTENT_LENGTH = 4000;
 
 export function isHanafiMuftiConfigured(): boolean {

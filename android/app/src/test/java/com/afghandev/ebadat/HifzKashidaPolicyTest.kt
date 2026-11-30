@@ -16,6 +16,14 @@ class HifzKashidaPolicyTest {
   }
 
   @Test
+  fun pauseSignsAndAyahNumbersNeverBecomeKashidaCarriers() {
+    listOf("بَۖب", "بَۗب", "بَۘب", "بَۙب", "بَۚب", "بَۛب", "بَۜب", "ب﴿١﴾ب").forEach { text ->
+      assertTrue("unexpected kashida site in $text", HifzKashidaPolicy.slots(text).isEmpty())
+      assertEquals(text, HifzKashidaPolicy.apply(text, 20))
+    }
+  }
+
+  @Test
   fun neverAddsSyntheticTatweelInsideAllahIncludingVoweledAndPrefixedForms() {
     listOf("اللّٰهُ", "وَاللّٰهُ", "بِاللّٰهِ", "ءٰٓاللّٰهُ").forEach { word ->
       assertTrue("unexpected slot in $word", HifzKashidaPolicy.slots(word).isEmpty())

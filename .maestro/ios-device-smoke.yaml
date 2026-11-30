@@ -6,13 +6,18 @@ appId: com.afghandev.ebadat
     timeout: 8000
 - extendedWaitUntil:
     visible:
-      text: "به عبادت خوش آمدید"
+      id: "onboarding-primary-button-1"
     timeout: 25000
-- takeScreenshot: ios-device-first-open-adhan
+- assertNotVisible:
+    id: "spiritual-splash-overlay"
 - tapOn:
-    text: "شروع"
+    id: "onboarding-primary-button-1"
+- extendedWaitUntil:
+    visible:
+      id: "onboarding-madhhab"
+    timeout: 15000
 - tapOn:
-    text: "ادامه"
+    id: "onboarding-primary-button-2"
 - extendedWaitUntil:
     visible:
       text: "انتخاب کشور و شهر"
@@ -20,44 +25,51 @@ appId: com.afghandev.ebadat
 - tapOn:
     text: "کابل"
 - tapOn:
-    text: "ادامه با کابل"
+    id: "onboarding-primary-button-3"
 - extendedWaitUntil:
     visible:
       text: "اجازهٔ اطلاعیه‌ها"
     timeout: 15000
 - tapOn:
-    text: "فعال‌سازی اعلان‌ها"
+    text: "اجازه دادن"
 - tapOn:
     text: "Allow"
     optional: true
 - tapOn:
     text: "OK"
     optional: true
+- tapOn:
+    text: "ادامه بدون اعلان"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "ios-home-dashboard-ready"
+    timeout: 40000
+
+- openLink: "ebadat:///naat"
 - extendedWaitUntil:
     visible:
       id: "naat-screen-list"
-    timeout: 40000
+    timeout: 20000
 - assertNotVisible: "Console Error"
 - assertNotVisible: "Console Warning"
 - takeScreenshot: ios-device-naat-home
 
-- tapOn:
-    point: "75%,94%"
+- openLink: "ebadat:///prayer-learning"
 - extendedWaitUntil:
-    visible:
-      id: "ios-prayer-ready"
+    visible: ".*آموزش نماز.*"
     timeout: 15000
 - assertNotVisible: "Console Error"
-- takeScreenshot: ios-device-prayer
+- takeScreenshot: ios-device-prayer-learning
 
-- tapOn:
-    point: "42%,94%"
+- openLink: "ebadat:///articles"
 - extendedWaitUntil:
     visible:
       id: "ios-articles-ready"
     timeout: 15000
 - tapOn:
     id: "ios-article-card"
+    index: 0
 - extendedWaitUntil:
     visible:
       id: "ios-article-detail-ready"
@@ -65,20 +77,24 @@ appId: com.afghandev.ebadat
 - assertNotVisible: "Console Error"
 - takeScreenshot: ios-device-articles
 - tapOn:
-    point: "8%,9%"
+    point: "92%,9%"
 - extendedWaitUntil:
     visible:
       id: "ios-articles-ready"
     timeout: 15000
 
-- tapOn:
-    point: "8%,94%"
+- openLink: "ebadat:///more"
 - extendedWaitUntil:
     visible:
       id: "ios-more-ready"
     timeout: 15000
 - assertNotVisible: "Console Error"
 - takeScreenshot: ios-device-more
+- scrollUntilVisible:
+    element:
+      id: "ios-open-ahadith"
+    direction: DOWN
+    timeout: 15000
 - tapOn:
     id: "ios-open-ahadith"
 - extendedWaitUntil:
@@ -87,15 +103,13 @@ appId: com.afghandev.ebadat
     timeout: 15000
 - assertNotVisible: "Console Error"
 - takeScreenshot: ios-device-ahadith
-- tapOn:
-    point: "8%,94%"
+- back
 - extendedWaitUntil:
     visible:
       id: "ios-more-ready"
     timeout: 15000
 
-- tapOn:
-    point: "25%,94%"
+- openLink: "ebadat:///naat"
 - extendedWaitUntil:
     visible:
       id: "naat-screen-list"
@@ -134,17 +148,8 @@ appId: com.afghandev.ebadat
       id: "ios-naat-downloads-ready"
     timeout: 15000
 - takeScreenshot: ios-device-downloads
-- tapOn:
-    point: "8%,9%"
 
-- tapOn:
-    point: "8%,94%"
-- extendedWaitUntil:
-    visible:
-      id: "ios-more-ready"
-    timeout: 15000
-- tapOn:
-    id: "ios-open-adhan-settings"
+- openLink: "ebadat:///adhan-settings"
 - extendedWaitUntil:
     visible:
       id: "ios-adhan-settings-ready"

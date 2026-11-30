@@ -57,19 +57,78 @@ function normalizeBoolean(value: unknown, fallback = false): boolean {
   return fallback;
 }
 
+function getKabulDateKey(value: Date | string = new Date()): string {
+  const date = typeof value === "string" ? new Date(value) : value;
+  if (Number.isNaN(date.getTime())) return "";
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kabul",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
+async function findTodaysArticleNotification(
+  supabase: ReturnType<typeof createClient>,
+  excludeId?: string,
+): Promise<{ id: string; title: string } | null> {
+  const todayKey = getKabulDateKey();
+  const { data, error } = await supabase
+    .from("articles")
+    .select("id, title, notification_sent, notification_sent_at")
+    .eq("notification_sent", true)
+    .not("notification_sent_at", "is", null)
+    .order("notification_sent_at", { ascending: false })
+    .limit(40);
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  const match = (data || []).find((row) => {
+    if (excludeId && row.id === excludeId) return false;
+    return getKabulDateKey(row.notification_sent_at) === todayKey;
+  });
+
+  return match ? { id: String(match.id), title: String(match.title || "") } : null;
+}
+
+async function getNotificationTokens(
+  supabase: ReturnType<typeof createClient>,
+): Promise<string[]> {
+  const { data, error } = await supabase
+    .from("user_metadata")
+    .select("device_token")
+    .eq("notification_enabled", true)
+    .not("device_token", "is", null);
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  return Array.from(
+    new Set(
+      (data || [])
+        .map((entry) => (typeof entry?.device_token === "string" ? entry.device_token.trim() : ""))
+        .filter((token) => token.length > 0),
+    ),
+  );
+}
+
 async function sendExpoBroadcast(params: {
   tokens: string[];
   title: string;
   body: string;
   articleId: string;
   writerName: string;
-}): Promise<{ sent: number; failed: number; requestFailed: boolean }> {
+}): Promise<{ sent: number; failed: number; requestFailed: boolean; emptyAudience: boolean }> {
   const uniqueTokens = Array.from(
     new Set(params.tokens.map((token) => token.trim()).filter((token) => token.length > 0)),
   );
 
   if (uniqueTokens.length === 0) {
-    return { sent: 0, failed: 0, requestFailed: false };
+    // Do not burn notification_sent when nobody can receive the push yet.
+    return { sent: 0, failed: 0, requestFailed: true, emptyAudience: true };
   }
 
   let sent = 0;
@@ -129,7 +188,82 @@ async function sendExpoBroadcast(params: {
     }
   }
 
-  return { sent, failed, requestFailed };
+  return { sent, failed, requestFailed, emptyAudience: false };
+}
+
+async function markArticleNotificationSent(
+  supabase: ReturnType<typeof createClient>,
+  id: string,
+): Promise<void> {
+  await supabase
+    .from("articles")
+    .update({
+      notification_sent: true,
+      notification_sent_at: new Date().toISOString(),
+    })
+    .eq("id", id);
+}
+
+async function sendArticlePush(
+  supabase: ReturnType<typeof createClient>,
+  article: {
+    id: string;
+    title: string;
+    author_name: string;
+    notification_sent?: boolean;
+  },
+): Promise<{
+  sent: number;
+  failed: number;
+  emptyAudience: boolean;
+  dailyLimitReached: boolean;
+  skipped: boolean;
+  requestFailed: boolean;
+}> {
+  if (article.notification_sent) {
+    return {
+      sent: 0,
+      failed: 0,
+      requestFailed: false,
+      emptyAudience: false,
+      dailyLimitReached: false,
+      skipped: true,
+    };
+  }
+
+  const alreadyToday = await findTodaysArticleNotification(supabase, article.id);
+  if (alreadyToday) {
+    return {
+      sent: 0,
+      failed: 0,
+      requestFailed: false,
+      emptyAudience: false,
+      dailyLimitReached: true,
+      skipped: false,
+    };
+  }
+
+  const tokens = await getNotificationTokens(supabase);
+  const pushResult = await sendExpoBroadcast({
+    tokens,
+    title: "مقاله روز",
+    body: article.title,
+    articleId: article.id,
+    writerName: article.author_name,
+  });
+
+  if (!pushResult.requestFailed && pushResult.sent > 0) {
+    await markArticleNotificationSent(supabase, article.id);
+  }
+
+  return {
+    sent: pushResult.sent,
+    failed: pushResult.failed,
+    requestFailed: pushResult.requestFailed,
+    emptyAudience: pushResult.emptyAudience,
+    dailyLimitReached: false,
+    skipped: false,
+  };
 }
 
 serve(async (req) => {
@@ -202,6 +336,7 @@ serve(async (req) => {
           ? Math.max(1, Math.round(readingTimeEstimate))
           : 1,
         notification_sent: false,
+        notification_sent_at: null,
       };
 
       const { data, error } = await supabase
@@ -265,6 +400,16 @@ serve(async (req) => {
       return jsonResponse({ ok: true });
     }
 
+    if (action === "daily_notification_status") {
+      const today = await findTodaysArticleNotification(supabase);
+      return jsonResponse({
+        dateKey: getKabulDateKey(),
+        sentToday: !!today,
+        articleId: today?.id ?? null,
+        articleTitle: today?.title ?? null,
+      });
+    }
+
     if (action === "publish_article") {
       const id = normalizeBody(body?.id);
       if (!id) {
@@ -298,7 +443,52 @@ serve(async (req) => {
         return jsonResponse({ error: publishError?.message || "Publish failed" }, 500);
       }
 
-      if (publishedArticle.notification_sent) {
+      let pushResult;
+      try {
+        pushResult = await sendArticlePush(supabase, publishedArticle);
+      } catch (error) {
+        return jsonResponse({
+          published: true,
+          sent: 0,
+          failed: 0,
+          retryRequired: true,
+          error: error instanceof Error ? error.message : "Push failed",
+        });
+      }
+
+      return jsonResponse({
+        published: true,
+        sent: pushResult.sent,
+        failed: pushResult.failed,
+        skipped: pushResult.skipped,
+        dailyLimitReached: pushResult.dailyLimitReached,
+        emptyAudience: pushResult.emptyAudience,
+        retryRequired: pushResult.requestFailed || pushResult.emptyAudience ||
+          (!pushResult.skipped && !pushResult.dailyLimitReached && pushResult.sent === 0),
+      });
+    }
+
+    if (action === "retry_article_notification") {
+      const id = normalizeBody(body?.id);
+      if (!id) {
+        return jsonResponse({ error: "Missing article id" }, 400);
+      }
+
+      const { data: existingArticle, error: existingError } = await supabase
+        .from("articles")
+        .select("*")
+        .eq("id", id)
+        .eq("published", true)
+        .maybeSingle();
+
+      if (existingError) {
+        return jsonResponse({ error: existingError.message }, 500);
+      }
+      if (!existingArticle) {
+        return jsonResponse({ error: "Article not found" }, 404);
+      }
+
+      if (existingArticle.notification_sent) {
         return jsonResponse({
           published: true,
           sent: 0,
@@ -307,44 +497,29 @@ serve(async (req) => {
         });
       }
 
-      const { data: tokensData, error: tokensError } = await supabase
-        .from("user_metadata")
-        .select("device_token")
-        .eq("notification_enabled", true)
-        .not("device_token", "is", null);
-
-      if (tokensError) {
+      let pushResult;
+      try {
+        // Retry still respects the one-article-per-Kabul-day rule.
+        pushResult = await sendArticlePush(supabase, existingArticle);
+      } catch (error) {
         return jsonResponse({
           published: true,
           sent: 0,
           failed: 0,
-          error: tokensError.message,
+          retryRequired: true,
+          error: error instanceof Error ? error.message : "Push failed",
         });
-      }
-
-      const tokens = (tokensData || [])
-        .map((entry) => (typeof entry?.device_token === "string" ? entry.device_token : ""))
-        .filter((token) => token.length > 0);
-
-      const pushResult = await sendExpoBroadcast({
-        tokens,
-        title: `مقاله جدید از ${publishedArticle.author_name}`,
-        body: publishedArticle.title,
-        articleId: publishedArticle.id,
-        writerName: publishedArticle.author_name,
-      });
-
-      if (!pushResult.requestFailed) {
-        await supabase
-          .from("articles")
-          .update({ notification_sent: true })
-          .eq("id", id);
       }
 
       return jsonResponse({
         published: true,
         sent: pushResult.sent,
         failed: pushResult.failed,
+        skipped: pushResult.skipped,
+        dailyLimitReached: pushResult.dailyLimitReached,
+        emptyAudience: pushResult.emptyAudience,
+        retryRequired: pushResult.requestFailed || pushResult.emptyAudience ||
+          (!pushResult.skipped && !pushResult.dailyLimitReached && pushResult.sent === 0),
       });
     }
 

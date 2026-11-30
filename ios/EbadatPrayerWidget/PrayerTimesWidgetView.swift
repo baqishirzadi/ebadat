@@ -212,15 +212,13 @@ struct PrayerTimesWidgetView: View {
 
   private var isAccessoryFamily: Bool {
     if #available(iOSApplicationExtension 16.0, *) {
-      switch family {
-      case .accessoryRectangular, .accessoryCircular, .accessoryInline:
-        return true
-      default:
-        return false
-      }
+      return family == .accessoryRectangular
     }
     return false
   }
+
+  /// Thin black edge so lock-screen text stays readable on busy wallpapers.
+  private var accessoryTextShadow: Color { Color.black.opacity(0.65) }
 
   private func hijriCell(_ value: WidgetSnapshot) -> String {
     if isTurkish {
@@ -268,17 +266,8 @@ struct PrayerTimesWidgetView: View {
 
   var body: some View {
     Group {
-      if #available(iOSApplicationExtension 16.0, *) {
-        switch family {
-        case .accessoryRectangular:
-          accessoryRectangular
-        case .accessoryCircular:
-          accessoryCircular
-        case .accessoryInline:
-          accessoryInline
-        default:
-          homeMedium
-        }
+      if #available(iOSApplicationExtension 16.0, *), family == .accessoryRectangular {
+        accessoryRectangular
       } else {
         homeMedium
       }
@@ -318,7 +307,7 @@ struct PrayerTimesWidgetView: View {
                 chipText: palette.chipText,
                 scale: s,
                 glyphScale: pashtoGlyphScale,
-                timeGlyphScale: isPashto ? 1.12 : pashtoGlyphScale
+                timeGlyphScale: 1.18
               )
             }
           }
@@ -338,98 +327,79 @@ struct PrayerTimesWidgetView: View {
   @ViewBuilder
   private var accessoryRectangular: some View {
     if let snapshot {
-      let cells = accessoryGridCells(from: snapshot)
-      VStack(spacing: 1) {
-        ForEach(0..<3, id: \.self) { row in
-          HStack(spacing: 4) {
-            ForEach(0..<2, id: \.self) { col in
-              let index = row * 2 + col
-              if index < cells.count {
-                Text(cells[index])
-                  .font(.custom(accessoryFontBold, size: 11))
-                  .lineLimit(1)
-                  .minimumScaleFactor(0.55)
-                  .allowsTightening(true)
-                  .frame(maxWidth: .infinity, alignment: .leading)
-              }
-            }
-          }
+      let title = accessoryCityTitle(from: snapshot)
+      let rows = accessoryBodyRows(from: snapshot)
+      VStack(alignment: .leading, spacing: 2) {
+        if !title.isEmpty {
+          Text(title)
+            .font(.custom(accessoryFontBold, size: 12))
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .allowsTightening(true)
+            .shadow(color: accessoryTextShadow, radius: 0.6, x: 0, y: 0.5)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+          Text(row)
+            .font(.custom(accessoryFontBold, size: 13))
+            .lineLimit(1)
+            .minimumScaleFactor(0.55)
+            .allowsTightening(true)
+            .shadow(color: accessoryTextShadow, radius: 0.6, x: 0, y: 0.5)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
       }
       .padding(.horizontal, 4)
       .padding(.vertical, 3)
-      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
       .environment(\.layoutDirection, isLatin ? .leftToRight : .rightToLeft)
     } else {
       Text("عبادت")
-        .font(.custom(accessoryFontBold, size: 13))
+        .font(.custom(accessoryFontBold, size: 14))
+        .shadow(color: accessoryTextShadow, radius: 0.6, x: 0, y: 0.5)
         .padding(4)
     }
   }
 
-  @ViewBuilder
-  private var accessoryCircular: some View {
-    if let snapshot, let next = nextPrayer(from: snapshot) {
-      VStack(spacing: 1) {
-        Text(label(next))
-          .font(.custom(accessoryFontBold, size: 10))
-          .lineLimit(1)
-          .minimumScaleFactor(0.62)
-          .allowsTightening(true)
-        Text(prayerTime(next))
-          .font(.custom(accessoryFontBold, size: 12))
-          .lineLimit(1)
-          .minimumScaleFactor(0.7)
+  /// Short city header for the lock-screen rectangle: "افق کابل" in RTL languages.
+  private func accessoryCityTitle(from snapshot: WidgetSnapshot) -> String {
+    let city = snapshot.cityName.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !city.isEmpty else { return "" }
+    if isLatin { return city }
+    return "افق \(city)"
+  }
+
+  private func prayerLine(_ prayer: WidgetPrayerEntry) -> String {
+    "\(label(prayer)) \(prayerTime(prayer))"
+  }
+
+  private func prayer(from snapshot: WidgetSnapshot, key: String) -> WidgetPrayerEntry? {
+    snapshot.prayers.first(where: { $0.key == key })
+  }
+
+  /// One visual block: three paired rows (Fajr·Sunrise, Dhuhr·Asr, Maghrib·Isha).
+  private func accessoryBodyRows(from snapshot: WidgetSnapshot) -> [String] {
+    let sep = " · "
+    func pair(_ left: String?, _ right: String?) -> String? {
+      let parts = [left, right].compactMap { value -> String? in
+        guard let value, !value.isEmpty else { return nil }
+        return value
       }
-      .padding(2)
-      .environment(\.layoutDirection, isLatin ? .leftToRight : .rightToLeft)
-    } else if let snapshot, !sunriseTime(snapshot).isEmpty {
-      Text(sunriseTime(snapshot))
-        .font(.custom(accessoryFontBold, size: 12))
-        .lineLimit(1)
-        .minimumScaleFactor(0.7)
-        .padding(2)
-        .environment(\.layoutDirection, isLatin ? .leftToRight : .rightToLeft)
-    } else {
-      Text("عبادت")
-        .font(.custom(accessoryFontBold, size: 11))
-        .padding(2)
+      return parts.isEmpty ? nil : parts.joined(separator: sep)
     }
-  }
 
-  @ViewBuilder
-  private var accessoryInline: some View {
-    if let snapshot {
-      Text(accessoryInlineText(from: snapshot))
-        .font(.custom(accessoryFontBold, size: 12))
-        .lineLimit(1)
-        .minimumScaleFactor(0.7)
-        .environment(\.layoutDirection, isLatin ? .leftToRight : .rightToLeft)
-    } else {
-      Text("عبادت")
-        .font(.custom(accessoryFontBold, size: 12))
-    }
-  }
-
-  /// Sunrise plus the five daily prayers in reading order for a 3×2 grid.
-  private func accessoryGridCells(from snapshot: WidgetSnapshot) -> [String] {
-    var cells: [String] = []
+    let fajr = prayer(from: snapshot, key: "fajr").map(prayerLine)
     let sunrise = sunriseCell(snapshot)
-    if !sunrise.isEmpty { cells.append(sunrise) }
-    for prayer in snapshot.prayers {
-      cells.append("\(label(prayer)) \(prayerTime(prayer))")
-    }
-    return cells
-  }
+    let dhuhr = prayer(from: snapshot, key: "dhuhr").map(prayerLine)
+    let asr = prayer(from: snapshot, key: "asr").map(prayerLine)
+    let maghrib = prayer(from: snapshot, key: "maghrib").map(prayerLine)
+    let isha = prayer(from: snapshot, key: "isha").map(prayerLine)
 
-  private func accessoryInlineText(from snapshot: WidgetSnapshot) -> String {
-    let sunrise = sunriseCell(snapshot)
-    if let next = nextPrayer(from: snapshot) {
-      let nextLine = "\(label(next)) \(prayerTime(next))"
-      if sunrise.isEmpty { return nextLine }
-      return "\(sunrise) · \(nextLine)"
-    }
-    return sunrise.isEmpty ? "عبادت" : sunrise
+    return [
+      pair(fajr, sunrise.isEmpty ? nil : sunrise),
+      pair(dhuhr, asr),
+      pair(maghrib, isha),
+    ].compactMap { $0 }
   }
 
   private var emptyState: some View {
@@ -441,16 +411,6 @@ struct PrayerTimesWidgetView: View {
     .environment(\.layoutDirection, isLatin ? .leftToRight : .rightToLeft)
   }
 
-  private func nextPrayer(from snapshot: WidgetSnapshot) -> WidgetPrayerEntry? {
-    let order = ["fajr", "dhuhr", "asr", "maghrib", "isha"]
-    if let current = snapshot.currentPrayer,
-       let idx = order.firstIndex(of: current),
-       idx + 1 < order.count,
-       let next = snapshot.prayers.first(where: { $0.key == order[idx + 1] }) {
-      return next
-    }
-    return snapshot.prayers.first
-  }
 }
 
 /// One text line whose box is always the height of the Dari Nastaliq
@@ -548,7 +508,7 @@ private struct PrayerChipView: View {
       LockedLine(
         text: time,
         font: boldFont,
-        size: 15 * scale,
+        size: 16 * scale,
         color: active ? tint.opacity(0.85) : .white.opacity(0.85),
         minimumScale: 0.7,
         glyphScale: timeGlyphScale

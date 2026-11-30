@@ -21,7 +21,8 @@ interface HanafiMuftiWidgetProps {
 }
 
 function HanafiMuftiWidgetInner({ onInputFocus }: HanafiMuftiWidgetProps) {
-  const { isStreaming, error, isConfigured, sendMessage, dismissError } = useHanafiMufti();
+  const { isStreaming, error, isConfigured, quotaRemaining, sendMessage, dismissError } = useHanafiMufti();
+  const canSend = isConfigured && !isStreaming && quotaRemaining > 0;
   const madhhab = useMadhhab();
   const { t, fontFamily, language, isLatin, isPashto } = useI18n();
   const title = nonHanafiMuftiTitle(madhhab, language) ?? t('home.mufti.title');
@@ -32,11 +33,11 @@ function HanafiMuftiWidgetInner({ onInputFocus }: HanafiMuftiWidgetProps) {
 
   const handleSend = useCallback(() => {
     const text = input.trim();
-    if (!text || isStreaming || !isConfigured) return;
+    if (!text || !canSend) return;
     setInput('');
     void sendMessage(text);
     router.push('/mufti-chat' as never);
-  }, [input, isConfigured, isStreaming, sendMessage]);
+  }, [canSend, input, sendMessage]);
 
   const openFullChat = useCallback(() => {
     router.push('/mufti-chat' as never);
@@ -146,7 +147,7 @@ function HanafiMuftiWidgetInner({ onInputFocus }: HanafiMuftiWidgetProps) {
         sendLabel={t('common.send')}
         maxLength={4000}
         isStreaming={isStreaming}
-        isConfigured={isConfigured}
+        isConfigured={canSend}
       />
     </RtlView>
   );

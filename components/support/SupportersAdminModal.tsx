@@ -2,6 +2,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import React, { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   Modal,
   Pressable,
@@ -17,6 +18,7 @@ import { BorderRadius, Spacing, Typography, type ThemeColors } from '@/constants
 import { SUPPORT_ADMIN_PIN } from '@/constants/support';
 import type { AppSupporter } from '@/utils/appSupporters';
 import { useI18n } from '@/utils/i18n/useI18n';
+import { sendBroadcastNotificationAdmin } from '@/utils/broadcastAdmin';
 import { addAppSupporter, removeAppSupporter, SupportAdminError } from '@/utils/supportAdmin';
 
 export type SupportersAdminStage = 'closed' | 'pin' | 'manage';
@@ -42,8 +44,11 @@ export function SupportersAdminModal({
   const [pin, setPin] = useState('');
   const [pinError, setPinError] = useState<string | null>(null);
   const [name, setName] = useState('');
+  const [broadcastTitle, setBroadcastTitle] = useState('');
+  const [broadcastBody, setBroadcastBody] = useState('');
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [broadcastStatus, setBroadcastStatus] = useState<string | null>(null);
 
   const resetPinState = useCallback(() => {
     setPin('');
@@ -53,7 +58,10 @@ export function SupportersAdminModal({
   const handleClose = useCallback(() => {
     resetPinState();
     setName('');
+    setBroadcastTitle('');
+    setBroadcastBody('');
     setActionError(null);
+    setBroadcastStatus(null);
     setBusy(false);
     onClose();
   }, [onClose, resetPinState]);
@@ -115,6 +123,49 @@ export function SupportersAdminModal({
     },
     [onSupportersChanged, t],
   );
+
+  const runBroadcast = useCallback(async () => {
+    try {
+      setBusy(true);
+      setActionError(null);
+      setBroadcastStatus(null);
+      const result = await sendBroadcastNotificationAdmin(broadcastTitle, broadcastBody);
+      if (result.tokenCount === 0) {
+        setActionError(t('support.admin.broadcastEmptyAudience'));
+        return;
+      }
+      setBroadcastStatus(
+        t('support.admin.broadcastResult', {
+          sent: String(result.sent),
+          failed: String(result.failed),
+          tokens: String(result.tokenCount),
+        }),
+      );
+      setBroadcastTitle('');
+      setBroadcastBody('');
+    } catch (error) {
+      setActionError(t('support.admin.broadcastFailed'));
+      if (__DEV__) console.warn('[SupportAdmin] broadcast failed', error);
+    } finally {
+      setBusy(false);
+    }
+  }, [broadcastBody, broadcastTitle, t]);
+
+  const handleBroadcast = useCallback(() => {
+    if (!broadcastTitle.trim() || !broadcastBody.trim()) {
+      setActionError(t('support.admin.broadcastRequired'));
+      return;
+    }
+    Alert.alert(t('support.admin.broadcastConfirmTitle'), t('support.admin.broadcastConfirmBody'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      {
+        text: t('support.admin.broadcastSend'),
+        onPress: () => {
+          void runBroadcast();
+        },
+      },
+    ]);
+  }, [broadcastBody, broadcastTitle, runBroadcast, t]);
 
   return (
     <>
@@ -200,6 +251,65 @@ export function SupportersAdminModal({
               {t('support.admin.manageTitle')}
             </CenteredText>
 
+            <CenteredText style={[styles.sectionTitle, { color: theme.textPrimary }]}>
+              {t('support.admin.broadcastTitle')}
+            </CenteredText>
+            <LocalizedTextInput
+              testID="support-admin-broadcast-title"
+              value={broadcastTitle}
+              onChangeText={(value) => {
+                setBroadcastTitle(value);
+                if (actionError) setActionError(null);
+              }}
+              placeholder={t('support.admin.broadcastTitlePlaceholder')}
+              placeholderTextColor={theme.textSecondary}
+              maxLength={120}
+              style={[
+                styles.input,
+                {
+                  borderColor: theme.cardBorder,
+                  color: theme.textPrimary,
+                  backgroundColor: theme.backgroundSecondary,
+                },
+              ]}
+              textAlign="center"
+            />
+            <LocalizedTextInput
+              testID="support-admin-broadcast-body"
+              value={broadcastBody}
+              onChangeText={(value) => {
+                setBroadcastBody(value);
+                if (actionError) setActionError(null);
+              }}
+              placeholder={t('support.admin.broadcastBodyPlaceholder')}
+              placeholderTextColor={theme.textSecondary}
+              maxLength={500}
+              multiline
+              style={[
+                styles.broadcastBody,
+                {
+                  borderColor: theme.cardBorder,
+                  color: theme.textPrimary,
+                  backgroundColor: theme.backgroundSecondary,
+                },
+              ]}
+            />
+            <Pressable
+              testID="support-admin-broadcast-send"
+              onPress={handleBroadcast}
+              disabled={busy}
+              style={[styles.primaryButton, { backgroundColor: theme.tint, opacity: busy ? 0.7 : 1 }]}
+            >
+              <CenteredText style={[styles.primaryButtonText, { color: theme.onTint }]}>
+                {t('support.admin.broadcastSend')}
+              </CenteredText>
+            </Pressable>
+
+            {actionError ? <CenteredText style={styles.error}>{actionError}</CenteredText> : null}
+            {broadcastStatus ? (
+              <CenteredText style={[styles.empty, { color: theme.tint }]}>{broadcastStatus}</CenteredText>
+            ) : null}
+
             <RtlView style={styles.addRow}>
               <LocalizedTextInput
                 testID="support-admin-name-input"
@@ -233,8 +343,6 @@ export function SupportersAdminModal({
                 )}
               </Pressable>
             </RtlView>
-
-            {actionError ? <CenteredText style={styles.error}>{actionError}</CenteredText> : null}
 
             <FlatList
               data={supporters}
@@ -359,11 +467,27 @@ const styles = StyleSheet.create({
     flex: 1,
     fontFamily: 'Vazirmatn-Bold',
     fontSize: Typography.ui.body,
+    textAlign: 'right',
   },
   empty: {
     fontFamily: 'Vazirmatn',
     fontSize: Typography.ui.caption,
     paddingVertical: Spacing.md,
+  },
+  sectionTitle: {
+    fontFamily: 'Vazirmatn-Bold',
+    fontSize: Typography.ui.subtitle,
+    marginTop: Spacing.sm,
+  },
+  broadcastBody: {
+    borderWidth: 1,
+    borderRadius: BorderRadius.lg,
+    minHeight: 88,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    fontFamily: 'Vazirmatn',
+    fontSize: Typography.ui.body,
+    textAlignVertical: 'top',
   },
   error: {
     color: '#c62828',

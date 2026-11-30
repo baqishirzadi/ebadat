@@ -1,7 +1,15 @@
 #!/usr/bin/env node
 
 /** Static guard rails for the Qudratullah 15-line native reader. */
-const payload = require('../data/hifz15-pages.json');
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = path.join(__dirname, '..');
+const pagesPath = path.join(ROOT, 'data', 'hifz15-pages.json');
+const structurePath = path.join(ROOT, 'data', 'hifz15-structure.json');
+const payload = require(pagesPath);
+const structure = require(structurePath);
 
 function fail(message) {
   console.error(`[verify:hifz15] FAIL: ${message}`);
@@ -14,14 +22,30 @@ if (payload.pageCount !== 610 || payload.pages.length !== 610) {
 }
 if (payload.linesPerPage !== 15) fail(`expected 15 lines per page, got ${payload.linesPerPage}`);
 
+const pageTextHash = crypto.createHash('sha256').update(fs.readFileSync(pagesPath)).digest('hex');
+if (!/^[a-f0-9]{64}$/.test(pageTextHash)) fail('unable to hash hifz15-pages.json');
+
 const ayahs = new Set();
 const surahs = new Set();
 const juzStarts = new Set();
+const pauseMarks = new Set();
+const expectedPauseMarks = new Set(Array.from({ length: 7 }, (_, index) => String.fromCodePoint(0x06D6 + index)));
+let pagesWithoutHeaderSurah = 0;
+
 for (const [index, page] of payload.pages.entries()) {
   if (page.page !== index + 1) fail(`page order breaks at index ${index}`);
   if (!Array.isArray(page.lines) || page.lines.length !== 15) fail(`page ${page.page}: expected 15 rows`);
   if (!Number.isInteger(page.juz) || page.juz < 1 || page.juz > 30) fail(`page ${page.page}: invalid juz`);
   juzStarts.add(page.juz);
+
+  const header = page.lines.find(
+    (line) =>
+      (line.type === 'surah_name' && line.surahNumber) ||
+      (line.type === 'ayah' && line.surahNumber) ||
+      (line.type === 'basmallah' && line.surahNumber),
+  );
+  if (!header?.surahNumber) pagesWithoutHeaderSurah += 1;
+
   for (const line of page.lines) {
     if (!Number.isInteger(line.line) || line.line < 1 || line.line > 15) fail(`page ${page.page}: invalid line number`);
     if (line.type === 'surah_name' && line.surahNumber) surahs.add(line.surahNumber);
@@ -29,12 +53,187 @@ for (const [index, page] of payload.pages.entries()) {
     if (!line.surahNumber || !line.ayahStart || !line.ayahEnd || line.ayahEnd < line.ayahStart) {
       fail(`page ${page.page}, row ${line.line}: invalid ayah range`);
     }
+    for (const character of line.text) {
+      if (expectedPauseMarks.has(character)) pauseMarks.add(character);
+    }
+    const markers = [...line.text.matchAll(/﴿([٠-٩]+)﴾/gu)].map((match) =>
+      [...match[1]].reduce((value, digit) => value * 10 + '٠١٢٣٤٥٦٧٨٩'.indexOf(digit), 0),
+    );
+    if (markers.some((ayah) => ayah < line.ayahStart || ayah > line.ayahEnd)) {
+      fail(`page ${page.page}, row ${line.line}: ayah marker is outside its declared range`);
+    }
+    if (markers.some((ayah, markerIndex) => markerIndex > 0 && ayah < markers[markerIndex - 1])) {
+      fail(`page ${page.page}, row ${line.line}: ayah markers are out of order`);
+    }
     for (let ayah = line.ayahStart; ayah <= line.ayahEnd; ayah += 1) ayahs.add(`${line.surahNumber}:${ayah}`);
   }
 }
+
 if (ayahs.size !== 6236) fail(`expected 6236 ayahs, got ${ayahs.size}`);
 if (surahs.size !== 114) fail(`expected 114 surah headings, got ${surahs.size}`);
 if (juzStarts.size !== 30) fail(`expected 30 juz values, got ${juzStarts.size}`);
+if (pagesWithoutHeaderSurah !== 0) {
+  fail(`expected a header surah on every page, ${pagesWithoutHeaderSurah} pages have none`);
+}
+if ([...expectedPauseMarks].some((mark) => !pauseMarks.has(mark))) {
+  fail(`Qudratullah source pause signs are missing: ${[...expectedPauseMarks].filter((mark) => !pauseMarks.has(mark)).join(' ')}`);
+}
+
 const final = payload.pages[609];
-if (!final.lines.some((line) => line.surahNumber === 114 && line.ayahEnd === 6)) fail('final page does not end at 114:6');
-console.log('[verify:hifz15] PASS: 610 pages, 15 rows/page, 30 juz, 114 surah headings, 6236 ayahs.');
+if (!final.lines.some((line) => line.surahNumber === 114 && line.ayahEnd === 6)) {
+  fail('final page does not end at 114:6');
+}
+
+if (structure.mushaf !== 'indopak-15-qudratullah') fail(`structure mushaf mismatch: ${structure.mushaf}`);
+if (!Array.isArray(structure.rukus) || structure.rukus.length !== 558) {
+  fail(`expected 558 rukus, got ${structure.rukus?.length}`);
+}
+if (!Array.isArray(structure.rubs) || structure.rubs.length !== 240) {
+  fail(`expected 240 rubs, got ${structure.rubs?.length}`);
+}
+
+const firstRuku = structure.rukus[0];
+if (firstRuku.surah !== 1 || firstRuku.startAyah !== 1 || firstRuku.endAyah !== 7) {
+  fail(`Fatiha ruku expected 1:1–1:7, got ${firstRuku.surah}:${firstRuku.startAyah}–${firstRuku.endAyah}`);
+}
+
+const juz2 = structure.rubs.find((rub) => rub.juz === 2 && rub.indexInJuz === 1);
+if (!juz2 || juz2.surah !== 2 || juz2.ayah !== 142) {
+  fail(`juz 2 start expected 2:142, got ${juz2 ? `${juz2.surah}:${juz2.ayah}` : 'missing'}`);
+}
+
+const labeled = structure.rubs.filter((rub) => rub.printedLabel);
+if (labeled.length !== 90) fail(`expected 90 labeled rubs, got ${labeled.length}`);
+for (const rub of labeled) {
+  if (!ayahs.has(`${rub.surah}:${rub.ayah}`)) {
+    fail(`labeled rub ${rub.index} ayah ${rub.surah}:${rub.ayah} missing from 15-line pages`);
+  }
+  if (rub.printedLabel === 'ثلاثة' && rub.meaning !== 'three-quarters') {
+    fail(`ثلاثة must mean three-quarters, got ${rub.meaning}`);
+  }
+}
+for (const ruku of structure.rukus) {
+  if (!ayahs.has(`${ruku.surah}:${ruku.startAyah}`) || !ayahs.has(`${ruku.surah}:${ruku.endAyah}`)) {
+    fail(`ruku ${ruku.index} boundary missing from 15-line pages`);
+  }
+}
+
+// Layout helpers: single small body scale and native gutter/pause floors.
+const bodyScalePath = path.join(ROOT, 'utils', 'hifzBodyScale.ts');
+const bodyScaleSrc = fs.readFileSync(bodyScalePath, 'utf8');
+if (!bodyScaleSrc.includes('small: 0.46')) {
+  fail('hifzBodyScale must lock to small: 0.46');
+}
+if (bodyScaleSrc.includes('medium: 0.') || bodyScaleSrc.includes('xlarge:') || bodyScaleSrc.includes('large: 0.')) {
+  fail('hifzBodyScale must only expose small');
+}
+
+const iosView = fs.readFileSync(path.join(ROOT, 'ios', 'abadt', 'Hifz16PageView.swift'), 'utf8');
+if (!iosView.includes('bodyScale = 0.46')) {
+  fail('iOS setBodyScale must clamp to 0.46');
+}
+if (!iosView.includes('blockHeight = span * rowHeight')) {
+  fail('iOS opening pages must place the real content block inside the floral band');
+}
+if (!iosView.includes('opening && line.type == "ayah"')) {
+  fail('iOS opening pages must justify ayahs edge-to-edge');
+}
+const androidView = fs.readFileSync(
+  path.join(ROOT, 'android', 'app', 'src', 'main', 'java', 'com', 'afghandev', 'ebadat', 'Hifz16PageView.kt'),
+  'utf8',
+);
+if (!iosView.includes('marksGutter: CGFloat = 34')) {
+  fail('iOS Hifz16PageView missing outer marksGutter=34');
+}
+if (!iosView.includes('onCircle ? 0.52 : 0.55') || !iosView.includes('onCircle ? 0.38 : 0.42')) {
+  fail('iOS pause scale should prefer 0.52/0.38 on ayah circles and 0.55/0.42 mid-ayah');
+}
+if (!iosView.includes('rowHeight * 1.15') || !iosView.includes('min(16, box.width * 0.52)')) {
+  fail('iOS ruku margin stack should be compact (~1.15×row, ع ≤16)');
+}
+if (!iosView.includes('ofSize: 14, weight: .semibold') || !iosView.includes('height: 21')) {
+  fail('iOS page/juz meta chrome should be ~14pt in a 21pt strip');
+}
+if (!iosView.includes('func drawInkLabel') || !iosView.includes('func ayahMarkerAfterPause')) {
+  fail('iOS must ink-place pause labels and glue pauses to ayah markers');
+}
+if (!iosView.includes('func drawRukuAinAboveCircles') || !iosView.includes('endAyah')) {
+  fail('iOS must draw ruku ع above the end-ayah circle');
+}
+if (!iosView.includes('let scale: CGFloat = 0.42') || !iosView.includes('if inkBottom - height < rowTop + 1 { continue }')) {
+  fail('iOS circle ع should be ~0.42×body and skip when there is no room');
+}
+if (!fs.readFileSync(path.join(ROOT, 'utils', 'hifz16.ts'), 'utf8').includes('endAyah: ruku.endAyah')) {
+  fail('marginMarks must pass ruku endAyah for circle placement');
+}
+if (!iosView.includes('case 0x06D9: return "لا"') || !iosView.includes('case 0x06E9: return "سجدة"')) {
+  fail('iOS missing pause labels for لا / سجدة');
+}
+if (!iosView.includes('surahHeadings')) {
+  fail('iOS must parse surahHeadings for Makki/Madani');
+}
+if (!iosView.includes('drawOpeningPlaque(line:') || !iosView.includes('آياتها \\(arabicDigits(meta.ayahCount))')) {
+  fail('iOS opening plaque must draw Makki/Madani + ayah count');
+}
+if (!iosView.includes('"الربع"') || !iosView.includes('"النصف"') || !iosView.includes('"الثلثة"')) {
+  fail('iOS rub labels should print الربع / النصف / الثلثة');
+}
+if (!iosView.includes('leftOuterPad: CGFloat = 2') || !iosView.includes('rightOuterPad: CGFloat = 4')) {
+  fail('iOS should use asymmetric outer pads (2 / 4) for a wider text column');
+}
+
+// Pause marks that only have spaces/tatweel/annotation dots before ﴿n﴾ must glue.
+{
+  const pauseRe = /[\u0614\u0615\u06D6-\u06DC\u06E9]/g;
+  const markerRe = /﴿[٠-٩۰-۹0-9]+﴾/;
+  let glueCases = 0;
+  for (const page of payload.pages) {
+    for (const line of page.lines || []) {
+      if (line.type !== 'ayah' || typeof line.text !== 'string') continue;
+      const text = line.text;
+      let m;
+      pauseRe.lastIndex = 0;
+      while ((m = pauseRe.exec(text))) {
+        const rest = text.slice(m.index + m[0].length);
+        const skipped = rest.replace(/^[\s\u0640\u06EA-\u06ED]+/, '');
+        if (markerRe.test(skipped) && skipped.search(markerRe) === 0) glueCases += 1;
+      }
+    }
+  }
+  if (glueCases < 200) {
+    fail(`expected many pause→ayah glue cases, found ${glueCases}`);
+  }
+  console.log(`[verify:hifz15] pause→ayah glue cases: ${glueCases}`);
+}
+if (!androidView.includes('marksGutterDp = 36f') || !androidView.includes('val preferred = 0.85f')) {
+  fail('Android Hifz16PageView missing marksGutterDp=36 or pause preferred=0.85');
+}
+if (!androidView.includes('val floor = 0.60f')) {
+  fail('Android pause scale floor should be 0.60');
+}
+if (!androidView.includes('0x06D9 -> "لا"') || !androidView.includes('0x06E9 -> "سجدة"')) {
+  fail('Android missing pause labels for لا / سجدة');
+}
+if (!androidView.includes('surahHeadings')) {
+  fail('Android must parse surahHeadings for Makki/Madani');
+}
+if (!androidView.includes('drawOpeningNamePlaque') || !androidView.includes('"آياتها ${toArabicNumerals(ayahCount)}"')) {
+  fail('Android opening plaque must draw Makki/Madani + ayah count');
+}
+const rnView = fs.readFileSync(path.join(ROOT, 'components', 'quran', 'Hifz16View.tsx'), 'utf8');
+if (!rnView.includes('const MARKS_GUTTER = 36') || !rnView.includes('pageWithGutter')) {
+  fail('RN Hifz16View missing outer marks gutter layout');
+}
+if (!rnView.includes('fontSize * 0.85') || !rnView.includes('fontSize * 0.6')) {
+  fail('RN PauseColumn should prefer ~0.85× body with floor ~0.6×');
+}
+if (!rnView.includes("return 'لا'") || !rnView.includes("return 'سجدة'")) {
+  fail('RN missing pause labels for لا / سجدة');
+}
+if (!rnView.includes('surahHeaderSideNote')) {
+  fail('RN surah header should show Makki/Madani side notes');
+}
+
+console.log(
+  `[verify:hifz15] PASS: 610 pages, 15 rows/page, 30 juz, 114 surah headings, 6236 ayahs, 558 rukus, 240 rubs, pagesSha256=${pageTextHash.slice(0, 12)}…`,
+);

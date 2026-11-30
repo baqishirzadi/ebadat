@@ -3,14 +3,28 @@ import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
-import { registerPushToken } from '@/utils/duaService';
+import { registerPushToken, syncUserPushMetadata } from '@/utils/duaService';
 import * as duaStorage from '@/utils/duaStorage';
+import { isAppLanguage } from '@/utils/i18n/languages';
 
 const STORAGE_KEYS = {
   PROMPT_SHOWN: '@ebadat/push_prompt_shown',
-  TOKEN_HASH: '@ebadat/push_token_hash_v2',
+  // v4 re-registers so app_language is written into user_metadata.
+  TOKEN_HASH: '@ebadat/push_token_hash_v4',
   LEGACY_PROMPT_SHOWN: '@ebadat/articles_push_prompt_shown',
+  PREFERENCES: '@ebadat/preferences',
 };
+
+async function readAppLanguage(): Promise<string | undefined> {
+  try {
+    const raw = await AsyncStorage.getItem(STORAGE_KEYS.PREFERENCES);
+    if (!raw) return undefined;
+    const parsed = JSON.parse(raw) as { appLanguage?: unknown };
+    return isAppLanguage(parsed.appLanguage) ? parsed.appLanguage : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 let registrationInFlight: Promise<void> | null = null;
 
@@ -87,7 +101,47 @@ async function registerTokenIfChanged(projectId: string): Promise<void> {
 
   if (Platform.OS !== 'ios' && Platform.OS !== 'android') return;
   const clientToken = await duaStorage.getOrCreateUserId();
-  await registerPushToken(clientToken, token.data, Platform.OS);
+  const appLanguage = await readAppLanguage();
+
+  if (Platform.OS === 'android') {
+    try {
+      await Notifications.setNotificationChannelAsync('dua-replies', {
+        name: 'Dua replies',
+        importance: Notifications.AndroidImportance.HIGH,
+        sound: 'default',
+        vibrationPattern: [0, 250, 250, 250],
+      });
+    } catch (error) {
+      if (__DEV__) {
+        console.warn('[PushRegistry] dua-replies channel failed:', error);
+      }
+    }
+  }
+
+  // Admin broadcast/article/hadith senders read user_metadata. Keep that in
+  // sync even if the legacy dua-requests register_push path fails.
+  let metadataSynced = false;
+  try {
+    await syncUserPushMetadata(clientToken, token.data, true, appLanguage);
+    metadataSynced = true;
+  } catch (error) {
+    if (__DEV__) {
+      console.warn('[PushRegistry] syncUserPushMetadata failed:', error);
+    }
+  }
+
+  try {
+    await registerPushToken(clientToken, token.data, Platform.OS, appLanguage);
+  } catch (error) {
+    if (__DEV__) {
+      console.warn('[PushRegistry] registerPushToken failed:', error);
+    }
+    // Metadata sync alone is enough for manual admin pushes.
+    if (!metadataSynced) {
+      throw error;
+    }
+  }
+
   await duaStorage.saveDeviceToken(token.data);
   await writeTokenHash(tokenHash);
 }

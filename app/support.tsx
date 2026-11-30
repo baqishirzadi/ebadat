@@ -5,7 +5,6 @@ import { Alert, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-n
 
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { RtlText } from '@/components/ui/RtlText';
-import { RtlView } from '@/components/ui/RtlView';
 import { SupporterMarquee } from '@/components/support/SupporterMarquee';
 import {
   SupportersAdminModal,
@@ -13,7 +12,15 @@ import {
 } from '@/components/support/SupportersAdminModal';
 import { BorderRadius, Spacing, Typography, type ThemeColors } from '@/constants/theme';
 import { useApp } from '@/context/AppContext';
-import { buildSupportWhatsAppUrl, SUPPORT_WHATSAPP_DISPLAY_NUMBER } from '@/constants/support';
+import {
+  buildSupportWhatsAppUrl,
+  isolateLtrPhone,
+  SADAQAH_WHATSAPP_DISPLAY_NUMBER,
+  SADAQAH_WHATSAPP_NUMBER,
+  SUPPORT_WHATSAPP_LOCAL_DISPLAY,
+  SUPPORT_WHATSAPP_NUMBER,
+} from '@/constants/support';
+import { directionStyle } from '@/utils/i18n/direction';
 import { useI18n } from '@/utils/i18n/useI18n';
 import { loadAppSupporters, type AppSupporter } from '@/utils/appSupporters';
 
@@ -27,45 +34,76 @@ interface SupportPathCardProps {
   title: string;
   body: string;
   note?: string;
-  buttonLabel: string;
+  contactName: string;
+  phoneDisplay: string;
   theme: ThemeColors;
   testID: string;
   onPress: () => void;
 }
 
-function SupportPathCard({ icon, title, body, note, buttonLabel, theme, testID, onPress }: SupportPathCardProps) {
+function SupportPathCard({
+  icon,
+  title,
+  body,
+  note,
+  contactName,
+  phoneDisplay,
+  theme,
+  testID,
+  onPress,
+}: SupportPathCardProps) {
   return (
     <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.cardBorder }]}>
       <View style={[styles.iconWrap, { backgroundColor: `${theme.tint}16` }]}>
         <MaterialIcons name={icon} size={26} color={theme.tint} />
       </View>
-      <RtlText style={[styles.cardTitle, { color: theme.text }]}>
+      <RtlText align="center" style={[styles.cardTitle, { color: theme.text }]}>
         {title}
       </RtlText>
-      <RtlText style={[styles.cardBody, { color: theme.textSecondary }]}>
+      <RtlText align="center" style={[styles.cardBody, { color: theme.textSecondary }]}>
         {body}
       </RtlText>
       {note ? (
-        <RtlText style={[styles.cardNote, { color: theme.textSecondary }]}>
+        <RtlText align="center" style={[styles.cardNote, { color: theme.textSecondary }]}>
           {note}
         </RtlText>
       ) : null}
       <Pressable
         testID={testID}
         accessibilityRole="button"
-        accessibilityLabel={buttonLabel}
+        accessibilityLabel={`${contactName} ${phoneDisplay}`}
         onPress={onPress}
         style={({ pressed }) => [
           styles.cta,
-          { backgroundColor: WHATSAPP_GREEN, opacity: pressed ? 0.84 : 1 },
+          {
+            backgroundColor: pressed ? '#1ebe57' : WHATSAPP_GREEN,
+            transform: [{ scale: pressed ? 0.98 : 1 }],
+          },
         ]}
       >
-        <RtlView style={styles.ctaContents}>
-          <FontAwesome5 name="whatsapp" size={20} color={WHATSAPP_ON} brand />
-          <RtlText wrap={false} align="center" style={[styles.ctaText, { color: WHATSAPP_ON }]}>
-            {buttonLabel}
+        <View style={styles.ctaIconBadge}>
+          <FontAwesome5 name="whatsapp" size={20} color={WHATSAPP_GREEN} brand />
+        </View>
+        <View style={styles.ctaCopy}>
+          <RtlText
+            wrap={false}
+            align="center"
+            numberOfLines={1}
+            style={[styles.ctaName, { color: WHATSAPP_ON }]}
+          >
+            {contactName}
           </RtlText>
-        </RtlView>
+          <RtlText
+            wrap={false}
+            align="center"
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.85}
+            style={[styles.ctaPhone, { color: WHATSAPP_ON }]}
+          >
+            {isolateLtrPhone(phoneDisplay)}
+          </RtlText>
+        </View>
       </Pressable>
     </View>
   );
@@ -73,7 +111,7 @@ function SupportPathCard({ icon, title, body, note, buttonLabel, theme, testID, 
 
 export default function SupportScreen() {
   const { theme } = useApp();
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const router = useRouter();
   const [supporters, setSupporters] = useState<AppSupporter[]>([]);
   const [adminStage, setAdminStage] = useState<SupportersAdminStage>('closed');
@@ -116,9 +154,9 @@ export default function SupportScreen() {
   }, [router]);
 
   const openWhatsApp = useCallback(
-    async (messageKey: SupportMessageKey) => {
+    async (messageKey: SupportMessageKey, number: string) => {
       try {
-        await Linking.openURL(buildSupportWhatsAppUrl(t(messageKey)));
+        await Linking.openURL(buildSupportWhatsAppUrl(t(messageKey), number));
       } catch {
         Alert.alert(t('support.whatsapp.errorTitle'), t('support.whatsapp.errorBody'));
       }
@@ -131,11 +169,15 @@ export default function SupportScreen() {
   }, []);
 
   return (
-    <View testID="support-screen-ready" style={[styles.screen, { backgroundColor: theme.background }]}>
+    <View
+      testID="support-screen-ready"
+      style={[styles.screen, directionStyle(language), { backgroundColor: theme.background }]}
+    >
       <Pressable onLongPress={openAdminPin} delayLongPress={650}>
         <ScreenHeader
           title={t('support.title')}
           icon="volunteer-activism"
+          variant="toolbar"
           onBack={goBack}
           testID="support-screen-header"
         />
@@ -145,7 +187,7 @@ export default function SupportScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View style={[styles.introCard, { backgroundColor: theme.backgroundSecondary, borderColor: theme.cardBorder }]}>
-          <RtlText style={[styles.intro, { color: theme.text }]}>
+          <RtlText align="center" style={[styles.intro, { color: theme.text }]}>
             {t('support.intro')}
           </RtlText>
         </View>
@@ -154,29 +196,23 @@ export default function SupportScreen() {
           icon="volunteer-activism"
           title={t('support.app.title')}
           body={t('support.app.body')}
-          note={t('support.app.consentNote')}
-          buttonLabel={t('support.app.cta')}
+          contactName={t('support.contact.app')}
+          phoneDisplay={SUPPORT_WHATSAPP_LOCAL_DISPLAY}
           theme={theme}
           testID="support-app-whatsapp-button"
-          onPress={() => void openWhatsApp('support.message.app')}
+          onPress={() => void openWhatsApp('support.message.app', SUPPORT_WHATSAPP_NUMBER)}
         />
 
         <SupportPathCard
           icon="favorite"
           title={t('support.sadaqah.title')}
           body={t('support.sadaqah.body')}
-          buttonLabel={t('support.sadaqah.cta')}
+          contactName={t('support.contact.sadaqah')}
+          phoneDisplay={SADAQAH_WHATSAPP_DISPLAY_NUMBER}
           theme={theme}
           testID="support-sadaqah-whatsapp-button"
-          onPress={() => void openWhatsApp('support.message.sadaqah')}
+          onPress={() => void openWhatsApp('support.message.sadaqah', SADAQAH_WHATSAPP_NUMBER)}
         />
-
-        <RtlView style={[styles.contact, { backgroundColor: theme.backgroundSecondary }]}>
-          <FontAwesome5 name="whatsapp" size={16} color={WHATSAPP_GREEN} brand />
-          <RtlText align="center" style={[styles.contactText, { color: theme.textSecondary }]}>
-            {t('support.contact', { phone: SUPPORT_WHATSAPP_DISPLAY_NUMBER })}
-          </RtlText>
-        </RtlView>
 
         {supporters.length > 0 ? (
           <View style={styles.supportersSection}>
@@ -211,9 +247,9 @@ const styles = StyleSheet.create({
   },
   content: {
     paddingHorizontal: Spacing.md,
-    paddingTop: Spacing.lg,
-    paddingBottom: Spacing.xxl,
-    gap: Spacing.md,
+    paddingTop: Spacing.md,
+    paddingBottom: Spacing.xl,
+    gap: Spacing.sm,
   },
   introCard: {
     borderRadius: BorderRadius.xl,
@@ -229,8 +265,9 @@ const styles = StyleSheet.create({
   card: {
     borderRadius: BorderRadius.xl,
     borderWidth: 1,
-    padding: Spacing.lg,
+    padding: Spacing.md,
     gap: Spacing.sm,
+    alignItems: 'center',
   },
   iconWrap: {
     width: 54,
@@ -244,7 +281,8 @@ const styles = StyleSheet.create({
   cardTitle: {
     fontFamily: 'Vazirmatn-Bold',
     fontSize: Typography.ui.heading,
-    lineHeight: 28,
+    lineHeight: 36,
+    paddingVertical: 2,
   },
   cardBody: {
     fontFamily: 'Vazirmatn',
@@ -258,40 +296,50 @@ const styles = StyleSheet.create({
   },
   cta: {
     width: '100%',
-    minHeight: 50,
+    minHeight: 58,
     borderRadius: BorderRadius.lg,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
     marginTop: Spacing.sm,
+    gap: Spacing.sm,
+    shadowColor: '#0b5c2e',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.22,
+    shadowRadius: 8,
+    elevation: 4,
   },
-  ctaContents: {
-    flexDirection: 'row',
+  ctaIconBadge: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: WHATSAPP_ON,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: Spacing.sm,
+    flexShrink: 0,
   },
-  ctaText: {
+  ctaCopy: {
+    flexShrink: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+  },
+  ctaName: {
+    fontFamily: 'Vazirmatn-Bold',
+    fontSize: Typography.ui.caption,
+    lineHeight: 18,
+  },
+  ctaPhone: {
     fontFamily: 'Vazirmatn-Bold',
     fontSize: Typography.ui.body,
     lineHeight: 22,
-  },
-  contact: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: BorderRadius.lg,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.md,
-    gap: Spacing.xs,
-  },
-  contactText: {
-    fontFamily: 'Vazirmatn-Bold',
-    fontSize: Typography.ui.caption,
+    writingDirection: 'ltr',
   },
   supportersSection: {
     gap: Spacing.sm,
-    marginTop: Spacing.sm,
+    marginTop: Spacing.xs,
   },
   supportersTitle: {
     fontFamily: 'Vazirmatn-Bold',

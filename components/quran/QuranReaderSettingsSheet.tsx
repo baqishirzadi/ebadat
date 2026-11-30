@@ -9,6 +9,7 @@ import { useApp } from '@/context/AppContext';
 import { getHifzFontFamily, getQuranFontFamily } from '@/hooks/useFonts';
 import { useQuranReaderSettings, type QuranLineSpacing, type QuranPageTone } from '@/hooks/useQuranReaderSettings';
 import type { UiMessageKey } from '@/utils/i18n/catalog';
+import { hifzBaseFontPt } from '@/utils/hifzBodyScale';
 import { useI18n } from '@/utils/i18n/useI18n';
 import { QuranText } from './QuranText';
 
@@ -36,11 +37,19 @@ const FONT_SAMPLE = 'بِسْمِ اللَّهِ';
 
 export function QuranReaderSettingsSheet({ visible, onClose, fixedMushaf = false }: QuranReaderSettingsSheetProps) {
   const insets = useSafeAreaInsets();
-  const { theme, state, setArabicFontSize, setHifzFont, setQuranFont, setTranslationLanguage } = useApp();
+  const {
+    theme,
+    state,
+    setArabicFontSize,
+    setHifzFont,
+    setQuranFont,
+    setTranslationLanguage,
+  } = useApp();
   const { t, isLatin } = useI18n();
   const { settings, update, tokens } = useQuranReaderSettings();
   const selectedSize = state.preferences.arabicFontSize;
   const sizeIndex = FONT_SIZES.indexOf(selectedSize);
+  const hifzPreviewPt = hifzBaseFontPt('small');
 
   const changeFontSize = (delta: number) => {
     const next = Math.max(0, Math.min(FONT_SIZES.length - 1, sizeIndex + delta));
@@ -95,8 +104,8 @@ export function QuranReaderSettingsSheet({ visible, onClose, fixedMushaf = false
                 style={{
                   color: tokens.arabic,
                   fontFamily: getHifzFontFamily(state.preferences.hifzFont),
-                  fontSize: 22,
-                  lineHeight: Math.round(22 * 2.6),
+                  fontSize: hifzPreviewPt,
+                  lineHeight: Math.round(hifzPreviewPt * 2.6),
                   width: '100%',
                   textAlign: 'center',
                   writingDirection: 'rtl',

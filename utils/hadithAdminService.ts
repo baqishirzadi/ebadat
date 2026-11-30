@@ -40,6 +40,7 @@ export interface HadithPublishResult {
   sent: number;
   failed: number;
   retryRequired?: boolean;
+  emptyAudience?: boolean;
 }
 
 let adminSession: AdminSession | null = null;
@@ -250,6 +251,7 @@ export async function createAndPublishHadith(payload: HadithAdminPayload): Promi
     sent: number;
     failed: number;
     retryRequired?: boolean;
+    emptyAudience?: boolean;
     hadith?: HadithEntryDTO;
   }>('create_and_publish_hadith', normalized as unknown as Record<string, unknown>);
 
@@ -259,6 +261,7 @@ export async function createAndPublishHadith(payload: HadithAdminPayload): Promi
     sent: Number(result.sent || 0),
     failed: Number(result.failed || 0),
     retryRequired: !!result.retryRequired,
+    emptyAudience: !!result.emptyAudience,
   };
 }
 
@@ -268,6 +271,7 @@ export async function retryHadithNotification(id: number): Promise<HadithPublish
     sent: number;
     failed: number;
     retryRequired?: boolean;
+    emptyAudience?: boolean;
     hadith?: HadithEntryDTO;
   }>('retry_hadith_notification', { id });
 
@@ -277,5 +281,6 @@ export async function retryHadithNotification(id: number): Promise<HadithPublish
     sent: Number(result.sent || 0),
     failed: Number(result.failed || 0),
     retryRequired: !!result.retryRequired,
+    emptyAudience: !!result.emptyAudience,
   };
 }

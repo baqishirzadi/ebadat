@@ -157,6 +157,8 @@ export default function DreamChatScreen() {
     isLoading,
     error,
     streamingContent,
+    quotaRemaining,
+    quotaLimit,
     isConfigured,
     sendMessage,
     retryLast,
@@ -164,6 +166,13 @@ export default function DreamChatScreen() {
     setLang,
     dismissError,
   } = useDreamInterpreter();
+  const quotaEmpty = quotaRemaining <= 0;
+  const canCompose = isConfigured && !isStreaming && !quotaEmpty;
+  const quotaLabel = quotaEmpty
+    ? copy.quotaExhausted
+    : copy.quotaRemaining
+        .replace('{remaining}', String(quotaRemaining))
+        .replace('{limit}', String(quotaLimit));
 
   useEffect(() => {
     const lang =
@@ -254,17 +263,17 @@ export default function DreamChatScreen() {
 
   const handleSend = useCallback(async () => {
     const text = input.trim();
-    if (!text || isStreaming) return;
+    if (!text || isStreaming || quotaEmpty) return;
     setInput('');
     await sendMessage(text);
-  }, [input, isStreaming, sendMessage]);
+  }, [input, isStreaming, quotaEmpty, sendMessage]);
 
   const handleStarterSelect = useCallback(
     (question: string) => {
-      if (isStreaming || !isConfigured) return;
+      if (!canCompose) return;
       void sendMessage(question);
     },
-    [isConfigured, isStreaming, sendMessage],
+    [canCompose, sendMessage],
   );
 
   const handleClear = useCallback(() => {
@@ -354,7 +363,7 @@ export default function DreamChatScreen() {
             ListEmptyComponent={
               <StarterChips
                 theme={theme}
-                disabled={isStreaming || !isConfigured}
+                disabled={!canCompose}
                 copy={copy}
                 onSelect={handleStarterSelect}
               />
@@ -379,6 +388,12 @@ export default function DreamChatScreen() {
 
       <RtlText align="center" style={[styles.footerDisclaimer, { color: theme.textSecondary }]}>
         {copy.disclaimer}
+      </RtlText>
+      <RtlText
+        align="center"
+        style={[styles.quotaHint, { color: quotaEmpty ? theme.warning : theme.textSecondary }]}
+      >
+        {quotaLabel}
       </RtlText>
 
       <View
@@ -420,7 +435,7 @@ export default function DreamChatScreen() {
             placeholderTextColor={theme.textSecondary}
             multiline
             maxLength={DREAM_INPUT_MAX_LENGTH}
-            editable={!isStreaming && isConfigured}
+            editable={canCompose}
             underlineColorAndroid="transparent"
             selectionColor={theme.tint}
             cursorColor={theme.tint}
@@ -430,11 +445,11 @@ export default function DreamChatScreen() {
         ) : null}
         <Pressable
           onPress={() => void handleSend()}
-          disabled={!input.trim() || isStreaming || !isConfigured}
+          disabled={!input.trim() || !canCompose}
           style={[
             styles.sendButton,
             { backgroundColor: theme.tint },
-            (!input.trim() || isStreaming || !isConfigured) && styles.sendButtonDisabled,
+            (!input.trim() || !canCompose) && styles.sendButtonDisabled,
           ]}
         >
           {isStreaming ? (
@@ -471,7 +486,7 @@ export default function DreamChatScreen() {
             placeholderTextColor={theme.textSecondary}
             multiline
             maxLength={DREAM_INPUT_MAX_LENGTH}
-            editable={!isStreaming && isConfigured}
+            editable={canCompose}
             underlineColorAndroid="transparent"
             selectionColor={theme.tint}
             cursorColor={theme.tint}
@@ -636,6 +651,11 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.xs,
+  },
+  quotaHint: {
+    ...persianCaptionText,
+    paddingHorizontal: Spacing.md,
+    paddingBottom: Spacing.xs,
   },
   composer: {
     flexDirection: 'row',

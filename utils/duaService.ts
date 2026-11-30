@@ -21,10 +21,13 @@ type DuaApiRequest = {
   category?: string | null;
   gender?: string | null;
   responder?: string | null;
+  responder_id?: string | null;
   responder_name?: string | null;
   message?: string | null;
   reply?: string | null;
+  response?: string | null;
   replied_at?: string | null;
+  answered_at?: string | null;
   status?: string | null;
   created_at?: string | null;
 };
@@ -90,9 +93,17 @@ function normalizeStatus(value: unknown): RequestStatus {
 }
 
 function rowToRequest(row: DuaApiRequest, clientToken: string): DuaRequest {
-  const responderIdValue = typeof row.responder === 'string' ? row.responder : '';
+  const responderIdValue =
+    (typeof row.responder === 'string' && row.responder) ||
+    (typeof row.responder_id === 'string' && row.responder_id) ||
+    '';
   const responder = getResponder(responderIdValue);
   const createdAt = row.created_at ? new Date(row.created_at) : new Date();
+  const replyText =
+    (typeof row.reply === 'string' && row.reply) ||
+    (typeof row.response === 'string' && row.response) ||
+    undefined;
+  const answeredRaw = row.replied_at || row.answered_at || undefined;
   return {
     id: row.id,
     userId: clientToken,
@@ -104,8 +115,8 @@ function rowToRequest(row: DuaApiRequest, clientToken: string): DuaRequest {
     responderName: row.responder_name || responder?.nameDari || undefined,
     status: normalizeStatus(row.status),
     createdAt: Number.isNaN(createdAt.getTime()) ? new Date() : createdAt,
-    answeredAt: row.replied_at ? new Date(row.replied_at) : undefined,
-    response: row.reply || undefined,
+    answeredAt: answeredRaw ? new Date(answeredRaw) : undefined,
+    response: replyText,
   };
 }
 
@@ -174,14 +185,9 @@ async function createRemoteRequest(
 
   if (matched) return matched;
 
-  // The create request was acknowledged, so keep it locally without queueing a duplicate.
-  return {
-    ...request,
-    userId: clientToken,
-    id: `accepted_${createdAt.getTime()}`,
-    status: 'pending',
-    createdAt,
-  };
+  // Server acknowledged create but did not return a resolvable row — keep a
+  // pending offline copy so sync can retry instead of a fake accepted_* id.
+  throw new Error('DUA_CREATE_UNRESOLVED');
 }
 
 async function saveOfflineRequest(
@@ -221,7 +227,12 @@ export async function submitRequest(
     await duaStorage.cacheRequest(submitted);
     return submitted;
   } catch (error) {
-    if (isNetworkError(error) || !(await hasNetwork())) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (
+      isNetworkError(error) ||
+      !(await hasNetwork()) ||
+      message === 'DUA_CREATE_UNRESOLVED'
+    ) {
       return saveOfflineRequest(normalizedRequest, clientToken);
     }
     throw error;
@@ -282,6 +293,7 @@ export async function registerPushToken(
   clientToken: string,
   pushToken: string,
   platform: 'ios' | 'android',
+  appLanguage?: string,
 ): Promise<void> {
   if (!isAvailable() || !(await hasNetwork())) throw new Error('DUA_PUSH_REGISTRATION_OFFLINE');
   await callDuaRequests({
@@ -289,7 +301,51 @@ export async function registerPushToken(
     client_token: clientToken,
     push_token: pushToken,
     platform,
+    app_language: appLanguage || null,
   });
+}
+
+/**
+ * Writes the Expo push token into user_metadata so article/hadith/broadcast
+ * admin senders can find opted-in devices.
+ */
+export async function syncUserPushMetadata(
+  userId: string,
+  deviceToken: string,
+  notificationEnabled = true,
+  appLanguage?: string,
+): Promise<void> {
+  if (!isSupabaseConfigured() || !(await hasNetwork())) {
+    throw new Error('DUA_PUSH_METADATA_OFFLINE');
+  }
+
+  const baseUrl = getSupabaseUrl();
+  if (!baseUrl) throw new Error('DUA_CLIENT_URL_MISSING');
+
+  const url = `${baseUrl}/functions/v1/dua-client`;
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: getSupabaseRequestHeaders(url),
+    body: JSON.stringify({
+      action: 'metadata',
+      user_id: userId,
+      device_token: deviceToken,
+      notification_enabled: notificationEnabled,
+      app_language: appLanguage || null,
+    }),
+  });
+
+  const text = await response.text().catch(() => '');
+  if (!response.ok) {
+    let message = text;
+    try {
+      const parsed = JSON.parse(text) as { error?: string; message?: string };
+      message = parsed.message || parsed.error || text;
+    } catch {
+      // Keep the response text when the function did not return JSON.
+    }
+    throw new Error(message || `DUA_CLIENT_HTTP_${response.status}`);
+  }
 }
 
 /** Sync queued offline submissions without discarding rate limited requests. */

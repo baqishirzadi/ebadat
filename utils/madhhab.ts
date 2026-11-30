@@ -6,13 +6,16 @@
 
 import type { AppLanguage } from '@/types/quran';
 
-export const MADHHAB_KEYS = ['hanafi', 'shafii', 'maliki', 'hanbali', 'ahl_hadith'] as const;
+export const MADHHAB_KEYS = ['hanafi', 'shafii', 'maliki', 'hanbali'] as const;
 
 export type MadhhabKey = (typeof MADHHAB_KEYS)[number];
 
 export const DEFAULT_MADHHAB: MadhhabKey = 'hanafi';
 
 export const MADHHAB_STORAGE_KEY = '@ebadat/madhhab';
+
+/** Retired school — migrated to Hanafi on hydrate. */
+export const RETIRED_AHL_HADITH = 'ahl_hadith';
 
 type MadhhabCopy = Record<AppLanguage, string>;
 
@@ -21,7 +24,6 @@ const OPTION_LABELS: Record<MadhhabKey, MadhhabCopy> = {
   shafii: { dari: 'شافعی', pashto: 'شافعي', english: "Shafi'i", arabic: 'الشافعي', turkish: 'Şafii' },
   maliki: { dari: 'مالکی', pashto: 'مالکي', english: 'Maliki', arabic: 'المالكي', turkish: 'Maliki' },
   hanbali: { dari: 'حنبلی', pashto: 'حنبلي', english: 'Hanbali', arabic: 'الحنبلي', turkish: 'Hanbeli' },
-  ahl_hadith: { dari: 'اهل حدیث', pashto: 'اهل حدیث', english: 'Ahl al-Hadith', arabic: 'أهل الحديث', turkish: 'Ehl-i Hadis' },
 };
 
 /** Titles for schools other than Hanafi. Hanafi keeps the existing app strings. */
@@ -47,13 +49,6 @@ const MUFTI_TITLES: Record<Exclude<MadhhabKey, 'hanafi'>, MadhhabCopy> = {
     arabic: 'المفتي الذكي الحنبلي',
     turkish: 'Akıllı Hanbeli Müftü',
   },
-  ahl_hadith: {
-    dari: 'مفتی هوشمند اهل حدیث',
-    pashto: 'د اهل حدیثو هوښیار مفتي',
-    english: 'Smart Ahl al-Hadith Mufti',
-    arabic: 'المفتي الذكي لأهل الحديث',
-    turkish: 'Akıllı Ehl-i Hadis Müftü',
-  },
 };
 
 let active: MadhhabKey = DEFAULT_MADHHAB;
@@ -66,6 +61,7 @@ export function isHanafiMadhhab(
 }
 
 export function parseMadhhab(value: unknown): MadhhabKey {
+  if (value === RETIRED_AHL_HADITH) return DEFAULT_MADHHAB;
   if (typeof value === 'string' && (MADHHAB_KEYS as readonly string[]).includes(value)) {
     return value as MadhhabKey;
   }

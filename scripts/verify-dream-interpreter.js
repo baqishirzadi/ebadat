@@ -30,15 +30,25 @@ for (const marker of [
   'sanitizeDreamMessages',
   'stripDreamMarkdown',
   '402',
-  'سرویس موقتاً در دسترس نیست',
+  'copy.unavailable',
 ]) {
   if (!client.includes(marker)) fail(`dreamInterpreter client is missing ${marker}`);
 }
 
-if (!client.includes('slice(-MAX_MESSAGES)') && !client.includes('MAX_MESSAGES = 24')) {
+if (!copy.includes('سرویس موقتاً در دسترس نیست')) {
+  fail('Dream copy must include 402 unavailable text');
+}
+if (!copy.includes('quotaExhausted') || !copy.includes('quotaRemaining')) {
+  fail('Dream copy must include daily quota strings');
+}
+if (!hook.includes("tryConsumeAiDailyQuota('dream')")) {
+  fail('Dream hook must enforce daily quota');
+}
+
+if (!client.includes('slice(-MAX_MESSAGES)') && !client.includes('MAX_MESSAGES = 10')) {
   fail('API history cap is missing');
 }
-if (!client.includes('MAX_MESSAGES = 24')) fail('Client must cap history at 24 messages');
+if (!client.includes('MAX_MESSAGES = 10')) fail('Client must cap history at 10 messages');
 if (client.includes('Speech') || client.includes('expo-speech') || client.includes('voice')) {
   fail('Dream interpreter client must not include voice/audio APIs');
 }

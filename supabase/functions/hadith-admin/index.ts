@@ -167,7 +167,8 @@ async function sendExpoBroadcast(params: {
   );
 
   if (uniqueTokens.length === 0) {
-    return { sent: 0, failed: 0, requestFailed: false };
+    // Keep notification_sent false so admin can retry once devices register.
+    return { sent: 0, failed: 0, requestFailed: true };
   }
 
   let sent = 0;
@@ -406,7 +407,8 @@ serve(async (req) => {
         pushResult = { sent: 0, failed: tokens.length, requestFailed: true };
       }
 
-      if (!pushResult.requestFailed) {
+      const markedSent = !pushResult.requestFailed && pushResult.sent > 0;
+      if (markedSent) {
         await supabase
           .from("hadith_entries")
           .update({ notification_sent: true, notification_sent_at: new Date().toISOString() })
@@ -418,7 +420,8 @@ serve(async (req) => {
         published: true,
         sent: pushResult.sent,
         failed: pushResult.failed,
-        retryRequired: pushResult.requestFailed,
+        emptyAudience: tokens.length === 0,
+        retryRequired: !markedSent,
       });
     }
 
@@ -459,7 +462,8 @@ serve(async (req) => {
         pushResult = { sent: 0, failed: tokens.length, requestFailed: true };
       }
 
-      if (!pushResult.requestFailed) {
+      const markedSent = !pushResult.requestFailed && pushResult.sent > 0;
+      if (markedSent) {
         await supabase
           .from("hadith_entries")
           .update({ notification_sent: true, notification_sent_at: new Date().toISOString() })
@@ -471,7 +475,8 @@ serve(async (req) => {
         published: true,
         sent: pushResult.sent,
         failed: pushResult.failed,
-        retryRequired: pushResult.requestFailed,
+        emptyAudience: tokens.length === 0,
+        retryRequired: !markedSent,
       });
     }
 

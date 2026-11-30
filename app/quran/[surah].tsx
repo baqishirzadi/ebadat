@@ -16,9 +16,16 @@ import { useApp } from '@/context/AppContext';
 import { useQuranData } from '@/hooks/useQuranData';
 import { pinSurahInCache } from '@/hooks/useSurahData';
 import { getQuranFontFamily } from '@/hooks/useFonts';
-import { MushafView, AudioPlayer, Hifz16View, QuranDownloadCard } from '@/components/quran';
+import { MushafView, AudioPlayer, Hifz16View, QuranDownloadCard, TafsirView } from '@/components/quran';
+import type { QuranReadingMode } from '@/types/quran';
 import audioManager, { getQuranPlaybackErrorMessage } from '@/utils/quranAudio';
-import { findHifzPageForAyah, getHifzPage, getHifzSurahStartPage, HIFZ16_PAGE_COUNT } from '@/utils/hifz16';
+import {
+  findHifzPageForAyah,
+  getHifzPage,
+  getHifzSurahStartPage,
+  HIFZ16_PAGE_COUNT,
+  pageHeaderSurah,
+} from '@/utils/hifz16';
 import {
   getDownloadManifest,
   getDownloadManifestKey,
@@ -64,11 +71,16 @@ export default function QuranReaderScreen() {
   const router = useRouter();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
-  const { theme, state, setHifz16Line } = useApp();
+  const { theme, state, setQuranReadingMode } = useApp();
   const { t, n, language } = useI18n();
   const { getSurah } = useQuranData();
   const quranFontFamily = getQuranFontFamily(state.preferences.quranFont);
-  const hifz16Line = state.preferences.hifz16Line;
+  const readingMode: QuranReadingMode = state.preferences.quranReadingMode ?? (
+    state.preferences.hifz16Line ? 'hifz15' : 'translation'
+  );
+  const hifz16Line = readingMode === 'hifz15';
+  const isTafsirMode = readingMode === 'tafsir';
+  const isTranslationMode = readingMode === 'translation';
   const backIcon = backIconName(language);
   const nextSurahIcon = forwardChevronName(language);
   const prevSurahIcon = isRtlLanguage(language) ? 'chevron-right' : 'chevron-left';
@@ -111,6 +123,7 @@ export default function QuranReaderScreen() {
   const [hifzVisibleSurah, setHifzVisibleSurah] = useState(surahNumber);
   const [hifzVisibleAyah, setHifzVisibleAyah] = useState(initialAyah);
   const [translationVisibleAyah, setTranslationVisibleAyah] = useState(initialAyah);
+  const [tafsirVisibleAyah, setTafsirVisibleAyah] = useState(initialAyah);
   const [hifzVisiblePage, setHifzVisiblePage] = useState<number | null>(() =>
     requestedHifzPage ?? findHifzPageForAyah(surahNumber, initialAyah),
   );
@@ -121,7 +134,23 @@ export default function QuranReaderScreen() {
   // Surah whose recitation this screen started. Playback of that surah keeps
   // the highlight and the player even after a swipe leaves the route surah.
   const followedPlaybackSurahRef = useRef<number | null>(null);
-  const headerSurahNumber = hifz16Line ? hifzVisibleSurah : surahNumber;
+  /** True while setParams echoes the settled hifz page — do not rewind the pager. */
+  const hifzRouteEchoRef = useRef(false);
+  const hifzPageNumber = hifzVisiblePage ?? findHifzPageForAyah(hifzVisibleSurah, hifzVisibleAyah);
+  const headerSurahNumber = useMemo(() => {
+    if (!hifz16Line || hifzOnDedication || hifzOnKhatm || hifzOnCredits) return surahNumber;
+    if (hifzPageNumber == null) return hifzVisibleSurah;
+    const page = getHifzPage(hifzPageNumber);
+    return page ? pageHeaderSurah(page) ?? hifzVisibleSurah : hifzVisibleSurah;
+  }, [
+    hifz16Line,
+    hifzOnCredits,
+    hifzOnDedication,
+    hifzOnKhatm,
+    hifzPageNumber,
+    hifzVisibleSurah,
+    surahNumber,
+  ]);
   const surahNameData = getSurahName(headerSurahNumber);
 
   const onHifzVisiblePosition = useCallback((nextSurah: number, ayah: number, page?: number) => {
@@ -149,12 +178,44 @@ export default function QuranReaderScreen() {
     setHifzVisibleSurah(nextSurah);
     setHifzVisibleAyah(ayah);
     if (typeof page === 'number' && page > 0) setHifzVisiblePage(page);
-  }, []);
+
+    // Keep the route aligned with the settled page. Prefer the page-header
+    // surah for identity; keep the dock/playback ayah when audio is active.
+    if (typeof page === 'number' && page > 0) {
+      const pageData = getHifzPage(page);
+      const header = pageData ? pageHeaderSurah(pageData) : null;
+      const playing = audioManager.getPlaybackSnapshot();
+      const audioFollows =
+        playing.isActive &&
+        playing.surah > 0 &&
+        playing.ayah > 0 &&
+        (playing.surah === nextSurah || playing.surah === followedPlaybackSurahRef.current);
+      const routeSurah = audioFollows ? playing.surah : (header ?? nextSurah);
+      const routeAyah = audioFollows ? playing.ayah : ayah;
+      if (
+        routeSurah !== surahNumber ||
+        String(routeAyah) !== String(initialAyah) ||
+        String(page) !== String(requestedHifzPage ?? '')
+      ) {
+        hifzRouteEchoRef.current = true;
+        router.setParams({
+          surah: String(routeSurah),
+          ayah: String(routeAyah),
+          hifzPage: String(page),
+        });
+      }
+    }
+  }, [initialAyah, requestedHifzPage, router, surahNumber]);
 
   useEffect(() => {
+    if (hifzRouteEchoRef.current) {
+      hifzRouteEchoRef.current = false;
+      return;
+    }
     setHifzVisibleSurah(surahNumber);
     setHifzVisibleAyah(initialAyah);
     setTranslationVisibleAyah(initialAyah);
+    setTafsirVisibleAyah(initialAyah);
     setHifzVisiblePage(requestedHifzPage ?? findHifzPageForAyah(surahNumber, initialAyah));
     setHifzOnDedication(false);
     setHifzOnKhatm(false);
@@ -196,13 +257,12 @@ export default function QuranReaderScreen() {
   const [downloadBadgeNonce, setDownloadBadgeNonce] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
-  const downloadSurahNumber = (hifz16Line ? hifzVisibleSurah : surahNumber) || surahNumber;
+  const downloadSurahNumber = (hifz16Line ? headerSurahNumber : surahNumber) || surahNumber;
   const downloadSurahMeta = getSurahName(downloadSurahNumber);
   const surahScope = useMemo(
     () => getSurahDownloadScope(downloadSurahNumber, downloadSurahMeta?.ayahCount),
     [downloadSurahMeta?.ayahCount, downloadSurahNumber],
   );
-  const hifzPageNumber = hifzVisiblePage ?? findHifzPageForAyah(hifzVisibleSurah, hifzVisibleAyah);
   const hifzJuz = hifz16Line && !hifzOnDedication && hifzPageNumber
     ? getHifzPage(hifzPageNumber)?.juz ?? null
     : null;
@@ -260,7 +320,7 @@ export default function QuranReaderScreen() {
     // Translation keeps the opened surah. Playing a different surah must not
     // rewrite this route, or picking another item from the list snaps back.
     if (!hifzFollows && !isMatchingSurah) {
-      if (!hifz16Line && hasAudioPosition) {
+      if ((isTranslationMode || isTafsirMode) && hasAudioPosition) {
         setCurrentlyPlaying({ surah: snapshot.surah, ayah: snapshot.ayah });
         setShowAudioPlayer(true);
         setIsPlaying(snapshot.isPlaying);
@@ -279,10 +339,14 @@ export default function QuranReaderScreen() {
     ));
     setShowAudioPlayer(true);
     setIsPlaying(snapshot.isPlaying);
-  }, [hifz16Line, isFollowedSurah, surahNumber]);
+  }, [hifz16Line, isFollowedSurah, isTafsirMode, isTranslationMode, surahNumber]);
 
   const handleTranslationPositionChange = useCallback((nextSurah: number, nextAyah: number) => {
     if (nextSurah === surahNumber && nextAyah > 0) setTranslationVisibleAyah(nextAyah);
+  }, [surahNumber]);
+
+  const handleTafsirPositionChange = useCallback((nextSurah: number, nextAyah: number) => {
+    if (nextSurah === surahNumber && nextAyah > 0) setTafsirVisibleAyah(nextAyah);
   }, [surahNumber]);
 
   useEffect(() => {
@@ -548,6 +612,14 @@ export default function QuranReaderScreen() {
         isPlaying: false,
       };
     }
+    if (isTafsirMode) {
+      return {
+        surah: surahNumber,
+        ayah: Math.max(1, tafsirVisibleAyah),
+        audioFollowed: false,
+        isPlaying: false,
+      };
+    }
     return {
       surah: surahNumber,
       ayah: Math.max(1, translationVisibleAyah),
@@ -559,18 +631,13 @@ export default function QuranReaderScreen() {
     hifzVisibleAyah,
     hifzVisibleSurah,
     isFollowedSurah,
+    isTafsirMode,
     surahNumber,
+    tafsirVisibleAyah,
     translationVisibleAyah,
   ]);
 
-  const switchToTranslation = useCallback(() => {
-    if (!hifz16Line) return;
-    const target = resolveModeSwitchTarget();
-    setCurrentlyPlaying(target.audioFollowed ? { surah: target.surah, ayah: target.ayah } : null);
-    setIsPlaying(target.audioFollowed && target.isPlaying);
-    setShowAudioPlayer(target.audioFollowed);
-    setForcedHifz(null);
-    setHifz16Line(false);
+  const applyScrollModeRoute = useCallback((target: { surah: number; ayah: number }) => {
     router.setParams({
       surah: String(target.surah),
       ayah: String(target.ayah),
@@ -578,7 +645,47 @@ export default function QuranReaderScreen() {
       jumpToken: `mode-${target.surah}-${target.ayah}-${Date.now()}`,
       hifzPage: undefined,
     });
-  }, [hifz16Line, resolveModeSwitchTarget, router, setHifz16Line]);
+  }, [router]);
+
+  const switchToTranslation = useCallback(() => {
+    if (isTranslationMode) return;
+    const target = resolveModeSwitchTarget();
+    setCurrentlyPlaying(target.audioFollowed ? { surah: target.surah, ayah: target.ayah } : null);
+    setIsPlaying(target.audioFollowed && target.isPlaying);
+    setShowAudioPlayer(target.audioFollowed);
+    setForcedHifz(null);
+    setQuranReadingMode('translation');
+    applyScrollModeRoute(target);
+  }, [applyScrollModeRoute, isTranslationMode, resolveModeSwitchTarget, setQuranReadingMode]);
+
+  const switchToTafsir = useCallback(() => {
+    if (isTafsirMode) return;
+    const target = resolveModeSwitchTarget();
+    setCurrentlyPlaying(target.audioFollowed ? { surah: target.surah, ayah: target.ayah } : null);
+    setIsPlaying(target.audioFollowed && target.isPlaying);
+    setShowAudioPlayer(target.audioFollowed);
+    setForcedHifz(null);
+    setTafsirVisibleAyah(target.ayah);
+    setQuranReadingMode('tafsir');
+    applyScrollModeRoute(target);
+  }, [applyScrollModeRoute, isTafsirMode, resolveModeSwitchTarget, setQuranReadingMode]);
+
+  /** One-tap bridge from a translation row into tafsir for that exact ayah. */
+  const openTafsirForAyah = useCallback((targetSurah: number, targetAyah: number) => {
+    const ayah = Math.max(1, targetAyah);
+    const snapshot = audioManager.getPlaybackSnapshot();
+    const audioFollowed = snapshot.isActive
+      && snapshot.scopeType != null
+      && snapshot.surah === targetSurah
+      && snapshot.ayah === ayah;
+    setCurrentlyPlaying(audioFollowed ? { surah: targetSurah, ayah } : null);
+    setIsPlaying(audioFollowed && snapshot.isPlaying);
+    setShowAudioPlayer(audioFollowed);
+    setForcedHifz(null);
+    setTafsirVisibleAyah(ayah);
+    setQuranReadingMode('tafsir');
+    applyScrollModeRoute({ surah: targetSurah, ayah });
+  }, [applyScrollModeRoute, setQuranReadingMode]);
 
   const switchToHifz16 = useCallback(() => {
     if (hifz16Line) return;
@@ -591,13 +698,13 @@ export default function QuranReaderScreen() {
     // Set the page before flipping the view so Hifz16 never mounts on a stale
     // URL hifzPage (index 0 used to be mushaf page 548).
     setForcedHifz({ page: targetPage, surah: target.surah, ayah: target.ayah });
-    setHifz16Line(true);
+    setQuranReadingMode('hifz15');
     router.setParams({
       surah: String(target.surah),
       ayah: String(target.ayah),
       hifzPage: String(targetPage),
     });
-  }, [hifz16Line, resolveModeSwitchTarget, router, setHifz16Line]);
+  }, [hifz16Line, resolveModeSwitchTarget, router, setQuranReadingMode]);
 
   const surahName = hifz16Line && hifzOnDedication
     ? t('quran.hifz.dedicationTitle')
@@ -680,50 +787,55 @@ export default function QuranReaderScreen() {
             <MaterialIcons name={surahDownloaded ? 'check-circle' : 'download'} size={20} color={readerTokens.accent} />
           </Pressable>
           <View style={[styles.modeSwitch, { borderColor: readerTokens.border }]}>
-            <Pressable
-              testID="quran-reader-translation"
-              accessibilityLabel={t('quran.reading.translation')}
-              accessibilityState={{ selected: !hifz16Line }}
-              onPress={switchToTranslation}
-              hitSlop={4}
-              style={[
-                styles.modeSegment,
-                !hifz16Line && [styles.modeSegmentActive, { backgroundColor: readerTokens.surface }],
-              ]}
-            >
-              <LocalizedText
+            {([
+              {
+                id: 'hifz15' as const,
+                testID: 'quran-reader-hifz16',
+                label: t('quran.reading.hifz16.chip'),
+                selected: hifz16Line,
+                onPress: switchToHifz16,
+              },
+              {
+                id: 'translation' as const,
+                testID: 'quran-reader-translation',
+                label: t('quran.reading.translation'),
+                selected: isTranslationMode,
+                onPress: switchToTranslation,
+              },
+              {
+                id: 'tafsir' as const,
+                testID: 'quran-reader-tafsir',
+                label: t('quran.reading.tafsir.chip'),
+                selected: isTafsirMode,
+                onPress: switchToTafsir,
+              },
+            ]).map((segment) => (
+              <Pressable
+                key={segment.id}
+                testID={segment.testID}
+                accessibilityLabel={segment.label}
+                accessibilityState={{ selected: segment.selected }}
+                onPress={segment.onPress}
+                hitSlop={4}
                 style={[
-                  styles.modeSegmentText,
-                  { color: !hifz16Line ? readerTokens.accent : readerTokens.textSecondary },
-                  !hifz16Line && styles.modeSegmentTextActive,
+                  styles.modeSegment,
+                  segment.selected && [styles.modeSegmentActive, { backgroundColor: readerTokens.surface }],
                 ]}
-                numberOfLines={1}
               >
-                {t('quran.reading.translation')}
-              </LocalizedText>
-            </Pressable>
-            <Pressable
-              testID="quran-reader-hifz16"
-              accessibilityLabel={t('quran.reading.hifz16')}
-              accessibilityState={{ selected: hifz16Line }}
-              onPress={switchToHifz16}
-              hitSlop={4}
-              style={[
-                styles.modeSegment,
-                hifz16Line && [styles.modeSegmentActive, { backgroundColor: readerTokens.surface }],
-              ]}
-            >
-              <LocalizedText
-                style={[
-                  styles.modeSegmentText,
-                  { color: hifz16Line ? readerTokens.accent : readerTokens.textSecondary },
-                  hifz16Line && styles.modeSegmentTextActive,
-                ]}
-                numberOfLines={1}
-              >
-                {t('quran.reading.hifz16.chip')}
-              </LocalizedText>
-            </Pressable>
+                <LocalizedText
+                  style={[
+                    styles.modeSegmentText,
+                    { color: segment.selected ? readerTokens.accent : readerTokens.textSecondary },
+                    segment.selected && styles.modeSegmentTextActive,
+                  ]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.7}
+                >
+                  {segment.label}
+                </LocalizedText>
+              </Pressable>
+            ))}
           </View>
           <Pressable testID="quran-reader-settings" onPress={() => setSettingsOpen(true)} hitSlop={8}>
             <MaterialIcons name="tune" size={22} color={readerTokens.accent} />
@@ -773,6 +885,21 @@ export default function QuranReaderScreen() {
           onVisiblePositionChange={onHifzVisiblePosition}
           onSettingsPress={() => setSettingsOpen(true)}
         />
+      ) : isTafsirMode ? (
+        <TafsirView
+          key={`tafsir-${surahNumber}-${initialAyah}-${normalizedJumpToken ?? 'default'}`}
+          surahNumber={surahNumber}
+          initialAyah={initialAyah}
+          jumpToken={normalizedJumpToken}
+          onPlayAyah={handlePlayAyah}
+          onAyahChange={handleTafsirPositionChange}
+          onSwitchToTranslation={switchToTranslation}
+          onSwitchToHifz15={switchToHifz16}
+          activePlayingAyah={activeAyahNumber}
+          contentPaddingTop={contentPaddingTop}
+          contentPaddingBottom={contentPaddingBottom}
+          readerTokens={readerTokens}
+        />
       ) : (
         <MushafView
           key={`mushaf-${surahNumber}-${initialAyah}-${normalizedJumpToken ?? 'default'}`}
@@ -782,6 +909,7 @@ export default function QuranReaderScreen() {
           jumpToken={normalizedJumpToken}
           resumeSource={normalizedResumeSource === 'notification' ? 'notification' : undefined}
           onPlayAyah={handlePlayAyah}
+          onOpenTafsir={openTafsirForAyah}
           onAyahChange={handleTranslationPositionChange}
           onSettingsPress={() => setSettingsOpen(true)}
           activePlayingAyah={activeAyahNumber}
@@ -910,7 +1038,7 @@ const styles = StyleSheet.create({
   },
   modeSegment: {
     minHeight: 26,
-    paddingHorizontal: 7,
+    paddingHorizontal: 5,
     borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
@@ -920,7 +1048,7 @@ const styles = StyleSheet.create({
   },
   modeSegmentText: {
     fontFamily: 'Vazirmatn-Bold',
-    fontSize: 11,
+    fontSize: 10,
   },
   modeSegmentTextActive: {
     fontWeight: '700',

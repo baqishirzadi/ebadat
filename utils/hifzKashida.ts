@@ -105,7 +105,7 @@ export function hifzFaceMetrics(face: string | undefined): HifzFaceMetrics {
   return face === 'scheherazade' ? HIFZ_FACE_METRICS.scheherazade : HIFZ_FACE_METRICS.amiriQuran;
 }
 
-const PAUSE_MARK_RE = /[\u0614\u0615\u06D6-\u06DC]/;
+const PAUSE_MARK_RE = /[\u0614\u0615\u06D6-\u06DC\u06E9]/;
 const ALEF_AFTER_LAM = new Set(['ا', 'أ', 'إ', 'آ', 'ٱ']);
 
 export function parseAyahMarkerDigits(digits: string): number {
@@ -366,7 +366,7 @@ export type MushafPiece =
 export function splitPausePieces(text: string): MushafPiece[] {
   if (!text) return [];
   const pieces: MushafPiece[] = [];
-  const cluster = /[\u0614\u0615\u06D6-\u06DC]+/g;
+  const cluster = /[\u0614\u0615\u06D6-\u06DC\u06E9]+/g;
   let last = 0;
   let match: RegExpExecArray | null;
   while ((match = cluster.exec(text)) != null) {
@@ -383,7 +383,7 @@ export function splitPausePieces(text: string): MushafPiece[] {
 
 export function pauseColumnCount(text: string): number {
   if (!text) return 0;
-  const matches = text.match(/[\u0614\u0615\u06D6-\u06DC]+/g);
+  const matches = text.match(/[\u0614\u0615\u06D6-\u06DC\u06E9]+/g);
   return matches ? matches.length : 0;
 }
 

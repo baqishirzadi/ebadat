@@ -155,7 +155,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     width: '100%',
-    minHeight: 44,
+    minHeight: 48,
   },
   toolbarSide: {
     width: 44,
@@ -165,7 +165,10 @@ const styles = StyleSheet.create({
   toolbarCenter: {
     flex: 1,
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 2,
+    paddingVertical: 2,
+    overflow: 'visible',
   },
   backButton: {
     padding: Spacing.xs,
@@ -194,6 +197,8 @@ const styles = StyleSheet.create({
     fontFamily: 'Vazirmatn-Bold',
     color: '#fff',
     marginTop: Spacing.xs,
+    lineHeight: 34,
+    paddingVertical: 2,
   },
   heroTitle: {
     marginTop: Spacing.sm,

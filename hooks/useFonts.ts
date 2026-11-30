@@ -41,6 +41,10 @@ export function getDariFontFamily(fontKey: DariFontFamily): string {
   return DariFonts[fontKey]?.name || 'Vazirmatn';
 }
 
+export function getDariBoldFontFamily(fontKey: DariFontFamily | undefined): string {
+  return (fontKey && DariFonts[fontKey]?.boldName) || DariFonts.vazirmatn.boldName;
+}
+
 /**
  * Get the actual font family name for Pashto text
  */

@@ -19,12 +19,20 @@ function loadTypeScriptExports(file) {
 const whatsapp = loadTypeScriptExports('constants/support.ts');
 assert.equal(whatsapp.SUPPORT_WHATSAPP_NUMBER, '93787506666');
 assert.equal(whatsapp.SUPPORT_WHATSAPP_DISPLAY_NUMBER, '+93 787 50 66 66');
+assert.equal(whatsapp.SUPPORT_WHATSAPP_LOCAL_DISPLAY, '0787 50 66 66');
+assert.equal(whatsapp.SADAQAH_WHATSAPP_NUMBER, '93786865350');
+assert.equal(whatsapp.SADAQAH_WHATSAPP_DISPLAY_NUMBER, '0786 86 5350');
 assert.equal(whatsapp.SUPPORT_ADMIN_PIN, '0852');
+assert.equal(whatsapp.isolateLtrPhone('0787 50 66 66'), '\u20660787 50 66 66\u2069');
 const message = '  سلام؛ حمایت از برنامه  ';
 const link = new URL(whatsapp.buildSupportWhatsAppUrl(message));
 assert.equal(link.hostname, 'wa.me');
 assert.equal(link.pathname, '/93787506666');
 assert.equal(link.searchParams.get('text'), message.trim());
+const sadaqahLink = new URL(
+  whatsapp.buildSupportWhatsAppUrl(message, whatsapp.SADAQAH_WHATSAPP_NUMBER),
+);
+assert.equal(sadaqahLink.pathname, '/93786865350');
 
 const catalog = loadTypeScriptExports('utils/i18n/messages/misc.ts').miscMessages;
 const supportKeys = [
@@ -39,6 +47,8 @@ const supportKeys = [
   'support.sadaqah.body',
   'support.sadaqah.cta',
   'support.contact',
+  'support.contact.app',
+  'support.contact.sadaqah',
   'support.supporters.title',
   'support.whatsapp.errorTitle',
   'support.whatsapp.errorBody',
@@ -55,6 +65,13 @@ const supportKeys = [
   'support.admin.saveFailed',
   'support.admin.empty',
   'support.admin.remove',
+  'support.admin.broadcastTitle',
+  'support.admin.broadcastTitlePlaceholder',
+  'support.admin.broadcastBodyPlaceholder',
+  'support.admin.broadcastSend',
+  'support.admin.broadcastRequired',
+  'support.admin.broadcastFailed',
+  'support.admin.broadcastResult',
 ];
 const languages = ['dari', 'pashto', 'english', 'turkish', 'arabic'];
 for (const key of supportKeys) {
@@ -65,11 +82,20 @@ for (const key of supportKeys) {
 }
 
 for (const language of languages) {
-  for (const key of ['support.message.app', 'support.message.sadaqah']) {
-    const localizedLink = new URL(whatsapp.buildSupportWhatsAppUrl(catalog[key][language]));
-    assert.equal(localizedLink.pathname, '/93787506666');
-    assert.equal(localizedLink.searchParams.get('text'), catalog[key][language]);
-  }
+  const appLink = new URL(
+    whatsapp.buildSupportWhatsAppUrl(catalog['support.message.app'][language]),
+  );
+  assert.equal(appLink.pathname, '/93787506666');
+  assert.equal(appLink.searchParams.get('text'), catalog['support.message.app'][language]);
+
+  const needyLink = new URL(
+    whatsapp.buildSupportWhatsAppUrl(
+      catalog['support.message.sadaqah'][language],
+      whatsapp.SADAQAH_WHATSAPP_NUMBER,
+    ),
+  );
+  assert.equal(needyLink.pathname, '/93786865350');
+  assert.equal(needyLink.searchParams.get('text'), catalog['support.message.sadaqah'][language]);
 }
 
 const quickActions = read('components/home/QuickActions.tsx');
@@ -77,23 +103,36 @@ assert.match(quickActions, /labelKey: 'home\.quick\.support'[\s\S]*?route: '\/su
 assert.match(quickActions, /testID: 'home-quick-support'/);
 
 const route = read('app/support.tsx');
-assert.match(route, /Linking\.openURL\(buildSupportWhatsAppUrl\(t\(messageKey\)\)\)/);
+assert.match(route, /Linking\.openURL\(buildSupportWhatsAppUrl\(t\(messageKey\), number\)\)/);
 assert.match(route, /catch\s*\{[\s\S]*?Alert\.alert\(t\('support\.whatsapp\.errorTitle'\)/);
 assert.match(route, /support-app-whatsapp-button/);
 assert.match(route, /support-sadaqah-whatsapp-button/);
-assert.match(route, /onPress=\{\(\) => void openWhatsApp\('support\.message\.app'\)\}/);
-assert.match(route, /onPress=\{\(\) => void openWhatsApp\('support\.message\.sadaqah'\)\}/);
-assert.match(route, /t\('support\.contact', \{ phone: SUPPORT_WHATSAPP_DISPLAY_NUMBER \}\)/);
+assert.match(route, /openWhatsApp\('support\.message\.app', SUPPORT_WHATSAPP_NUMBER\)/);
+assert.match(route, /openWhatsApp\('support\.message\.sadaqah', SADAQAH_WHATSAPP_NUMBER\)/);
+assert.match(route, /contactName=\{t\('support\.contact\.app'\)\}/);
+assert.match(route, /contactName=\{t\('support\.contact\.sadaqah'\)\}/);
+assert.match(route, /phoneDisplay=\{SUPPORT_WHATSAPP_LOCAL_DISPLAY\}/);
+assert.match(route, /phoneDisplay=\{SADAQAH_WHATSAPP_DISPLAY_NUMBER\}/);
+assert.match(route, /isolateLtrPhone\(/);
+assert.match(route, /directionStyle\(language\)/);
+assert.match(route, /align="center"/);
+assert.doesNotMatch(route, /support-contact-app/);
+assert.doesNotMatch(route, /ContactRow/);
 assert.match(route, /supporters\.length > 0/);
 assert.match(route, /#25D366/);
 assert.match(route, /FontAwesome5[\s\S]*?name="whatsapp"/);
-assert.match(route, /note=\{t\('support\.app\.consentNote'\)\}/);
+assert.doesNotMatch(route, /note=\{t\('support\.app\.consentNote'\)\}/);
 assert.match(route, /onLongPress=\{openAdminPin\}/);
 assert.match(route, /delayLongPress=\{650\}/);
 assert.match(route, /SupportersAdminModal/);
 assert.equal(catalog['support.title'].dari, 'صدقه جاریه');
 assert.equal(catalog['home.quick.support'].dari, 'صدقه جاریه');
 assert.equal(catalog['support.supporters.title'].dari, 'حامیان صدقه جاریه');
+assert.doesNotMatch(catalog['support.sadaqah.body'].dari, /هماهنگ‌کننده|سید آصف چشتی/);
+assert.equal(catalog['support.contact.app'].dari, 'من');
+assert.equal(catalog['support.contact.sadaqah'].dari, 'مولوی سید آصف چشتی');
+assert.match(route, /ctaIconBadge/);
+assert.match(route, /scale: pressed \? 0\.98 : 1/);
 
 for (const language of languages) {
   assert.notEqual(
@@ -136,15 +175,34 @@ assert.match(adminMigration, /GRANT EXECUTE ON FUNCTION public\.admin_add_app_su
 assert.match(adminMigration, /GRANT EXECUTE ON FUNCTION public\.admin_remove_app_supporter/);
 
 const supportAdmin = read('utils/supportAdmin.ts');
-assert.match(supportAdmin, /\.rpc\('admin_add_app_supporter'/);
-assert.match(supportAdmin, /\.rpc\('admin_remove_app_supporter'/);
+assert.match(supportAdmin, /functions\/v1\/support-admin/);
+assert.match(supportAdmin, /x-admin-pin/);
 assert.match(supportAdmin, /SUPPORT_ADMIN_PIN/);
+assert.doesNotMatch(supportAdmin, /\.rpc\(/);
 assert.doesNotMatch(supportAdmin, /\.from\('app_supporters'\)\.(insert|update|delete)/);
+
+const supportAdminFn = read('supabase/functions/support-admin/index.ts');
+assert.match(supportAdminFn, /action === "add"/);
+assert.match(supportAdminFn, /action === "remove"/);
+assert.match(supportAdminFn, /x-admin-pin/);
+
+const broadcastAdminFn = read('supabase/functions/broadcast-admin/index.ts');
+assert.match(broadcastAdminFn, /exp\.host\/--\/api\/v2\/push\/send/);
+assert.match(broadcastAdminFn, /user_metadata/);
+assert.match(broadcastAdminFn, /type: "broadcast"/);
+
+const broadcastAdmin = read('utils/broadcastAdmin.ts');
+assert.match(broadcastAdmin, /functions\/v1\/broadcast-admin/);
 
 const adminModal = read('components/support/SupportersAdminModal.tsx');
 assert.match(adminModal, /support-admin-pin-input/);
 assert.match(adminModal, /support-admin-name-input/);
 assert.match(adminModal, /support-admin-add-button/);
+assert.match(adminModal, /support-admin-broadcast-send/);
+
+const layout = read('app/_layout.tsx');
+assert.match(layout, /dua_reply/);
+assert.match(layout, /\/dua-request\/\$\{String\(duaId\)\}/);
 
 const maestro = read('.maestro/ios-smoke.yaml');
 assert.match(maestro, /id: "home-quick-support"/);

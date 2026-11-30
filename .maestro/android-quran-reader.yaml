@@ -302,7 +302,7 @@ appId: com.afghandev.ebadat
 - tapOn:
     id: quran-audio-close
 # Mode round trip on the last mushaf page, with audio stopped.
-- openLink: "ebadat://quran/113?ayah=1&jump=exact&jumpToken=reader-mode-page548"
+- openLink: "ebadat://quran/113?ayah=1&jump=exact&jumpToken=reader-mode-page610"
 - extendedWaitUntil:
     visible:
       id: quran-reader-ready
@@ -311,7 +311,7 @@ appId: com.afghandev.ebadat
     id: quran-reader-hifz16
 - extendedWaitUntil:
     visible:
-      id: hifz16-page-548
+      id: hifz16-page-610
     timeout: 15000
 - tapOn:
     id: quran-reader-translation
@@ -319,4 +319,4 @@ appId: com.afghandev.ebadat
     visible:
       id: quran-ayah-row-113-1
     timeout: 15000
-- takeScreenshot: android-quran-mode-round-trip-page548
+- takeScreenshot: android-quran-mode-round-trip-page610

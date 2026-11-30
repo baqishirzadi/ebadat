@@ -1,13 +1,10 @@
-import { MaterialIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { Platform } from 'react-native';
 
 import { usePermissionStepResume } from '@/hooks/usePermissionStepResume';
 import { OnboardingShell } from '@/components/onboarding/OnboardingShell';
-import { RtlText } from '@/components/ui/RtlText';
-import { RtlView } from '@/components/ui/RtlView';
-import { Spacing, Typography } from '@/constants/theme';
+import { OnboardingStatusBlock } from '@/components/onboarding/OnboardingStatusBlock';
 import { useApp } from '@/context/AppContext';
 import { checkCanScheduleExactAlarms, openExactAlarmSettings } from '@/utils/adhanHealth';
 import { adhanPermissionLocale, tAdhanPermission } from '@/utils/i18n/adhanPermissions';
@@ -20,7 +17,7 @@ import {
 } from '@/utils/prayerOnboarding';
 
 export default function OnboardingExactAlarmsScreen() {
-  const { theme, state: appState } = useApp();
+  const { state: appState } = useApp();
   const locale = adhanPermissionLocale(appState.preferences.appLanguage);
   const { t } = useI18n();
   const [totalSteps, setTotalSteps] = useState(4);
@@ -81,45 +78,17 @@ export default function OnboardingExactAlarmsScreen() {
       showBack
       contentAlign="center"
     >
-      <RtlView style={styles.content}>
-        <View style={[styles.iconCircle, { backgroundColor: `${theme.warning}18` }]}>
-          <MaterialIcons name="alarm" size={48} color={theme.warning} />
-        </View>
-        <RtlText align="center" style={[styles.status, { color: granted ? theme.tint : theme.warning }]}>
-          {granted
-            ? `${tAdhanPermission('adhanPermissions.exactAlarm.granted', locale)} ✅`
-            : `${tAdhanPermission('adhanPermissions.exactAlarm.denied', locale)} ⚠️`}
-        </RtlText>
-        {!granted ? (
-          <RtlText align="center" style={[styles.hint, { color: theme.textSecondary }]}>
-            {t('onboarding.exactAlarm.returnHint')}
-          </RtlText>
-        ) : null}
-      </RtlView>
+      <OnboardingStatusBlock
+        icon="alarm"
+        tone={granted ? 'tint' : 'warning'}
+        status={
+          granted
+            ? tAdhanPermission('adhanPermissions.exactAlarm.granted', locale)
+            : tAdhanPermission('adhanPermissions.exactAlarm.denied', locale)
+        }
+        statusTone={granted ? 'tint' : 'warning'}
+        hint={granted ? undefined : t('onboarding.exactAlarm.returnHint')}
+      />
     </OnboardingShell>
   );
 }
-
-const styles = StyleSheet.create({
-  content: {
-    gap: Spacing.md,
-    alignItems: 'center',
-    paddingTop: Spacing.md,
-  },
-  iconCircle: {
-    width: 88,
-    height: 88,
-    borderRadius: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  status: {
-    fontFamily: 'Vazirmatn-Bold',
-    fontSize: Typography.ui.body,
-  },
-  hint: {
-    fontFamily: 'Vazirmatn',
-    fontSize: Typography.ui.caption,
-    lineHeight: 22,
-  },
-});

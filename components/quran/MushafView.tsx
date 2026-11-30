@@ -28,6 +28,7 @@ interface MushafViewProps {
   resumeSource?: 'notification';
   onAyahChange?: (surah: number, ayah: number) => void;
   onPlayAyah?: (surah: number, ayah: number) => void;
+  onOpenTafsir?: (surah: number, ayah: number) => void;
   onSettingsPress?: () => void;
   activePlayingAyah?: number | null;
   onPageChange?: (page: number) => void;
@@ -82,6 +83,7 @@ export const MushafView = React.memo(function MushafView({
   resumeSource,
   onAyahChange,
   onPlayAyah,
+  onOpenTafsir,
   onSettingsPress,
   activePlayingAyah = null,
   onPageChange,
@@ -657,6 +659,13 @@ export const MushafView = React.memo(function MushafView({
     [surahNumber, onPlayAyah]
   );
 
+  const handleOpenTafsir = useCallback(
+    (ayahNumber: number) => {
+      onOpenTafsir?.(surahNumber, ayahNumber);
+    },
+    [surahNumber, onOpenTafsir]
+  );
+
   // Render Ayah for scroll mode
   const renderScrollAyah = useCallback(
     ({ item }: { item: Ayah }) => {
@@ -685,12 +694,13 @@ export const MushafView = React.memo(function MushafView({
             arabicTranslation={arabicTranslation}
             isPlaying={isPlaying}
             onPlayPress={() => handlePlayAyah(item.number)}
+            onTafsirPress={onOpenTafsir ? () => handleOpenTafsir(item.number) : undefined}
             readerTokens={readerTokens}
           />
         </View>
       );
     },
-    [surahNumber, getTranslation, activePlayingAyah, handlePlayAyah, readerTokens]
+    [surahNumber, getTranslation, activePlayingAyah, handlePlayAyah, handleOpenTafsir, onOpenTafsir, readerTokens]
   );
 
   // Render header - Arabic/Dari only, NO ENGLISH. Hidden until the window

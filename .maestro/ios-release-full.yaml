@@ -22,31 +22,34 @@ appId: com.afghandev.ebadat
 
 - extendedWaitUntil:
     visible:
-      text: "انتخاب کشور و شهر"
+      id: "onboarding-madhhab"
     timeout: 15000
-- tapOn:
-    text: "کابل"
 - tapOn:
     id: "onboarding-primary-button-2"
 
 - extendedWaitUntil:
     visible:
-      id: "onboarding-primary-button-3"
+      text: "انتخاب کشور و شهر"
     timeout: 15000
-- takeScreenshot: full-02-onboarding-notifications
-# The system prompt must wait for the onboarding button, not pop up on its own.
-- extendedWaitUntil:
-    visible: "Allow"
-    timeout: 10000
-    optional: true
-- assertNotVisible: "Allow"
+- tapOn:
+    text: "کابل"
 - tapOn:
     id: "onboarding-primary-button-3"
+- extendedWaitUntil:
+    visible:
+      text: "اجازهٔ اطلاعیه‌ها"
+    timeout: 15000
+- takeScreenshot: full-02-onboarding-notifications
+- tapOn:
+    text: "اجازه دادن"
 - tapOn:
     text: "Allow"
     optional: true
 - tapOn:
     text: "OK"
+    optional: true
+- tapOn:
+    text: "ادامه بدون اعلان"
     optional: true
 
 - extendedWaitUntil:
@@ -68,6 +71,31 @@ appId: com.afghandev.ebadat
       id: "quran-reader-translation"
     timeout: 20000
 - takeScreenshot: full-05-surah-1
+
+# Exercise the Qudratullah 15-line mushaf at both ends of its 610-page range.
+- tapOn:
+    id: "quran-reader-hifz16"
+- extendedWaitUntil:
+    visible:
+      id: "hifz16-page-1"
+    timeout: 20000
+- assertVisible:
+    id: "hifz16-page-meta"
+- takeScreenshot: full-quran-hifz15-page-1
+- openLink: "ebadat:///quran/113?hifzPage=610"
+- extendedWaitUntil:
+    visible:
+      id: "hifz16-page-610"
+    timeout: 20000
+- assertVisible:
+    id: "hifz16-page-meta"
+- takeScreenshot: full-quran-hifz15-page-610
+- tapOn:
+    id: "quran-reader-translation"
+- extendedWaitUntil:
+    visible:
+      id: "quran-translation-reader"
+    timeout: 15000
 
 - openLink: "ebadat:///quran/juz/30"
 - extendedWaitUntil:

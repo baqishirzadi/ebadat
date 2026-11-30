@@ -45,7 +45,7 @@ export function SupporterMarquee({ supporters, title, theme, testID }: Supporter
 
     translateX.value = withRepeat(
       withTiming(-runWidth, {
-        duration: Math.max(10000, runWidth * 28),
+        duration: Math.max(12000, runWidth * 32),
         easing: Easing.linear,
       }),
       -1,
@@ -154,7 +154,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: BorderRadius.xl,
     overflow: 'hidden',
-    paddingVertical: Spacing.md,
+    paddingVertical: Spacing.sm,
     position: 'relative',
   },
   track: {
@@ -173,19 +173,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     alignSelf: 'flex-start',
     flexShrink: 0,
-    gap: Spacing.sm,
-    paddingHorizontal: Spacing.md,
+    gap: Spacing.xs,
+    paddingHorizontal: Spacing.sm,
   },
   chip: {
     borderWidth: 1,
     borderRadius: BorderRadius.lg,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs + 2,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
   },
   name: {
     fontFamily: 'Vazirmatn-Bold',
     fontSize: Typography.ui.body,
-    lineHeight: 22,
+    lineHeight: 20,
   },
   separator: {
     fontSize: Typography.ui.caption,
@@ -195,7 +195,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 0,
     bottom: 0,
-    width: 28,
+    width: 20,
   },
   edgeFadeStart: {
     left: 0,

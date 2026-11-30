@@ -187,11 +187,15 @@ export default function MuftiChatScreen() {
     isLoading,
     error,
     streamingContent,
+    quotaRemaining,
+    quotaLimit,
     isConfigured,
     sendMessage,
     clearConversation,
     dismissError,
   } = useHanafiMufti();
+  const quotaEmpty = quotaRemaining <= 0;
+  const canCompose = isConfigured && !isStreaming && !quotaEmpty;
 
   const schoolTitle = nonHanafiMuftiTitle(madhhab, language) ?? t('home.mufti.title');
   const schoolSubtitle = isHanafiMadhhab(madhhab) ? t('mufti.subtitle') : t('mufti.subtitle.other');
@@ -276,17 +280,17 @@ export default function MuftiChatScreen() {
 
   const handleSend = useCallback(async () => {
     const text = input.trim();
-    if (!text || isStreaming) return;
+    if (!text || isStreaming || quotaEmpty) return;
     setInput('');
     await sendMessage(text);
-  }, [input, isStreaming, sendMessage]);
+  }, [input, isStreaming, quotaEmpty, sendMessage]);
 
   const handleStarterSelect = useCallback(
     (question: string) => {
-      if (isStreaming || !isConfigured) return;
+      if (!canCompose) return;
       void sendMessage(question);
     },
-    [isConfigured, isStreaming, sendMessage],
+    [canCompose, sendMessage],
   );
 
   const handleClear = useCallback(() => {
@@ -372,7 +376,7 @@ export default function MuftiChatScreen() {
             ListEmptyComponent={
               <StarterChips
                 theme={theme}
-                disabled={isStreaming || !isConfigured}
+                disabled={!canCompose}
                 onSelect={handleStarterSelect}
                 t={t}
                 disclaimer={disclaimer}
@@ -394,6 +398,18 @@ export default function MuftiChatScreen() {
           <RtlText align="right" style={[styles.errorText, { color: theme.warning }]}>{error}</RtlText>
         </Pressable>
       ) : null}
+
+      <RtlText
+        align="center"
+        style={[styles.quotaHint, { color: quotaEmpty ? theme.warning : theme.textSecondary }]}
+      >
+        {quotaEmpty
+          ? t('mufti.error.quotaExhausted')
+          : t('mufti.quota.remaining', {
+              remaining: String(quotaRemaining),
+              limit: String(quotaLimit),
+            })}
+      </RtlText>
 
       <View
         style={[
@@ -428,7 +444,7 @@ export default function MuftiChatScreen() {
             placeholderTextColor={theme.textSecondary}
             multiline
             maxLength={4000}
-            editable={!isStreaming && isConfigured}
+            editable={canCompose}
             underlineColorAndroid="transparent"
             selectionColor={theme.tint}
             cursorColor={theme.tint}
@@ -438,14 +454,14 @@ export default function MuftiChatScreen() {
         ) : null}
         <Pressable
           onPress={() => void handleSend()}
-          disabled={!input.trim() || isStreaming || !isConfigured}
+          disabled={!input.trim() || !canCompose}
           accessibilityRole="button"
           accessibilityLabel={t('common.send')}
           testID="mufti-chat-send"
           style={[
             styles.sendButton,
             { backgroundColor: theme.tint },
-            (!input.trim() || isStreaming || !isConfigured) && styles.sendButtonDisabled,
+            (!input.trim() || !canCompose) && styles.sendButtonDisabled,
           ]}
         >
           {isStreaming ? (
@@ -475,7 +491,7 @@ export default function MuftiChatScreen() {
             placeholderTextColor={theme.textSecondary}
             multiline
             maxLength={4000}
-            editable={!isStreaming && isConfigured}
+            editable={canCompose}
             underlineColorAndroid="transparent"
             selectionColor={theme.tint}
             cursorColor={theme.tint}
@@ -668,6 +684,11 @@ const styles = StyleSheet.create({
   },
   errorText: {
     ...persianCaptionText,
+  },
+  quotaHint: {
+    ...persianCaptionText,
+    paddingHorizontal: Spacing.md,
+    paddingTop: Spacing.xs,
   },
   composer: {
     flexDirection: 'row',

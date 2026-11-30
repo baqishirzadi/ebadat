@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 
 import { useAppLanguage, useLocalizedFontPreferences } from '@/context/AppContext';
+import { textAlignStart, writingDirectionFor } from '@/utils/i18n/direction';
 import { isLatinLanguage } from '@/utils/i18n/languages';
 import { isAppUiFontStyle, resolveUiFontStyle } from '@/utils/i18n/resolveUiFontFamily';
 import { localizeUiNode } from '@/utils/i18n/ui';
@@ -55,5 +56,18 @@ export const LocalizedTextInput = forwardRef<NativeTextInput, LocalizedTextInput
     ? { fontFamily: explicitFontFamily }
     : resolveUiFontStyle(style, language, fonts);
 
-  return <NativeTextInput ref={ref} {...props} style={[style, fontStyle]} />;
+  return (
+    <NativeTextInput
+      ref={ref}
+      {...props}
+      style={[
+        {
+          textAlign: textAlignStart(language),
+          writingDirection: writingDirectionFor(language),
+        },
+        style,
+        fontStyle,
+      ]}
+    />
+  );
 });

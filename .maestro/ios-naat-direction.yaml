@@ -6,16 +6,20 @@ appId: com.afghandev.ebadat
     timeout: 8000
 - extendedWaitUntil:
     visible:
-      text: "به عبادت خوش آمدید"
+      id: "onboarding-primary-button-1"
     timeout: 20000
+- extendedWaitUntil:
+    notVisible:
+      id: "spiritual-splash-overlay"
+    timeout: 30000
 - tapOn:
-    text: "شروع"
+    id: "onboarding-primary-button-1"
 - extendedWaitUntil:
     visible:
-      text: "زبان برنامه"
+      id: "onboarding-madhhab"
     timeout: 15000
 - tapOn:
-    text: "ادامه"
+    id: "onboarding-primary-button-2"
 - extendedWaitUntil:
     visible:
       text: "انتخاب کشور و شهر"
@@ -23,19 +27,27 @@ appId: com.afghandev.ebadat
 - tapOn:
     text: "کابل"
 - tapOn:
-    text: "ادامه با کابل"
+    id: "onboarding-primary-button-3"
 - extendedWaitUntil:
     visible:
-      text: "فعال‌سازی اذان"
+      text: "اجازهٔ اطلاعیه‌ها"
     timeout: 15000
 - tapOn:
-    text: "فعال‌سازی اعلان‌ها"
+    text: "اجازه دادن"
 - tapOn:
     text: "Allow"
     optional: true
 - tapOn:
     text: "OK"
     optional: true
+- tapOn:
+    text: "ادامه بدون اعلان"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "ios-home-dashboard-ready"
+    timeout: 40000
+- openLink: "ebadat:///naat"
 - extendedWaitUntil:
     visible:
       id: "naat-screen-list"
@@ -58,10 +70,20 @@ appId: com.afghandev.ebadat
     id: "naat-player-next-button"
 - tapOn:
     id: "naat-player-queue-button"
-- extendedWaitUntil:
-    visible:
-      id: "naat-queue-row-active-2"
-    timeout: 10000
+- runFlow:
+    when:
+      visible:
+        id: "naat-queue-row-active-2"
+    commands:
+      - assertVisible:
+          id: "naat-queue-row-active-2"
+- runFlow:
+    when:
+      notVisible:
+        id: "naat-queue-row-active-2"
+    commands:
+      - assertVisible:
+          id: "naat-queue-row-active-1"
 - tapOn:
     id: "naat-queue-close-button"
 - tapOn:

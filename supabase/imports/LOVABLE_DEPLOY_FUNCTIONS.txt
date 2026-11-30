@@ -1,0 +1,53 @@
+Deploy these EbadatApp Edge Functions to Lovable Cloud (Build mode).
+Do NOT deploy dua-autonomous.
+Set secrets: ADMIN_PIN=0852, ARTICLE_ADMIN_PIN=0852, HADITH_ADMIN_PIN=0852, SUPPORT_ADMIN_PIN=0852, BROADCAST_ADMIN_PIN=0852
+Also ensure SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY are available to functions.
+
+========================================================================
+FUNCTION: article-admin
+PATH: supabase/functions/article-admin/index.ts
+BYTES: 15547
+Paste the file contents from the repo path above into Lovable Build.
+
+========================================================================
+FUNCTION: hadith-admin
+PATH: supabase/functions/hadith-admin/index.ts
+BYTES: 15941
+Paste the file contents from the repo path above into Lovable Build.
+
+========================================================================
+FUNCTION: hadith-client
+PATH: supabase/functions/hadith-client/index.ts
+BYTES: 5188
+Paste the file contents from the repo path above into Lovable Build.
+
+========================================================================
+FUNCTION: support-admin
+PATH: supabase/functions/support-admin/index.ts
+BYTES: 3720
+Paste the file contents from the repo path above into Lovable Build.
+
+========================================================================
+FUNCTION: broadcast-admin
+PATH: supabase/functions/broadcast-admin/index.ts
+BYTES: 4460
+Paste the file contents from the repo path above into Lovable Build.
+
+========================================================================
+FUNCTION: dua-client
+PATH: supabase/functions/dua-client/index.ts
+BYTES: 4543
+Paste the file contents from the repo path above into Lovable Build.
+
+========================================================================
+FUNCTION: dua-admin
+PATH: supabase/functions/dua-admin/index.ts
+BYTES: 7391
+Paste the file contents from the repo path above into Lovable Build.
+
+========================================================================
+FUNCTION: dua-requests
+PATH: supabase/functions/dua-requests/index.ts
+BYTES: 6240
+Paste the file contents from the repo path above into Lovable Build.
+

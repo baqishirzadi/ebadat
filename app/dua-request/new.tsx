@@ -82,9 +82,12 @@ export default function NewDuaRequestScreen() {
 
       const netInfo = await NetInfo.fetch();
       const isOffline = !netInfo.isConnected || netInfo.isInternetReachable === false;
+      const isQueuedLocally = request.id.startsWith('offline_') || request.id.startsWith('accepted_');
       const successMessage = isOffline
         ? t('dua.new.success.offline')
-        : t('dua.new.success.online');
+        : isQueuedLocally
+          ? t('dua.new.success.queued')
+          : t('dua.new.success.online');
 
       Alert.alert(
         t('dua.new.success.title'),
@@ -103,8 +106,6 @@ export default function NewDuaRequestScreen() {
         t('dua.new.failure'),
         [{ text: t('common.close') }]
       );
-      // Still navigate back
-      handleBack();
     } finally {
       setIsSubmitting(false);
     }

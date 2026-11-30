@@ -66,6 +66,7 @@ expo-env.d.ts
 # @end expo-cli
 
 .tmp-verify/
+scripts/.tmp/
 
 # Local agent screenshots and task notes
 /.cursor-*.png

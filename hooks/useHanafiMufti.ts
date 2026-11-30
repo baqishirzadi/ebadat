@@ -9,6 +9,14 @@ import { translateUi } from '@/utils/i18n/catalog';
 import type { HanafiMuftiErrorCode, HanafiMuftiLanguage } from '@/utils/hanafiMufti';
 import { detectMuftiMessageLanguage } from '@/utils/i18n/languageDetection';
 
+import {
+  AI_DAILY_LIMITS,
+  getAiDailyQuota,
+  getCachedAiDailyQuota,
+  refundAiDailyQuota,
+  subscribeAiDailyQuota,
+  tryConsumeAiDailyQuota,
+} from '@/utils/aiDailyQuota';
 import { askHanafiMufti, isHanafiMuftiConfigured } from '@/utils/hanafiMufti';
 import {
   clearHanafiMuftiMessages,
@@ -33,6 +41,8 @@ interface HanafiMuftiStore {
   isLoading: boolean;
   error: string | null;
   streamingContent: string;
+  quotaRemaining: number;
+  quotaLimit: number;
 }
 
 const INITIAL_STORE: HanafiMuftiStore = {
@@ -41,6 +51,8 @@ const INITIAL_STORE: HanafiMuftiStore = {
   isLoading: true,
   error: null,
   streamingContent: '',
+  quotaRemaining: AI_DAILY_LIMITS.mufti,
+  quotaLimit: AI_DAILY_LIMITS.mufti,
 };
 
 function resolveMuftiError(code: HanafiMuftiErrorCode, language: AppLanguage): string {
@@ -75,6 +87,10 @@ function setStore(patch: Partial<HanafiMuftiStore>): void {
   emit();
 }
 
+function applyQuotaSnapshot(remaining: number, limit: number): void {
+  setStore({ quotaRemaining: remaining, quotaLimit: limit });
+}
+
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
@@ -92,10 +108,15 @@ async function loadThread(madhhab: MadhhabKey): Promise<StoredHanafiMuftiMessage
 async function ensureLoaded(): Promise<void> {
   if (!loadPromise) {
     loadPromise = (async () => {
-      const madhhab = await hydrateMadhhab();
+      const [madhhab, quota] = await Promise.all([hydrateMadhhab(), getAiDailyQuota('mufti')]);
       threadMadhhab = madhhab;
       const messages = await loadThread(madhhab);
-      setStore({ messages, isLoading: false });
+      setStore({
+        messages,
+        isLoading: false,
+        quotaRemaining: quota.remaining,
+        quotaLimit: quota.limit,
+      });
       threadReady = true;
     })();
   }
@@ -135,11 +156,17 @@ export function useHanafiMufti() {
 
   useEffect(() => {
     void ensureLoaded();
-    const unsubscribe = subscribeActiveMadhhab(() => {
+    const unsubscribeMadhhab = subscribeActiveMadhhab(() => {
       void adoptMadhhabThread(getActiveMadhhab());
     });
+    const unsubscribeQuota = subscribeAiDailyQuota('mufti', (quota) => {
+      applyQuotaSnapshot(quota.remaining, quota.limit);
+    });
+    const cached = getCachedAiDailyQuota('mufti');
+    applyQuotaSnapshot(cached.remaining, cached.limit);
     return () => {
-      unsubscribe();
+      unsubscribeMadhhab();
+      unsubscribeQuota();
       abortRef.current?.abort();
       abortRef.current = null;
     };
@@ -155,6 +182,13 @@ export function useHanafiMufti() {
     }
 
     await ensureLoaded();
+
+    const consume = await tryConsumeAiDailyQuota('mufti');
+    applyQuotaSnapshot(consume.snapshot.remaining, consume.snapshot.limit);
+    if (!consume.ok) {
+      setStore({ error: translateUi('mufti.error.quotaExhausted', appLanguage) });
+      return false;
+    }
 
     const userMessage: StoredHanafiMuftiMessage = {
       role: 'user',
@@ -182,6 +216,7 @@ export function useHanafiMufti() {
     }));
 
     let assistantText = '';
+    let gotDelta = false;
     const preferredLanguage = detectMuftiMessageLanguage(trimmed, appLanguage);
     const school = threadMadhhab;
     const sendAsNewSession = pendingNewSession && !isHanafiMadhhab(school);
@@ -194,6 +229,7 @@ export function useHanafiMufti() {
         : { madhhab: school, ...(sendAsNewSession ? { sessionState: 'new' as const } : {}) }),
       onDelta: (chunk) => {
         if (threadMadhhab !== school) return;
+        gotDelta = true;
         assistantText += chunk;
         setStore({ streamingContent: assistantText });
       },
@@ -218,6 +254,11 @@ export function useHanafiMufti() {
       },
       onError: (code) => {
         if (controller.signal.aborted || threadMadhhab !== school) return;
+        if (!gotDelta) {
+          void refundAiDailyQuota('mufti').then((quota) => {
+            applyQuotaSnapshot(quota.remaining, quota.limit);
+          });
+        }
         setStore({
           isStreaming: false,
           streamingContent: '',
@@ -257,6 +298,8 @@ export function useHanafiMufti() {
     isLoading: snapshot.isLoading,
     error: snapshot.error,
     streamingContent: snapshot.streamingContent,
+    quotaRemaining: snapshot.quotaRemaining,
+    quotaLimit: snapshot.quotaLimit,
     isConfigured: isHanafiMuftiConfigured(),
     sendMessage,
     clearConversation,

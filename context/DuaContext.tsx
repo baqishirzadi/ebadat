@@ -14,6 +14,7 @@ import {
   getUnreadDuaCount,
   markDuaRequestSeen,
 } from '@/utils/duaUnread';
+import { useI18n } from '@/utils/i18n/useI18n';
 import React, {
   createContext,
   ReactNode,
@@ -94,6 +95,7 @@ export function DuaProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(duaReducer, initialState);
   const [seenIds, setSeenIds] = useState<Set<string>>(new Set());
   const { isInteractiveReady, isAdhanSettled } = useStartupPhase();
+  const { t } = useI18n();
   const stateRef = useRef(state);
   stateRef.current = state;
 
@@ -149,13 +151,13 @@ export function DuaProvider({ children }: { children: ReactNode }) {
       const userId = stateRef.current.userId || (await duaStorage.getOrCreateUserId());
       const userCached = cached.filter((r) => r.userId === userId);
       dispatch({ type: 'SET_REQUESTS', payload: userCached });
-      dispatch({ type: 'SET_ERROR', payload: 'خطا در بارگذاری. نمایش داده‌های ذخیره شده.' });
+      dispatch({ type: 'SET_ERROR', payload: t('dua.error.loadCached') });
     } finally {
       if (!silent) {
         dispatch({ type: 'SET_LOADING', payload: false });
       }
     }
-  }, [reloadSeen]);
+  }, [reloadSeen, t]);
 
   // Start auto-sync (silent refresh — no loading spinner churn on tabs)
   useEffect(() => {
@@ -224,7 +226,7 @@ export function DuaProvider({ children }: { children: ReactNode }) {
       await refreshRequests({ silent: false });
     } catch (error) {
       console.error('Failed to initialize Dua context:', error);
-      dispatch({ type: 'SET_ERROR', payload: 'خطا در بارگذاری درخواست‌ها' });
+      dispatch({ type: 'SET_ERROR', payload: t('dua.error.load') });
     } finally {
       dispatch({ type: 'SET_LOADING', payload: false });
     }
@@ -269,7 +271,7 @@ export function DuaProvider({ children }: { children: ReactNode }) {
 
         return request;
       } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : 'خطا در ارسال درخواست';
+        const errorMessage = error instanceof Error ? error.message : t('dua.error.submit');
         dispatch({ type: 'SET_ERROR', payload: errorMessage });
         throw error;
       }

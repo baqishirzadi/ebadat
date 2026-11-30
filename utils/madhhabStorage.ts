@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import {
   MADHHAB_STORAGE_KEY,
+  RETIRED_AHL_HADITH,
   getActiveMadhhab,
   parseMadhhab,
   setActiveMadhhab,
@@ -10,6 +11,14 @@ import {
 
 let writeGeneration = 0;
 let hydratePromise: Promise<MadhhabKey> | null = null;
+
+async function clearRetiredAhlHadithArtifacts(): Promise<void> {
+  try {
+    await AsyncStorage.removeItem(`@ebadat/mufti_messages_${RETIRED_AHL_HADITH}`);
+  } catch {
+    // Best-effort cleanup of orphaned chat history.
+  }
+}
 
 async function readStoredMadhhab(): Promise<MadhhabKey> {
   const seen = writeGeneration;
@@ -20,8 +29,20 @@ async function readStoredMadhhab(): Promise<MadhhabKey> {
     stored = null;
   }
   if (seen !== writeGeneration) return getActiveMadhhab();
+
+  const wasRetired = stored === RETIRED_AHL_HADITH;
   const parsed = parseMadhhab(stored);
   setActiveMadhhab(parsed);
+
+  if (wasRetired) {
+    try {
+      await AsyncStorage.setItem(MADHHAB_STORAGE_KEY, parsed);
+    } catch {
+      // Keep in-memory Hanafi even if rewrite fails.
+    }
+    void clearRetiredAhlHadithArtifacts();
+  }
+
   return getActiveMadhhab();
 }
 

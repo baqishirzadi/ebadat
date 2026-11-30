@@ -3,10 +3,12 @@
  * Handles push notifications for request responses using Supabase
  */
 
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import * as Device from 'expo-device';
 import * as duaStorage from './duaStorage';
 import { registerPushToken } from './duaService';
+import { isAppLanguage } from '@/utils/i18n/languages';
 
 // Conditional import - only load on native platforms, not in Expo Go
 // We also need to completely skip ALL notification logic in Expo Go (SDK 53+),
@@ -112,8 +114,32 @@ export async function registerDeviceToken(clientToken: string): Promise<void> {
     const platform = Platform.OS === 'ios' || Platform.OS === 'android' ? Platform.OS : null;
     if (!platform) return;
 
+    if (platform === 'android' && Notifications) {
+      try {
+        await Notifications.setNotificationChannelAsync('dua-replies', {
+          name: 'Dua replies',
+          importance: Notifications.AndroidImportance.HIGH,
+          sound: 'default',
+          vibrationPattern: [0, 250, 250, 250],
+        });
+      } catch {
+        // Channel setup is best-effort.
+      }
+    }
+
+    let appLanguage: string | undefined;
+    try {
+      const raw = await AsyncStorage.getItem('@ebadat/preferences');
+      if (raw) {
+        const parsed = JSON.parse(raw) as { appLanguage?: unknown };
+        if (isAppLanguage(parsed.appLanguage)) appLanguage = parsed.appLanguage;
+      }
+    } catch {
+      // Language is optional for push registration.
+    }
+
     if ((await duaStorage.getDeviceToken()) === token.data) return;
-    await registerPushToken(clientToken, token.data, platform);
+    await registerPushToken(clientToken, token.data, platform, appLanguage);
     await duaStorage.saveDeviceToken(token.data);
   } catch (error: any) {
     console.error('Failed to register device token:', error);

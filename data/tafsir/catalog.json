@@ -1,0 +1,25 @@
+{
+  "version": 2,
+  "defaultSourceId": "anwar",
+  "sources": [
+    {
+      "id": "anwar",
+      "title": "تفسیر انوار القرآن",
+      "author": "دکتور عبدالرؤوف مخلص",
+      "language": "dari",
+      "attribution": "گزیده‌ای از فتح القدیر، ابن کثیر و المنیر؛ تألیف دکتور عبدالرؤوف مخلص هروی",
+      "bundledSurahs": [
+        1,
+        2
+      ]
+    },
+    {
+      "id": "maarif-pashto",
+      "title": "معارف القرآن",
+      "author": "مفتی محمد شفیع عثمانی",
+      "language": "pashto",
+      "attribution": "پښتو ژباړه د معارف القرآن؛ ژباړن: ډاکټر قاضی محمد مبارک",
+      "bundledSurahs": []
+    }
+  ]
+}

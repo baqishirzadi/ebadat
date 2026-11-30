@@ -263,6 +263,19 @@ function RootLayoutNav() {
       return;
     }
 
+    const duaId =
+      (type === 'dua_reply' && (data as Record<string, unknown>).id) ||
+      (type === 'dua_response' && (data as Record<string, unknown>).requestId);
+    if (duaId) {
+      router.push(`/dua-request/${String(duaId)}` as never);
+      return;
+    }
+
+    if (type === 'broadcast') {
+      router.replace('/(tabs)');
+      return;
+    }
+
     // Adhan audio is owned by the scheduled notification (background/terminated)
     // or the foreground receive listener. A response tap must only navigate and
     // must never start a second playback.
@@ -393,6 +406,7 @@ function RootLayoutNav() {
           options={{ headerShown: false, fullScreenGestureEnabled: false }}
         />
         <Stack.Screen name="adhkar" options={{ headerShown: false }} />
+        <Stack.Screen name="ahadith" options={{ headerShown: false }} />
         <Stack.Screen name="qibla" options={{ headerShown: false }} />
         <Stack.Screen name="search" options={{ headerShown: true }} />
         <Stack.Screen name="counter" options={{ presentation: 'modal' }} />

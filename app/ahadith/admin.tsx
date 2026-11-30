@@ -80,7 +80,12 @@ export default function HadithAdminScreen() {
         retryRequired: !!result.retryRequired,
       });
 
-      if (result.retryRequired) {
+      if (result.emptyAudience) {
+        Alert.alert(
+          'انتشار انجام شد',
+          'حدیث منتشر شد، ولی هنوز دستگاهی برای دریافت اعلان ثبت نشده است. بعداً ارسال دوباره را بزنید.'
+        );
+      } else if (result.retryRequired) {
         Alert.alert(
           'انتشار انجام شد',
           `حدیث منتشر شد. ارسال موفق: ${result.sent} • ناموفق: ${result.failed}. لطفاً دکمه ارسال دوباره را بزنید.`

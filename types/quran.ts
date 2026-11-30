@@ -71,6 +71,10 @@ export type ViewMode = 'mushaf' | 'scroll';
 export type AppLanguage = 'dari' | 'pashto' | 'english' | 'turkish' | 'arabic';
 /** 'both' predates English and still means Dari + Pashto side by side. */
 export type TranslationLanguage = 'dari' | 'pashto' | 'english' | 'turkish' | 'arabic' | 'both' | 'none';
+/** Primary Quran reader mode. `hifz15` is the fixed 15-line mushaf (legacy key: hifz16Line). */
+export type QuranReadingMode = 'hifz15' | 'translation' | 'tafsir';
+/** Offline/downloadable tafsir pack. */
+export type TafsirSourceId = 'anwar' | 'maarif-pashto';
 
 // User preferences
 export interface UserPreferences {
@@ -85,15 +89,55 @@ export interface UserPreferences {
   /** One-time migration marker for the small translation size default. */
   translationDefaultsVersion: number;
   viewMode: ViewMode;
-  /** Qudratullah Indo-Pak 15-line mushaf (no translation). Legacy key retained for stored settings. */
+  /**
+   * Active reader mode. Prefer this over `hifz16Line`.
+   * Defaults to `hifz15`; never auto-migrates users onto `tafsir`.
+   */
+  quranReadingMode: QuranReadingMode;
+  /** Qudratullah Indo-Pak 15-line mushaf (no translation). Kept in sync with `quranReadingMode === 'hifz15'`. */
   hifz16Line: boolean;
   /** Face used only by the fixed 15-line mushaf. Independent of `quranFont`. */
   hifzFont: import('../constants/theme').HifzFontFamily;
+  /** Body size for the fixed 15-line mushaf. Independent of translation `arabicFontSize`. */
+  hifzFontSize: 'small';
   /** One-time migration marker for the restored primary Hafiz reader. */
   hifz16DefaultVersion: number;
   showTranslation: TranslationLanguage;
+  /** Active tafsir pack while `quranReadingMode === 'tafsir'`. */
+  tafsirSourceId: TafsirSourceId;
+  /**
+   * When false, tafsir source follows app language (Dari→anwar, Pashto→maarif-pashto).
+   * Flips to true once the user picks a source chip manually.
+   */
+  tafsirSourceManual: boolean;
   autoPlayAudio: boolean;
   repeatAyah: boolean;
+}
+
+export interface TafsirPassage {
+  type: 'passage';
+  ayahStart: number;
+  ayahEnd: number;
+  paragraphs: string[];
+}
+
+export interface TafsirSurahData {
+  surah: number;
+  source: string;
+  author: string;
+  title: string;
+  language: string;
+  intro: string[];
+  passages: TafsirPassage[];
+}
+
+export interface TafsirMeta {
+  id: string;
+  title: string;
+  author: string;
+  language: string;
+  attribution: string;
+  availableSurahs: number[];
 }
 
 // Audio state

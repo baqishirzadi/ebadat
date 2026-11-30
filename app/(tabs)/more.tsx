@@ -192,7 +192,7 @@ export default function MoreScreen() {
   ], [t]);
 
   const studyActions = useMemo(() => [
-    { icon: 'format-quote' as const, label: t('hadith.title'), subtitle: t('more.tile.hadith.sub'), route: '/(tabs)/ahadith' },
+    { icon: 'format-quote' as const, label: t('hadith.title'), subtitle: t('more.tile.hadith.sub'), route: '/ahadith' },
     { icon: 'article' as const, label: t('articles.title'), subtitle: t('more.tile.articles.sub'), route: '/(tabs)/articles' },
     { icon: 'calendar-today' as const, label: t('jantari.title'), subtitle: t('more.tile.calendar.sub'), route: '/(tabs)/jantari' },
   ], [t]);
@@ -346,7 +346,11 @@ export default function MoreScreen() {
                       label={item.label}
                       subtitle={item.subtitle}
                       badgeCount={item.route === '/dua-request' ? unreadCount : 0}
-                      testID={item.route === '/(tabs)/ahadith' ? 'ios-open-ahadith' : undefined}
+                      testID={item.route === '/ahadith'
+                        ? 'ios-open-ahadith'
+                        : item.route === '/(tabs)/adhkar'
+                          ? 'ios-open-adhkar'
+                          : undefined}
                       onPress={() => router.push(item.route as any)}
                     />
                   ))}

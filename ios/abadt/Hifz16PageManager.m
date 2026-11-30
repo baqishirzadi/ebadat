@@ -3,6 +3,7 @@
 @interface RCT_EXTERN_REMAP_MODULE(Hifz16PageView, Hifz16PageManager, RCTViewManager)
 RCT_EXPORT_VIEW_PROPERTY(pageJson, NSString)
 RCT_EXPORT_VIEW_PROPERTY(fontFamily, NSString)
+RCT_EXPORT_VIEW_PROPERTY(bodyScale, NSNumber)
 RCT_EXPORT_VIEW_PROPERTY(paperColor, NSString)
 RCT_EXPORT_VIEW_PROPERTY(inkColor, NSString)
 RCT_EXPORT_VIEW_PROPERTY(accentColor, NSString)

@@ -6,7 +6,7 @@ import {
   type ViewProps,
 } from 'react-native';
 
-import type { HifzPage } from '@/utils/hifz16';
+import { toHifzDisplayPage, type HifzPage } from '@/utils/hifz16';
 
 type NativePressPayload = {
   page: number;
@@ -23,6 +23,7 @@ type NativeHifz16PageProps = ViewProps & {
   contentBottom: number;
   lineCount: number;
   fontFamily?: string;
+  bodyScale?: number;
   activeSurah?: number;
   activeAyah?: number;
   onHifzLinePress?: (event: NativeSyntheticEvent<NativePressPayload>) => void;
@@ -39,6 +40,7 @@ export const NativeHifz16Page = memo(function NativeHifz16Page({
   contentTop,
   contentBottom,
   fontFamily,
+  bodyScale = 0.58,
   activePlayingSurah,
   activePlayingAyah,
   onAyahPress,
@@ -51,6 +53,7 @@ export const NativeHifz16Page = memo(function NativeHifz16Page({
   contentTop: number;
   contentBottom: number;
   fontFamily?: string;
+  bodyScale?: number;
   activePlayingSurah?: number | null;
   activePlayingAyah?: number | null;
   onAyahPress: (surah: number, ayah: number) => void;
@@ -58,7 +61,7 @@ export const NativeHifz16Page = memo(function NativeHifz16Page({
 }) {
   // The native view receives just one immutable page. This keeps the 2.2 MB
   // page map in Hermes and leaves Android drawing with a few KB per page turn.
-  const pageJson = useMemo(() => JSON.stringify(page), [page]);
+  const pageJson = useMemo(() => JSON.stringify(toHifzDisplayPage(page)), [page]);
 
   return (
     <NativePage
@@ -74,6 +77,7 @@ export const NativeHifz16Page = memo(function NativeHifz16Page({
       contentBottom={contentBottom}
       lineCount={page.lines.length}
       fontFamily={fontFamily}
+      bodyScale={bodyScale}
       activeSurah={activePlayingSurah ?? 0}
       activeAyah={activePlayingAyah ?? 0}
       onHifzLinePress={(event) => {

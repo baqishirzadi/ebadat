@@ -43,13 +43,6 @@ export const madhhabMessages = {
     turkish: 'İkindi, gölge cismin boyuna eşit olunca hesaplanır.',
     arabic: 'يُحسب العصر عندما يساوي الظل طول الشخص.',
   },
-  'onboarding.madhhab.note.ahl_hadith': {
-    dari: 'عصر طبق حدیث، با سایهٔ برابر قد حساب می‌شود.',
-    pashto: 'مازدیګر د حدیث له مخې، د قد برابر سیوري حسابېږي.',
-    english: 'Asr follows the hadith: the shadow equals the object’s height.',
-    turkish: 'İkindi hadise göredir: gölge, cismin boyuna eşittir.',
-    arabic: 'يُحسب العصر وفق الحديث: الظل يساوي طول الشخص.',
-  },
   'onboarding.madhhab.recommended': {
     dari: 'پیشنهادی برای افغانستان',
     pashto: 'د افغانستان لپاره وړاندیز',

@@ -43,6 +43,7 @@ interface ArticleRow {
   bookmark_count?: number;
   draft?: boolean;
   notification_sent?: boolean;
+  notification_sent_at?: string | null;
 }
 
 let adminSession: AdminSession | null = null;
@@ -101,6 +102,7 @@ function rowToArticle(row: ArticleRow): Article {
     bookmarkCount: row.bookmark_count || 0,
     draft: row.draft || false,
     notificationSent: row.notification_sent || false,
+    notificationSentAt: row.notification_sent_at ? new Date(row.notification_sent_at) : undefined,
   };
 }
 
@@ -170,6 +172,16 @@ export interface PublishResult {
   sent: number;
   failed: number;
   skipped?: boolean;
+  dailyLimitReached?: boolean;
+  emptyAudience?: boolean;
+  retryRequired?: boolean;
+}
+
+export interface DailyNotificationStatus {
+  dateKey: string;
+  sentToday: boolean;
+  articleId: string | null;
+  articleTitle: string | null;
 }
 
 export function isAdminSessionActive(): boolean {
@@ -249,12 +261,34 @@ export async function deleteArticleByAdmin(articleId: string): Promise<void> {
   await callArticleAdmin<{ ok: boolean }>('delete_article', { id: articleId });
 }
 
-export async function publishArticleByAdmin(articleId: string): Promise<PublishResult> {
-  const result = await callArticleAdmin<PublishResult>('publish_article', { id: articleId });
+function normalizePublishResult(result: PublishResult): PublishResult {
   return {
     published: !!result.published,
     sent: Number(result.sent || 0),
     failed: Number(result.failed || 0),
     skipped: !!result.skipped,
+    dailyLimitReached: !!result.dailyLimitReached,
+    emptyAudience: !!result.emptyAudience,
+    retryRequired: !!result.retryRequired,
+  };
+}
+
+export async function publishArticleByAdmin(articleId: string): Promise<PublishResult> {
+  const result = await callArticleAdmin<PublishResult>('publish_article', { id: articleId });
+  return normalizePublishResult(result);
+}
+
+export async function retryArticleNotificationByAdmin(articleId: string): Promise<PublishResult> {
+  const result = await callArticleAdmin<PublishResult>('retry_article_notification', { id: articleId });
+  return normalizePublishResult(result);
+}
+
+export async function getDailyArticleNotificationStatus(): Promise<DailyNotificationStatus> {
+  const result = await callArticleAdmin<DailyNotificationStatus>('daily_notification_status');
+  return {
+    dateKey: typeof result.dateKey === 'string' ? result.dateKey : '',
+    sentToday: !!result.sentToday,
+    articleId: result.articleId ? String(result.articleId) : null,
+    articleTitle: result.articleTitle ? String(result.articleTitle) : null,
   };
 }

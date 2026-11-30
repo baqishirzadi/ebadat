@@ -6,16 +6,20 @@ appId: com.afghandev.ebadat
     timeout: 8000
 - extendedWaitUntil:
     visible:
-      text: "به عبادت خوش آمدید"
+      id: "onboarding-primary-button-1"
     timeout: 20000
+- extendedWaitUntil:
+    notVisible:
+      id: "spiritual-splash-overlay"
+    timeout: 30000
 - tapOn:
-    text: "شروع"
+    id: "onboarding-primary-button-1"
 - extendedWaitUntil:
     visible:
-      text: "زبان برنامه"
+      id: "onboarding-madhhab"
     timeout: 15000
 - tapOn:
-    text: "ادامه"
+    id: "onboarding-primary-button-2"
 - extendedWaitUntil:
     visible:
       text: "انتخاب کشور و شهر"
@@ -23,13 +27,27 @@ appId: com.afghandev.ebadat
 - tapOn:
     text: "کابل"
 - tapOn:
-    text: "ادامه با کابل"
+    id: "onboarding-primary-button-3"
 - extendedWaitUntil:
     visible:
-      text: "فعال‌سازی اذان"
+      text: "اجازهٔ اطلاعیه‌ها"
     timeout: 15000
 - tapOn:
+    text: "اجازه دادن"
+- tapOn:
+    text: "Allow"
+    optional: true
+- tapOn:
+    text: "OK"
+    optional: true
+- tapOn:
     text: "ادامه بدون اعلان"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "ios-home-dashboard-ready"
+    timeout: 40000
+- openLink: "ebadat:///naat"
 - extendedWaitUntil:
     visible:
       id: "naat-screen-list"
@@ -42,33 +60,40 @@ appId: com.afghandev.ebadat
       id: "ios-more-ready"
     timeout: 10000
 - tapOn:
-    text: "اذکار"
+    id: "ios-open-adhkar"
 - extendedWaitUntil:
     visible:
-      text: "اذکار پرکاربرد"
+      id: "ios-adhkar-ready"
     timeout: 10000
 - tapOn:
-    text: "اذکار ابتدایی"
+    id: "ios-adhkar-category-beginner"
 - extendedWaitUntil:
     visible:
-      text: "پیشرفت کلی"
+      id: "ios-adhkar-detail-ready"
+    timeout: 10000
+- assertVisible: "پیشرفت کلی"
+- tapOn:
+    point: "92%,9%"
+- extendedWaitUntil:
+    visible:
+      id: "ios-adhkar-ready"
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: "ios-adhkar-counter"
+    direction: DOWN
+    timeout: 15000
+- tapOn:
+    id: "ios-adhkar-counter"
+- extendedWaitUntil:
+    visible:
+      id: "ios-counter-ready"
     timeout: 10000
 - tapOn:
-    point: "8%,9%"
+    id: "ios-counter-tap-area"
+- back
 - extendedWaitUntil:
     visible:
-      text: "اذکار پرکاربرد"
-    timeout: 10000
-- tapOn:
-    text: "شمارنده ذکر"
-- extendedWaitUntil:
-    visible:
-      text: "لمس کنید"
-    timeout: 10000
-- tapOn:
-    point: "8%,9%"
-- extendedWaitUntil:
-    visible:
-      text: "اذکار پرکاربرد"
+      id: "ios-adhkar-ready"
     timeout: 10000
 - assertNotVisible: "Console Error"

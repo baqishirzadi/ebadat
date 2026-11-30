@@ -34,6 +34,7 @@ interface AyahRowProps {
   onPress?: () => void;
   onLongPress?: () => void;
   onPlayPress?: () => void;
+  onTafsirPress?: () => void;
   readerTokens?: QuranReaderTokens;
 }
 
@@ -62,6 +63,7 @@ export const AyahRow = memo(function AyahRow({
   onPress,
   onLongPress,
   onPlayPress,
+  onTafsirPress,
   readerTokens,
 }: AyahRowProps) {
   const { theme, state } = useApp();
@@ -223,6 +225,26 @@ export const AyahRow = memo(function AyahRow({
             color={bookmarked ? theme.bookmark : theme.icon}
           />
         </Pressable>
+
+        {onTafsirPress ? (
+          <Pressable
+            testID={`quran-open-tafsir-${surahNumber}-${ayah.number}`}
+            onPress={onTafsirPress}
+            accessibilityRole="button"
+            accessibilityLabel={t('quran.reader.openTafsir')}
+            hitSlop={6}
+            style={({ pressed }) => [
+              styles.actionButton,
+              pressed && styles.actionButtonPressed,
+            ]}
+          >
+            <MaterialIcons
+              name="menu-book"
+              size={24}
+              color={theme.icon}
+            />
+          </Pressable>
+        ) : null}
 
       </View>
 

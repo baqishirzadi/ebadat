@@ -48,7 +48,9 @@ import {
     hifzAyahVisibleLengthOnPage,
     hifzPageContainsAyah,
     listHifzPagesForAyah,
+    pageHeaderSurahName,
     resolveHifzPageTarget,
+    toHifzDisplayPage,
     type HifzLine,
     type HifzPage,
 } from '@/utils/hifz16';
@@ -58,6 +60,7 @@ import {
     kashidaCountForWidth,
     kashidaSlots,
     MAX_STRETCH_LETTERS,
+    parseAyahMarkerDigits,
     pauseColumnCount,
     splitAyahSpans,
     splitLineBodyAndMarkers,
@@ -65,6 +68,7 @@ import {
     visibleLength,
     type HifzFaceMetrics,
 } from '@/utils/hifzKashida';
+import { hifzBaseFontPt, hifzBodyScale } from '@/utils/hifzBodyScale';
 import { toArabicNumerals, toLatinNumeralsString } from '@/utils/numbers';
 import audioManager from '@/utils/quranAudio';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -158,7 +162,7 @@ const HifzPageSlot = memo(function HifzPageSlot({
   );
 });
 /** One body size for every mushaf page (stable across a surah). */
-const BASE_FONT = 17;
+const DEFAULT_BASE_FONT = 17;
 /** Tall enough for Scheherazade harakat and letter tails. */
 const LINE_HEIGHT_RATIO = 1.9;
 /** Extra tall for Bismillah so ی / م descenders are not clipped. */
@@ -211,6 +215,37 @@ function isOpeningFillPage(page: number): boolean {
 }
 /** Matches `slimInner` horizontal inset (all pages). */
 const SLIM_COLUMN_MARGIN = 18;
+/** Outer pad + marks gutter sit left of the gold frame (matches native). */
+const OUTER_PAD = 6;
+const MARKS_GUTTER = 36;
+
+/** Short printed labels for Indo-Pak stop/wasl signs (and sajdah). */
+function pauseLabelForChar(ch: string): string {
+  const cp = ch.codePointAt(0) ?? 0;
+  switch (cp) {
+    case 0x06d6:
+      return 'صلى';
+    case 0x06d7:
+      return 'قلى';
+    case 0x06d8:
+      return 'م';
+    case 0x06d9:
+      return 'لا';
+    case 0x06da:
+      return 'ج';
+    case 0x06db:
+      return 'ۛ';
+    case 0x06dc:
+      return 'ص';
+    case 0x0614:
+    case 0x0615:
+      return 'ط';
+    case 0x06e9:
+      return 'سجدة';
+    default:
+      return ch;
+  }
+}
 /**
  * Keep the same 20px total safety inset around the rendered body. Four pixels
  * sit inside Text on the RTL start side so glyph ink cannot touch Text's clip edge.
@@ -243,7 +278,9 @@ const KASHIDA_COMMIT_EPSILON = 1;
 const kashidaCache = new Map<string, number>();
 
 function predictContentWidth(): number {
-  return Math.max(0, Math.floor(PAGE_WIDTH - SLIM_COLUMN_MARGIN * 2));
+  // Text column lives inside the gold frame; marks gutter is outside.
+  const frameWidth = PAGE_WIDTH - OUTER_PAD * 2 - MARKS_GUTTER;
+  return Math.max(0, Math.floor(frameWidth - SLIM_COLUMN_MARGIN * 2));
 }
 
 /** Content box inside `ayahLineBody` (onLayout width includes padding). */
@@ -781,10 +818,12 @@ const FloralOpeningBorder = memo(function FloralOpeningBorder({
 const OpeningMetaBand = memo(function OpeningMetaBand({
   pageNumber,
   juz,
+  surahName,
   onDarkPage = false,
 }: {
   pageNumber: number;
   juz: number;
+  surahName?: string;
   onDarkPage?: boolean;
 }) {
   return (
@@ -792,12 +831,99 @@ const OpeningMetaBand = memo(function OpeningMetaBand({
       <Text style={[styles.openingMetaText, androidFontPad]}>
         {toArabicNumerals(pageNumber)}
       </Text>
+      {surahName ? (
+        <Text
+          style={[styles.openingMetaText, androidFontPad, styles.metaSurahName]}
+          numberOfLines={1}
+        >
+          {surahName}
+        </Text>
+      ) : (
+        <View />
+      )}
       <Text style={[styles.openingMetaText, androidFontPad]}>
         الجزء {toArabicNumerals(juz)}
       </Text>
     </View>
   );
 });
+
+/** Pakistani-style ayah end: circle + Arabic-Indic digits in a UI font. */
+const AyahNumberOrnament = memo(function AyahNumberOrnament({
+  digits,
+  fontSize,
+  color,
+  highlight,
+  onPress,
+}: {
+  digits: string;
+  fontSize: number;
+  color: string;
+  highlight?: boolean;
+  onPress?: () => void;
+}) {
+  const count = Math.max(1, Array.from(digits).length);
+  const diameter = Math.max(
+    16,
+    Math.min(30, fontSize * (count >= 3 ? 1.15 : count === 2 ? 1.05 : 0.95)),
+  );
+  const digitSize = diameter * (count >= 3 ? 0.44 : count === 2 ? 0.52 : 0.62);
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={!onPress}
+      style={[
+        styles.ayahOrnament,
+        {
+          width: diameter,
+          height: diameter,
+          borderRadius: diameter / 2,
+          borderColor: color,
+          borderWidth: 1.2,
+          backgroundColor: highlight ? 'rgba(184,230,204,0.55)' : 'rgba(255,255,255,0.92)',
+        },
+      ]}
+    >
+      <Text
+        style={{
+          color,
+          fontSize: digitSize,
+          fontWeight: '600',
+          lineHeight: digitSize + 1,
+          textAlign: 'center',
+          includeFontPadding: false,
+        }}
+      >
+        {digits}
+      </Text>
+    </Pressable>
+  );
+});
+
+function renderMarkerOrnaments(
+  markers: string,
+  fontSize: number,
+  color: string,
+  highlightAyah: number | null | undefined,
+  onAyahPress?: (ayah: number) => void,
+) {
+  const parts = [...markers.matchAll(/﴿([٠-٩۰-۹0-9]+)﴾/gu)];
+  if (parts.length === 0) return markers;
+  return parts.map((match, index) => {
+    const digits = match[1];
+    const ayah = parseAyahMarkerDigits(digits);
+    return (
+      <AyahNumberOrnament
+        key={`${ayah}-${index}`}
+        digits={digits}
+        fontSize={fontSize}
+        color={color}
+        highlight={highlightAyah != null && ayah === highlightAyah && ayah > 0}
+        onPress={onAyahPress && ayah > 0 ? () => onAyahPress(ayah) : undefined}
+      />
+    );
+  });
+}
 
 /**
  * Dense green–blue flower field. Used above the cartouche and below the ayahs
@@ -986,11 +1112,20 @@ const SurahFloralHeader = memo(function SurahFloralHeader({
     );
   }
 
+  const info = surahNumber ? getSurah(surahNumber) : undefined;
+  const revelation = info?.revelationType === 'مدنی' ? 'مدنية' : info ? 'مكية' : '';
+  const ayahNote = info ? `آياتها ${toArabicNumerals(info.ayahCount)}` : '';
   return (
     <View style={[styles.surahHeader, onDarkPage && styles.illumPlaque]}>
       {title ? (
         <View style={styles.surahHeaderTitleRow}>
-          <MiniFloral size={14} />
+          <Text
+            numberOfLines={1}
+            style={[styles.surahHeaderSideNote, { fontFamily: family }, androidFontPad]}
+          >
+            {ayahNote}
+          </Text>
+          <MiniFloral size={12} />
           <View style={styles.surahHeaderRule} />
           <Text
             numberOfLines={1}
@@ -1008,7 +1143,13 @@ const SurahFloralHeader = memo(function SurahFloralHeader({
             {title}
           </Text>
           <View style={styles.surahHeaderRule} />
-          <MiniFloral size={14} />
+          <MiniFloral size={12} />
+          <Text
+            numberOfLines={1}
+            style={[styles.surahHeaderSideNote, { fontFamily: family }, androidFontPad]}
+          >
+            {revelation}
+          </Text>
         </View>
       ) : null}
       {basmallahText != null ? (
@@ -1022,7 +1163,7 @@ const SurahFloralHeader = memo(function SurahFloralHeader({
               styles.surahHeaderBasmallah,
               {
                 fontFamily: family,
-                fontSize: BASE_FONT,
+                fontSize,
                 lineHeight,
               },
               androidFontPad,
@@ -1119,48 +1260,49 @@ function estimateMarkerWidth(markers: string, fontSize: number): number {
 const MARKER_RTL_MARK = '\u200F';
 
 /** Width reserved so a pause column does not push the justified line past the slot. */
-const PAUSE_COLUMN_WIDTH_RATIO = 0.72;
+const PAUSE_COLUMN_WIDTH_RATIO = 0.88;
 
 function PauseColumn({
   marks,
   fontSize,
   color,
+  lineHeight,
 }: {
   marks: string;
   fontSize: number;
   color: string;
+  lineHeight?: number;
 }) {
-  const { family, metrics } = useHifzMushafFont();
-  const glyphs = Array.from(marks);
-  const count = Math.max(1, glyphs.length);
+  const labels = Array.from(marks).map(pauseLabelForChar).filter(Boolean);
+  const count = Math.max(1, labels.length);
   const gap = 1;
-  const budget = fontSize * 0.95;
-  const markSize = Math.max(7, Math.min(fontSize * 0.42, (budget - gap * (count - 1)) / count));
+  const budget = Math.max(fontSize * 1.15, (lineHeight ?? fontSize * LINE_HEIGHT_RATIO) * 0.42);
+  const preferred = fontSize * 0.85;
+  const floor = fontSize * 0.6;
+  const markSize = Math.max(floor, Math.min(preferred, (budget - gap * (count - 1)) / count));
   return (
     <View
       style={{
-        width: fontSize * PAUSE_COLUMN_WIDTH_RATIO,
-        height: count * (markSize + gap),
+        width: Math.max(fontSize * PAUSE_COLUMN_WIDTH_RATIO, markSize * 2.2),
+        height: Math.min(count * (markSize + gap), budget),
         flexDirection: 'column-reverse',
         alignItems: 'center',
         justifyContent: 'flex-start',
       }}
     >
-      {glyphs.map((glyph, index) => (
+      {labels.map((label, index) => (
         <Text
-          key={`${index}-${glyph.codePointAt(0)}`}
+          key={`${index}-${label}`}
           style={{
-            fontFamily: family,
             color,
-            fontSize: markSize,
+            fontSize: markSize * (label.length > 2 ? 0.85 : 1),
+            fontWeight: '600',
             lineHeight: markSize,
             textAlign: 'center',
-            // Amiri draws these marks more than an em above the baseline.
-            // Scheherazade sits lower, so it needs less of a downward shift.
-            transform: [{ translateY: markSize * metrics.pauseLiftRatio }],
+            includeFontPadding: false,
           }}
         >
-          {glyph}
+          {label}
         </Text>
       ))}
     </View>
@@ -1171,11 +1313,56 @@ function MushafRun({
   text,
   fontSize,
   color,
+  highlightAyah,
+  onAyahPress,
 }: {
   text: string;
   fontSize: number;
   color: string;
+  highlightAyah?: number | null;
+  onAyahPress?: (ayah: number) => void;
 }) {
+  // Mid-line terminal ﴿n﴾ must not go through the mushaf face — digits vanish.
+  // Stay Text-nested (no Pressable) so this can live inside a parent Text run.
+  const markerSplit = text.split(/(﴿[٠-٩۰-۹0-9]+﴾)/gu);
+  if (markerSplit.length > 1) {
+    return (
+      <>
+        {markerSplit.map((chunk, index) => {
+          const marker = chunk.match(/^﴿([٠-٩۰-۹0-9]+)﴾$/u);
+          if (marker) {
+            const digits = marker[1];
+            const ayah = parseAyahMarkerDigits(digits);
+            const active =
+              highlightAyah != null && ayah === highlightAyah && ayah > 0;
+            const count = Math.max(1, Array.from(digits).length);
+            const digitSize = Math.max(
+              9,
+              fontSize * (count >= 3 ? 0.42 : count === 2 ? 0.5 : 0.58),
+            );
+            return (
+              <Text
+                key={`m-${index}`}
+                onPress={onAyahPress && ayah > 0 ? () => onAyahPress(ayah) : undefined}
+                style={{
+                  color: ILLUM.greenDark,
+                  fontSize: digitSize,
+                  fontWeight: '700',
+                  backgroundColor: active ? 'rgba(184,230,204,0.45)' : 'rgba(14,107,79,0.10)',
+                }}
+              >
+                {`\u25EF${digits}`}
+              </Text>
+            );
+          }
+          if (!chunk) return null;
+          return (
+            <MushafRun key={`c-${index}`} text={chunk} fontSize={fontSize} color={color} />
+          );
+        })}
+      </>
+    );
+  }
   const pieces = splitPausePieces(text);
   if (pieces.every((piece) => piece.kind === 'text')) return text;
   return (
@@ -1184,7 +1371,13 @@ function MushafRun({
         piece.kind === 'text' ? (
           <Text key={`t-${index}`}>{piece.text}</Text>
         ) : (
-          <PauseColumn key={`p-${index}`} marks={piece.marks} fontSize={fontSize} color={color} />
+          <PauseColumn
+            key={`p-${index}`}
+            marks={piece.marks}
+            fontSize={fontSize}
+            color={color}
+            lineHeight={fontSize * LINE_HEIGHT_RATIO}
+          />
         ),
       )}
     </>
@@ -1282,7 +1475,9 @@ const JustifiedAyahText = memo(function JustifiedAyahText({
   const [lineFit, setLineFit] = useState<LineFit>(
     () => lineFitCache.get(fitKey) ?? LINE_FIT_DEFAULT,
   );
+  // Fatihah (page 1) keeps every ayah centered; other pages promote wide centered rows.
   const wideCentered =
+    pageNumber !== 1 &&
     Boolean(centered) &&
     fitWidth > 0 &&
     visibleLength(text) * baseFontSize * metrics.charWidthRatio >= fitWidth * 0.55;
@@ -1292,7 +1487,7 @@ const JustifiedAyahText = memo(function JustifiedAyahText({
     setPromoteJustify(wideCentered);
   }, [fitKey, text, wideCentered]);
   // A source-centered line stays centered only while it is short.
-  // At 55% of the column it justifies, matching the Android mushaf.
+  // At 55% of the column it justifies, matching the Android mushaf (except page 1).
   const treatCentered = Boolean(centered) && !promoteJustify;
   const stretch = !treatCentered && (Boolean(justify) || promoteJustify);
   const fontSize = Math.round(baseFontSize * lineFit.scale * 100) / 100;
@@ -1637,7 +1832,7 @@ const JustifiedAyahText = memo(function JustifiedAyahText({
       const lines = event.nativeEvent.lines;
       if (!lines.length || centerAvail <= 0) return;
       const painted = Math.ceil((lines[0]?.width ?? 0) * PROBE_WIDTH_BIAS);
-      if (centered && painted >= centerAvail * 0.55) {
+      if (pageNumber !== 1 && centered && painted >= centerAvail * 0.55) {
         setPromoteJustify(true);
         return;
       }
@@ -1670,7 +1865,7 @@ const JustifiedAyahText = memo(function JustifiedAyahText({
       }
       setCenterChecked(centerKey);
     },
-    [centerAvail, centerKey, centered],
+    [centerAvail, centerKey, centered, pageNumber],
   );
 
   const markerAyah = useMemo(() => {
@@ -1717,7 +1912,13 @@ const JustifiedAyahText = memo(function JustifiedAyahText({
           onPress={pressable ? () => onAyahPress(span.ayah) : undefined}
           suppressHighlighting
         >
-          <MushafRun text={span.text} fontSize={fontSize} color={color} />
+          <MushafRun
+            text={span.text}
+            fontSize={fontSize}
+            color={color}
+            highlightAyah={highlightAyah}
+            onAyahPress={onAyahPress}
+          />
         </Text>
       );
     },
@@ -1867,21 +2068,16 @@ const JustifiedAyahText = memo(function JustifiedAyahText({
         </View>
         {markers ? (
           <View
-            style={styles.ayahLineMarker}
+            style={[styles.ayahLineMarker, styles.ayahOrnamentRow]}
             onLayout={onMarkerLayout}
           >
-            <Text
-              style={[lineStyle, styles.ayahLineMarkerText]}
-              numberOfLines={1}
-              ellipsizeMode="clip"
-              onPress={
-                onAyahPress && markerAyah > 0 ? () => onAyahPress(markerAyah) : undefined
-              }
-              suppressHighlighting
-            >
-              {MARKER_RTL_MARK}
-              {markerHighlight ? <Text style={markerHighlight}>{markers}</Text> : markers}
-            </Text>
+            {renderMarkerOrnaments(
+              markers,
+              fontSize,
+              ILLUM.greenDark,
+              highlightAyah,
+              onAyahPress,
+            )}
           </View>
         ) : null}
       </View>
@@ -1902,9 +2098,14 @@ type HifzPageLayout = {
  */
 const pageLayoutCache = new Map<string, HifzPageLayout>();
 
-function getHifzPageLayout(page: HifzPage, contentWidth: number, fontId: HifzFontFamily): HifzPageLayout {
+function getHifzPageLayout(
+  page: HifzPage,
+  contentWidth: number,
+  fontId: HifzFontFamily,
+  baseFontPt: number = DEFAULT_BASE_FONT,
+): HifzPageLayout {
   const metrics = hifzFaceMetrics(fontId);
-  const cacheKey = `${fontId}:${page.page}:${Math.floor(contentWidth)}`;
+  const cacheKey = `${fontId}:${baseFontPt}:${page.page}:${Math.floor(contentWidth)}`;
   const cached = pageLayoutCache.get(cacheKey);
   if (cached) return cached;
 
@@ -1913,7 +2114,7 @@ function getHifzPageLayout(page: HifzPage, contentWidth: number, fontId: HifzFon
   // The coefficient intentionally errs wide so the line never clips harakat.
   const safeTextWidth = Math.max(1, contentWidth - AYAH_PAD_TOTAL - 28);
   const safeSize = Math.floor(safeTextWidth / Math.max(1, longestChars * metrics.pageCharWidthRatio));
-  const fontSize = Math.max(13, Math.min(BASE_FONT, safeSize));
+  const fontSize = Math.max(13, Math.min(baseFontPt, safeSize));
   const layout = {
     fontSize,
     lineHeight: Math.round(fontSize * LINE_HEIGHT_RATIO),
@@ -2630,6 +2831,9 @@ export const Hifz16View = memo(function Hifz16View({
     () => mushafFontValue(state.preferences.hifzFont),
     [state.preferences.hifzFont],
   );
+  const hifzSize = state.preferences.hifzFontSize ?? 'small';
+  const bodyScale = hifzBodyScale(hifzSize);
+  const hifzBasePt = hifzBaseFontPt(hifzSize);
   const { tokens: readerTokens } = useQuranReaderSettings();
   const { position, updatePosition } = useReadingPosition();
   const { addBookmark, getBookmark, isBookmarked, removeBookmark } = useBookmarks();
@@ -3229,6 +3433,7 @@ export const Hifz16View = memo(function Hifz16View({
               contentTop={contentPaddingTop}
               contentBottom={contentPaddingBottom}
               fontFamily={mushafFont.family}
+              bodyScale={bodyScale}
               activePlayingSurah={activePlayingSurah}
               activePlayingAyah={activePlayingAyah}
               onAyahPress={handleAyahPress}
@@ -3251,6 +3456,7 @@ export const Hifz16View = memo(function Hifz16View({
               contentPaddingTop={contentPaddingTop}
               contentPaddingBottom={contentPaddingBottom}
               pageHeight={pageHeight}
+              baseFontPt={hifzBasePt}
               activePlayingSurah={activePlayingSurah}
               activePlayingAyah={activePlayingAyah}
               onAyahPress={handleAyahPress}
@@ -3263,9 +3469,11 @@ export const Hifz16View = memo(function Hifz16View({
     [
       activePlayingAyah,
       activePlayingSurah,
+      bodyScale,
       contentPaddingBottom,
       contentPaddingTop,
       handleAyahPress,
+      hifzBasePt,
       isAyahBookmarked,
       layoutWidth,
       mushafFont.family,
@@ -3540,6 +3748,7 @@ const HifzPageCard = memo(function HifzPageCard({
   contentPaddingTop,
   contentPaddingBottom,
   pageHeight,
+  baseFontPt = DEFAULT_BASE_FONT,
   activePlayingSurah,
   activePlayingAyah,
   onAyahPress,
@@ -3553,6 +3762,7 @@ const HifzPageCard = memo(function HifzPageCard({
   contentPaddingTop: number;
   contentPaddingBottom: number;
   pageHeight: number;
+  baseFontPt?: number;
   activePlayingSurah?: number | null;
   activePlayingAyah?: number | null;
   onAyahPress: (surah: number, ayah: number) => void;
@@ -3566,20 +3776,24 @@ const HifzPageCard = memo(function HifzPageCard({
   const opening = isOpeningPage(page.page);
   const { family, id: hifzFontId } = useHifzMushafFont();
   const contentWidth = predictContentWidth();
-  const frameSize = { width: Math.floor(PAGE_WIDTH), height: Math.floor(pageHeight) };
+  const frameWidth = Math.max(1, Math.floor(PAGE_WIDTH - OUTER_PAD * 2 - MARKS_GUTTER));
+  const frameSize = { width: frameWidth, height: Math.floor(pageHeight) };
   const { fontSize, lineHeight, longestChars } = useMemo(
-    () => getHifzPageLayout(page, contentWidth, hifzFontId),
-    [contentWidth, hifzFontId, page],
+    () => getHifzPageLayout(page, contentWidth, hifzFontId, baseFontPt),
+    [baseFontPt, contentWidth, hifzFontId, page],
   );
 
-  const surahLine = page.lines.find((line) => line.type === 'surah_name');
+  const displayPage = useMemo(() => toHifzDisplayPage(page), [page]);
+  const surahLine = displayPage.lines.find((line) => line.type === 'surah_name');
   const surahInfo = surahLine?.surahNumber ? getSurah(surahLine.surahNumber) : undefined;
-  const basmallahLine = page.lines.find((line) => line.type === 'basmallah');
+  const basmallahLine = displayPage.lines.find((line) => line.type === 'basmallah');
   const openingAyahLines = useMemo(
-    () => page.lines.filter((line) => line.type === 'ayah' && line.text),
-    [page.lines]
+    () => displayPage.lines.filter((line) => line.type === 'ayah' && line.text),
+    [displayPage.lines]
   );
-  const regularLines = page.lines;
+  const regularLines = displayPage.lines;
+  const headerName = displayPage.headerSurahName || pageHeaderSurahName(page);
+  const marginMarks = displayPage.marginMarks;
   const openingFill = isOpeningFillPage(page.page);
   const lastAyahLine = openingFill
     ? regularLines.reduce((last, l) => (l.type === 'ayah' && l.text ? l.line : last), 0)
@@ -3601,11 +3815,41 @@ const HifzPageCard = memo(function HifzPageCard({
       ]}
     >
       <View style={styles.ltr}>
+        <View style={styles.pageWithGutter}>
+          <View style={styles.marginMarksColumn}>
+            {Array.from({ length: HIFZ16_LINES_PER_PAGE }, (_, index) => {
+              const lineNumber = index + 1;
+              const marks = marginMarks.filter((mark) => mark.line === lineNumber);
+              return (
+                <View key={`margin-${lineNumber}`} style={styles.marginMarkSlot}>
+                  {marks.map((mark, markIndex) =>
+                    mark.kind === 'ruku' ? (
+                      <View key={`ruku-${markIndex}`} style={styles.rukuMark}>
+                        <Text style={styles.rukuMarkDigit}>{toArabicNumerals(mark.rukuInSurah)}</Text>
+                        <Text style={styles.rukuMarkAin}>ع</Text>
+                        <Text style={styles.rukuMarkDigit}>{toArabicNumerals(mark.ayahCount)}</Text>
+                        <Text style={styles.rukuMarkDigit}>{toArabicNumerals(mark.rukuInJuz)}</Text>
+                      </View>
+                    ) : (
+                      <Text key={`rub-${markIndex}`} style={styles.rubMark}>
+                        {mark.label}
+                      </Text>
+                    ),
+                  )}
+                </View>
+              );
+            })}
+          </View>
         {opening ? (
-          <View style={styles.openingFrame}>
+          <View style={[styles.openingFrame, { width: frameWidth }]}>
             <FloralOpeningBorder width={frameSize.width} height={frameSize.height} sparse />
             <View style={styles.openingInner}>
-              <OpeningMetaBand pageNumber={page.page} juz={page.juz} onDarkPage={onDarkPage} />
+              <OpeningMetaBand
+                pageNumber={page.page}
+                juz={page.juz}
+                surahName={headerName}
+                onDarkPage={onDarkPage}
+              />
               <OpeningGarden />
               <SurahCartouche title={surahLine?.text} />
               {surahInfo ? (
@@ -3667,6 +3911,9 @@ const HifzPageCard = memo(function HifzPageCard({
               <View style={styles.slimMetaBand}>
                 <Text style={[styles.slimMetaText, androidFontPad]}>
                   {toArabicNumerals(page.page)}
+                </Text>
+                <Text style={[styles.slimMetaText, styles.metaSurahName, androidFontPad]} numberOfLines={1}>
+                  {headerName}
                 </Text>
                 <Text style={[styles.slimMetaText, androidFontPad]}>
                   الجزء {toArabicNumerals(page.juz)}
@@ -3788,10 +4035,11 @@ const HifzPageCard = memo(function HifzPageCard({
                     </View>
                   );
                 })}
+                </View>
               </View>
             </View>
-          </View>
-        )}
+          )}
+        </View>
       </View>
     </Pressable>
   );
@@ -4084,6 +4332,13 @@ const styles = StyleSheet.create({
     zIndex: 0,
     backgroundColor: 'transparent',
   },
+  pageWithGutter: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    paddingLeft: OUTER_PAD,
+    paddingRight: OUTER_PAD,
+  },
   slimFrame: {
     flex: 1,
     position: 'relative',
@@ -4112,6 +4367,70 @@ const styles = StyleSheet.create({
     marginBottom: 2,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: ILLUM.gold,
+  },
+  marginMarksColumn: {
+    width: MARKS_GUTTER,
+    marginRight: 0,
+    justifyContent: 'flex-start',
+    zIndex: 12,
+  },
+  marginMarkSlot: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 1,
+  },
+  rukuMark: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 1,
+  },
+  rukuMarkAin: {
+    color: ILLUM.greenDark,
+    fontSize: 14,
+    fontWeight: '700',
+    lineHeight: 16,
+    includeFontPadding: false,
+  },
+  rukuMarkDigit: {
+    color: ILLUM.greenDark,
+    fontSize: 9,
+    fontWeight: '600',
+    lineHeight: 10,
+    includeFontPadding: false,
+  },
+  rubMark: {
+    color: ILLUM.greenDark,
+    fontSize: 11,
+    fontWeight: '600',
+    textAlign: 'center',
+    includeFontPadding: false,
+  },
+  surahHeaderSideNote: {
+    color: ILLUM.greenDark,
+    fontSize: 10,
+    fontWeight: '600',
+    maxWidth: 56,
+    textAlign: 'center',
+  },
+  metaSurahName: {
+    flex: 1,
+    textAlign: 'center',
+    marginHorizontal: 4,
+  },
+  ayahOrnament: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: StyleSheet.hairlineWidth,
+    marginHorizontal: 1,
+  },
+  ayahOrnamentRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    // Keep circle on the letter line (body text sits low for pause band).
+    marginBottom: 1,
+    transform: [{ translateY: 1 }],
   },
   slimMetaText: {
     fontFamily: 'Vazirmatn-Bold',
@@ -4624,7 +4943,8 @@ const styles = StyleSheet.create({
     width: '100%',
     // Physical row-reverse: first child (body) sits on the right edge.
     flexDirection: 'row-reverse',
-    alignItems: 'center',
+    // Align ornament to letter midline, not the tall pause+lineHeight box.
+    alignItems: 'flex-end',
   },
   ayahLineBody: {
     // Hug the text from the right edge; kashida fills the slot, and any

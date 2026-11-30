@@ -149,6 +149,7 @@ export interface Article {
   bookmarkCount: number;
   draft?: boolean;
   notificationSent?: boolean;
+  notificationSentAt?: Date;
 }
 
 export interface ArticleDraft {

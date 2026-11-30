@@ -94,7 +94,7 @@ export default function CounterScreen() {
   }, [navigation, router]);
 
   return (
-    <View style={[styles.container, { backgroundColor: theme.background }]}>
+    <View testID="ios-counter-ready" style={[styles.container, { backgroundColor: theme.background }]}>
       <Stack.Screen
         options={{
           title: t('adhkar.counter'),
@@ -184,6 +184,7 @@ export default function CounterScreen() {
       {/* Tap Area */}
       <Animated.View style={[styles.tapContainer, tapStyle]}>
         <Pressable
+          testID="ios-counter-tap-area"
           onPress={handleTap}
           style={({ pressed }) => [
             styles.tapArea,

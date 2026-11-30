@@ -12,6 +12,7 @@ class Hifz16PageManager : SimpleViewManager<Hifz16PageView>() {
 
   @ReactProp(name = "pageJson") fun setPageJson(view: Hifz16PageView, value: String?) = view.setPageJson(value)
   @ReactProp(name = "fontFamily") fun setFontFamily(view: Hifz16PageView, value: String?) = view.setFontFamily(value)
+  @ReactProp(name = "bodyScale", defaultFloat = 0.58f) fun setBodyScale(view: Hifz16PageView, value: Float) = view.setBodyScale(value)
   @ReactProp(name = "paperColor") fun setPaperColor(view: Hifz16PageView, value: String?) = view.setPaperColor(value)
   @ReactProp(name = "inkColor") fun setInkColor(view: Hifz16PageView, value: String?) = view.setInkColor(value)
   @ReactProp(name = "accentColor") fun setAccentColor(view: Hifz16PageView, value: String?) = view.setAccentColor(value)

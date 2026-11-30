@@ -211,9 +211,13 @@ function GlassSegment({
 }
 
 export function SurahList() {
-  const { theme, themeMode, state, setHifz16Line } = useApp();
+  const { theme, themeMode, state, setQuranReadingMode } = useApp();
   const { t, n, language } = useI18n();
-  const hifz16Line = state.preferences.hifz16Line;
+  const readingMode = state.preferences.quranReadingMode
+    ?? (state.preferences.hifz16Line ? 'hifz15' : 'translation');
+  const hifz16Line = readingMode === 'hifz15';
+  const isTafsirMode = readingMode === 'tafsir';
+  const isTranslationMode = readingMode === 'translation';
   const directionalRow = rowStyle(language);
   const { position } = useReadingPosition();
   const router = useRouter();
@@ -359,7 +363,11 @@ export function SurahList() {
       <View style={[styles.header, { paddingTop: headerPaddingTop }]}>
         <CenteredText style={styles.headerTitle}>القرآن الکریم</CenteredText>
         <CenteredText style={styles.headerSubtitle}>
-          {hifz16Line ? t('quran.reading.subtitle.hifz16') : t('quran.reading.subtitle.translation')}
+          {hifz16Line
+            ? t('quran.reading.subtitle.hifz16')
+            : isTafsirMode
+              ? t('quran.reading.subtitle.tafsir')
+              : t('quran.reading.subtitle.translation')}
         </CenteredText>
       </View>
 
@@ -407,22 +415,31 @@ export function SurahList() {
         onTint={theme.onTint}
         options={[
           {
+            key: 'hifz16',
+            active: hifz16Line,
+            icon: 'menu-book',
+            label: t('quran.reading.hifz16.chip'),
+            a11y: t('quran.hifz16.hint'),
+            testID: 'quran-reading-hifz16',
+            onPress: () => setQuranReadingMode('hifz15'),
+          },
+          {
             key: 'translation',
-            active: !hifz16Line,
+            active: isTranslationMode,
             icon: 'translate',
             label: t('quran.reading.translation'),
             a11y: t('quran.reading.translation'),
             testID: 'quran-reading-translation',
-            onPress: () => setHifz16Line(false),
+            onPress: () => setQuranReadingMode('translation'),
           },
           {
-            key: 'hifz16',
-            active: hifz16Line,
-            icon: 'menu-book',
-            label: t('quran.reading.hifz16'),
-            a11y: t('quran.hifz16.hint'),
-            testID: 'quran-reading-hifz16',
-            onPress: () => setHifz16Line(true),
+            key: 'tafsir',
+            active: isTafsirMode,
+            icon: 'chrome-reader-mode',
+            label: t('quran.reading.tafsir.chip'),
+            a11y: t('quran.reading.subtitle.tafsir'),
+            testID: 'quran-reading-tafsir',
+            onPress: () => setQuranReadingMode('tafsir'),
           },
         ]}
       />

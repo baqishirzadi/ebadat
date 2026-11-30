@@ -213,7 +213,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: Spacing.lg,
+    marginBottom: Spacing.md,
   },
   topRowCompact: {
     marginBottom: Spacing.md,
@@ -247,14 +247,14 @@ const styles = StyleSheet.create({
   },
   header: {
     gap: Spacing.sm,
-    marginBottom: Spacing.lg,
+    marginBottom: Spacing.md,
   },
   headerCompact: {
     marginBottom: Spacing.md,
   },
   headerPashto: {
-    gap: Spacing.md,
-    marginBottom: Spacing.xl,
+    gap: Spacing.sm,
+    marginBottom: Spacing.lg,
   },
   title: {
     fontFamily: 'Vazirmatn-Bold',

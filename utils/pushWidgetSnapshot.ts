@@ -7,7 +7,7 @@ import { buildWidgetSnapshot } from '@/utils/widgetSnapshot';
 import { writeWidgetSnapshot } from '@/utils/widgetDataBridge';
 import { resolvePrayerCalculationPolicy } from '@/utils/prayerCalculationPolicy';
 import type { DailyHadithLanguage } from '@/utils/ahadith/daily';
-import type { PashtoFontFamily, ThemeMode } from '@/constants/theme';
+import type { DariFontFamily, PashtoFontFamily, ThemeMode } from '@/constants/theme';
 
 let lastPushedAt = 0;
 const MIN_PUSH_INTERVAL_MS = 15_000;
@@ -57,7 +57,7 @@ export async function pushWidgetSnapshot(
     timezone?: string;
     appLanguage?: DailyHadithLanguage;
     themeMode?: ThemeMode;
-    dariFont?: 'vazirmatn' | 'amiri';
+    dariFont?: DariFontFamily;
     pashtoFont?: PashtoFontFamily;
     /** Days to prefetch into the widget snapshot. Default 30 for app-independent rollover. */
     horizonDays?: number;

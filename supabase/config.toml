@@ -1,15 +1,10 @@
 
+# Do not enable autonomous religious answering on Lovable Cloud.
 [functions.dua-autonomous]
-enabled = true
-# Allow calling this Edge Function without a JWT (mobile app uses public URL)
+enabled = false
 verify_jwt = false
 import_map = "./functions/dua-autonomous/deno.json"
-# Uncomment to specify a custom file path to the entrypoint.
-# Supported file extensions are: .ts, .js, .mjs, .jsx, .tsx
 entrypoint = "./functions/dua-autonomous/index.ts"
-# Specifies static files to be bundled with the function. Supports glob patterns.
-# For example, if you want to serve static HTML pages in your function:
-# static_files = [ "./functions/dua-autonomous/*.html" ]
 
 [functions.dua-client]
 enabled = true
@@ -34,3 +29,21 @@ enabled = true
 verify_jwt = false
 import_map = "./functions/hadith-client/deno.json"
 entrypoint = "./functions/hadith-client/index.ts"
+
+[functions.article-admin]
+enabled = true
+verify_jwt = false
+import_map = "./functions/article-admin/deno.json"
+entrypoint = "./functions/article-admin/index.ts"
+
+[functions.support-admin]
+enabled = true
+verify_jwt = false
+import_map = "./functions/support-admin/deno.json"
+entrypoint = "./functions/support-admin/index.ts"
+
+[functions.broadcast-admin]
+enabled = true
+verify_jwt = false
+import_map = "./functions/broadcast-admin/deno.json"
+entrypoint = "./functions/broadcast-admin/index.ts"

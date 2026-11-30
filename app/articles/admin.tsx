@@ -26,13 +26,33 @@ import { Article } from '@/types/articles';
 import {
   clearAdminSession,
   createArticleByAdmin,
+  DailyNotificationStatus,
   deleteArticleByAdmin,
+  getDailyArticleNotificationStatus,
   isAdminSessionActive,
   listArticles,
+  PublishResult,
   publishArticleByAdmin,
+  retryArticleNotificationByAdmin,
   updateArticleByAdmin,
 } from '@/utils/articleAdminService';
 import { calculateReadingTime } from '@/utils/articleService';
+
+function summarizePublishResult(result: PublishResult): string {
+  if (result.skipped) {
+    return 'این مقاله قبلاً منتشر و اعلان آن ارسال شده است.';
+  }
+  if (result.dailyLimitReached) {
+    return 'مقاله منتشر شد، ولی اعلان امروز قبلاً ارسال شده است (روزی یک اعلان مقاله).';
+  }
+  if (result.emptyAudience) {
+    return 'مقاله منتشر شد، ولی هنوز دستگاهی برای دریافت اعلان ثبت نشده است. بعداً «ارسال دوباره اعلان» را بزنید.';
+  }
+  if (result.retryRequired) {
+    return `مقاله منتشر شد، ولی اعلان کامل نرفت. موفق: ${result.sent} • ناموفق: ${result.failed}. دکمه ارسال دوباره را بزنید.`;
+  }
+  return `انتشار انجام شد. اعلان «مقاله روز» — موفق: ${result.sent} • ناموفق: ${result.failed}`;
+}
 
 function buildPreviewArticle(preview: Partial<ArticleComposerPayload> | null): Article | null {
   if (!preview?.title || !preview?.body || !preview?.authorId || !preview?.authorName) {
@@ -71,6 +91,8 @@ export default function ArticleAdminScreen() {
   const [editingArticle, setEditingArticle] = useState<Article | null>(null);
   const [previewDraft, setPreviewDraft] = useState<Partial<ArticleComposerPayload> | null>(null);
   const [showPreview, setShowPreview] = useState(false);
+  const [dailyStatus, setDailyStatus] = useState<DailyNotificationStatus | null>(null);
+  const [notificationBusyId, setNotificationBusyId] = useState<string | null>(null);
 
   const loadArticles = useCallback(async () => {
     try {
@@ -78,6 +100,15 @@ export default function ArticleAdminScreen() {
       setArticles(data);
     } catch {
       Alert.alert('خطا', 'دریافت فهرست مقالات ممکن نشد.');
+    }
+  }, []);
+
+  const loadDailyStatus = useCallback(async () => {
+    try {
+      const status = await getDailyArticleNotificationStatus();
+      setDailyStatus(status);
+    } catch {
+      setDailyStatus(null);
     }
   }, []);
 
@@ -89,11 +120,11 @@ export default function ArticleAdminScreen() {
 
     setLoading(true);
     try {
-      await Promise.all([loadArticles(), refreshScholars()]);
+      await Promise.all([loadArticles(), loadDailyStatus(), refreshScholars()]);
     } finally {
       setLoading(false);
     }
-  }, [loadArticles, refreshScholars, router]);
+  }, [loadArticles, loadDailyStatus, refreshScholars, router]);
 
   useEffect(() => {
     void bootstrap();
@@ -114,7 +145,7 @@ export default function ArticleAdminScreen() {
 
   const handleRefresh = async () => {
     setRefreshing(true);
-    await loadArticles();
+    await Promise.all([loadArticles(), loadDailyStatus()]);
     setRefreshing(false);
   };
 
@@ -160,7 +191,7 @@ export default function ArticleAdminScreen() {
   };
 
   const afterMutation = async () => {
-    await Promise.all([loadArticles(), refreshArticles()]);
+    await Promise.all([loadArticles(), loadDailyStatus(), refreshArticles()]);
   };
 
   const handleSaveDraft = async (payload: ArticleComposerPayload) => {
@@ -196,12 +227,7 @@ export default function ArticleAdminScreen() {
 
       const result = await publishArticleByAdmin(articleId);
       await afterMutation();
-
-      const summary = result.skipped
-        ? 'این مقاله قبلاً منتشر و اعلان آن ارسال شده است.'
-        : `انتشار انجام شد. ارسال موفق: ${result.sent} • ناموفق: ${result.failed}`;
-
-      Alert.alert('انتشار', summary);
+      Alert.alert('انتشار', summarizePublishResult(result));
       closeComposer();
     } catch {
       Alert.alert('خطا', 'انتشار مقاله ناموفق بود.');
@@ -227,7 +253,7 @@ export default function ArticleAdminScreen() {
   };
 
   const handlePublishExisting = (article: Article) => {
-    Alert.alert('انتشار مقاله', 'این مقاله منتشر شود؟', [
+    Alert.alert('انتشار مقاله', 'این مقاله منتشر شود و در صورت امکان اعلان «مقاله روز» برود؟', [
       { text: 'انصراف', style: 'cancel' },
       {
         text: 'انتشار',
@@ -235,12 +261,30 @@ export default function ArticleAdminScreen() {
           try {
             const result = await publishArticleByAdmin(article.id);
             await afterMutation();
-            const summary = result.skipped
-              ? 'این مقاله قبلاً منتشر و اعلان آن ارسال شده است.'
-              : `انتشار انجام شد. ارسال موفق: ${result.sent} • ناموفق: ${result.failed}`;
-            Alert.alert('انتشار', summary);
+            Alert.alert('انتشار', summarizePublishResult(result));
           } catch {
             Alert.alert('خطا', 'انتشار مقاله ناموفق بود.');
+          }
+        },
+      },
+    ]);
+  };
+
+  const handleRetryNotification = (article: Article) => {
+    Alert.alert('ارسال دوباره اعلان', 'اعلان «مقاله روز» برای این مقاله دوباره ارسال شود؟', [
+      { text: 'انصراف', style: 'cancel' },
+      {
+        text: 'ارسال',
+        onPress: async () => {
+          try {
+            setNotificationBusyId(article.id);
+            const result = await retryArticleNotificationByAdmin(article.id);
+            await afterMutation();
+            Alert.alert('اعلان', summarizePublishResult(result));
+          } catch {
+            Alert.alert('خطا', 'ارسال دوباره اعلان ناموفق بود.');
+          } finally {
+            setNotificationBusyId(null);
           }
         },
       },
@@ -295,6 +339,23 @@ export default function ArticleAdminScreen() {
           />
         }
       >
+        <View
+          style={[
+            styles.statusCard,
+            {
+              borderColor: theme.cardBorder,
+              backgroundColor: theme.card,
+            },
+          ]}
+        >
+          <CenteredText style={[styles.statusTitle, { color: theme.text }]}>اعلان مقاله روز</CenteredText>
+          <CenteredText style={[styles.statusText, { color: theme.textSecondary }]}>
+            {dailyStatus?.sentToday
+              ? `امروز ارسال شده${dailyStatus.articleTitle ? `: «${dailyStatus.articleTitle}»` : '.'}`
+              : 'امروز هنوز اعلان مقاله ارسال نشده است. با «انتشار» همان لحظه می‌رود.'}
+          </CenteredText>
+        </View>
+
         <View style={styles.topActions}>
           <Pressable
             onPress={openComposerForCreate}
@@ -401,6 +462,9 @@ export default function ArticleAdminScreen() {
                 <CenteredText style={[styles.itemMeta, { color: theme.textSecondary }]}>
                   {article.authorName}
                 </CenteredText>
+                <CenteredText style={[styles.itemMeta, { color: theme.textSecondary }]}>
+                  {article.notificationSent ? 'اعلان ارسال شده' : 'اعلان هنوز نرفته'}
+                </CenteredText>
                 <View style={styles.itemActions}>
                   <Pressable
                     onPress={() => openComposerForEdit(article)}
@@ -416,6 +480,31 @@ export default function ArticleAdminScreen() {
                     <MaterialIcons name="open-in-new" size={16} color={theme.text} />
                     <CenteredText style={[styles.itemActionText, { color: theme.text }]}>نمایش</CenteredText>
                   </Pressable>
+                  {!article.notificationSent ? (
+                    <Pressable
+                      onPress={() => handleRetryNotification(article)}
+                      disabled={notificationBusyId === article.id}
+                      style={[
+                        styles.itemActionButton,
+                        {
+                          borderColor: theme.tint,
+                          backgroundColor: `${theme.tint}15`,
+                          opacity: notificationBusyId === article.id ? 0.7 : 1,
+                        },
+                      ]}
+                    >
+                      {notificationBusyId === article.id ? (
+                        <ActivityIndicator size="small" color={theme.tint} />
+                      ) : (
+                        <>
+                          <MaterialIcons name="notifications-active" size={16} color={theme.tint} />
+                          <CenteredText style={[styles.itemActionText, { color: theme.tint }]}>
+                            ارسال دوباره اعلان
+                          </CenteredText>
+                        </>
+                      )}
+                    </Pressable>
+                  ) : null}
                   <Pressable
                     onPress={() => handleDelete(article)}
                     style={[styles.itemActionButton, { borderColor: '#F44336', backgroundColor: '#F4433615' }]}
@@ -468,6 +557,24 @@ const styles = StyleSheet.create({
     padding: Spacing.md,
     paddingBottom: Spacing.xxl,
     gap: Spacing.md,
+  },
+  statusCard: {
+    borderWidth: 1,
+    borderRadius: BorderRadius.lg,
+    padding: Spacing.md,
+    gap: Spacing.xs,
+  },
+  statusTitle: {
+    fontFamily: 'Vazirmatn',
+    fontWeight: '700',
+    fontSize: Typography.ui.caption,
+    textAlign: 'center',
+  },
+  statusText: {
+    fontFamily: 'Vazirmatn',
+    fontSize: Typography.ui.caption,
+    textAlign: 'center',
+    lineHeight: 20,
   },
   topActions: {
     flexDirection: 'row-reverse',

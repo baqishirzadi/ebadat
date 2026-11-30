@@ -46,7 +46,7 @@ export default function AdhkarScreen() {
   const featuredCategories = ['morning', 'evening', 'afterPrayer', 'beginner'];
 
   return (
-    <ScrollView style={[styles.container, { backgroundColor: theme.background }]}>
+    <ScrollView testID="ios-adhkar-ready" style={[styles.container, { backgroundColor: theme.background }]}>
       <ScreenHeader
         icon="auto-awesome"
         title={t('adhkar.title')}
@@ -64,6 +64,7 @@ export default function AdhkarScreen() {
             .map((category) => (
               <Pressable
                 key={category.id}
+                testID={`ios-adhkar-category-${category.id}`}
                 onPress={() => handleCategoryPress(category.id)}
                 style={({ pressed }) => [
                   styles.featuredCard,
@@ -127,6 +128,7 @@ export default function AdhkarScreen() {
 
       {/* Dhikr Counter — outlined card, distinct from dua CTA */}
       <Pressable
+        testID="ios-adhkar-counter"
         onPress={() => router.push('/counter')}
         style={({ pressed }) => [
           styles.counterCard,

@@ -7,6 +7,29 @@ const SERVICE_ROLE_KEY =
   Deno.env.get("SERVICE_ROLE_KEY");
 const ADMIN_PIN = Deno.env.get("ADMIN_PIN") ?? "";
 
+const NOTIFY_COPY: Record<string, { title: string; body: string }> = {
+  dari: {
+    title: "پاسخ به درخواست شما",
+    body: "پاسخ به درخواست شما آماده است. برای مشاهده پاسخ، اینجا را بزنید.",
+  },
+  pashto: {
+    title: "ستاسو غوښتنې ته ځواب",
+    body: "ستاسو غوښتنې ته ځواب چمتو دی. د لیدو لپاره دلته کېکاږئ.",
+  },
+  english: {
+    title: "Reply to your request",
+    body: "A reply to your request is ready. Tap here to read it.",
+  },
+  turkish: {
+    title: "İsteğinize yanıt",
+    body: "İsteğinize yanıt hazır. Okumak için buraya dokunun.",
+  },
+  arabic: {
+    title: "رد على طلبك",
+    body: "الرد على طلبك جاهز. اضغط هنا لقراءته.",
+  },
+};
+
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
@@ -22,7 +45,7 @@ function requireEnv() {
 
 function checkPin(req: Request): boolean {
   const pin = req.headers.get("x-admin-pin") || "";
-  return ADMIN_PIN && pin === ADMIN_PIN;
+  return Boolean(ADMIN_PIN && pin === ADMIN_PIN);
 }
 
 async function supabaseFetch(path: string, init: RequestInit) {
@@ -36,6 +59,13 @@ async function supabaseFetch(path: string, init: RequestInit) {
       ...init.headers,
     },
   });
+}
+
+function notifyCopy(language: unknown): { title: string; body: string } {
+  if (typeof language === "string" && language in NOTIFY_COPY) {
+    return NOTIFY_COPY[language];
+  }
+  return NOTIFY_COPY.dari;
 }
 
 serve(async (req) => {
@@ -56,7 +86,7 @@ serve(async (req) => {
       const statusFilter = status ? `&status=eq.${encodeURIComponent(status)}` : "";
       const res = await supabaseFetch(
         `/rest/v1/dua_requests?order=created_at.desc&limit=200${statusFilter}`,
-        { method: "GET" }
+        { method: "GET" },
       );
       const data = await res.json().catch(() => []);
       if (!res.ok) {
@@ -72,7 +102,7 @@ serve(async (req) => {
       }
       const res = await supabaseFetch(
         `/rest/v1/dua_requests?id=eq.${encodeURIComponent(id)}&limit=1`,
-        { method: "GET" }
+        { method: "GET" },
       );
       const data = await res.json().catch(() => []);
       if (!res.ok) {
@@ -83,7 +113,7 @@ serve(async (req) => {
 
     if (action === "update") {
       const id = body.id;
-      const responseText = body.response;
+      const responseText = body.response ?? body.reply;
       const reviewerName = body.reviewer_name;
       const reviewerId = body.reviewer_id || null;
       if (!id || !responseText || !reviewerName) {
@@ -97,24 +127,23 @@ serve(async (req) => {
           headers: { Prefer: "return=minimal" },
           body: JSON.stringify({
             status: "answered",
-            response: responseText,
+            response: String(responseText),
             reviewer_name: reviewerName,
             reviewer_id: reviewerId,
             answered_at: new Date().toISOString(),
           }),
-        }
+        },
       );
       if (!res.ok) {
         const err = await res.text();
         return jsonResponse({ error: err || "Update failed" }, res.status);
       }
 
-      // Best-effort: send push notification to user when request is answered
+      // Best-effort localized Expo push when an admin answers.
       try {
-        // 1) Fetch the updated request to get user_id
         const reqRes = await supabaseFetch(
           `/rest/v1/dua_requests?id=eq.${encodeURIComponent(id)}&select=user_id&limit=1`,
-          { method: "GET" }
+          { method: "GET" },
         );
         const reqData = await reqRes.json().catch(() => []);
         const requestRow = Array.isArray(reqData) ? reqData[0] : null;
@@ -125,12 +154,9 @@ serve(async (req) => {
           return jsonResponse({ ok: true });
         }
 
-        // 2) Fetch user metadata to get device_token and notification_enabled
         const metaRes = await supabaseFetch(
-          `/rest/v1/user_metadata?user_id=eq.${encodeURIComponent(
-            userId,
-          )}&select=device_token,notification_enabled&limit=1`,
-          { method: "GET" }
+          `/rest/v1/user_metadata?user_id=eq.${encodeURIComponent(userId)}&select=device_token,notification_enabled,app_language&limit=1`,
+          { method: "GET" },
         );
         const metaData = await metaRes.json().catch(() => []);
         const metaRow = Array.isArray(metaData) ? metaData[0] : null;
@@ -146,7 +172,7 @@ serve(async (req) => {
           return jsonResponse({ ok: true });
         }
 
-        // 3) Send push notification via Expo Push API
+        const copy = notifyCopy(metaRow?.app_language);
         const pushRes = await fetch("https://exp.host/--/api/v2/push/send", {
           method: "POST",
           headers: {
@@ -155,12 +181,17 @@ serve(async (req) => {
           },
           body: JSON.stringify({
             to: deviceToken,
-            title: "پاسخ به درخواست شما",
-            body: "پاسخ به درخواست شما آماده است. برای مشاهده پاسخ، اینجا را بزنید.",
+            title: copy.title,
+            body: copy.body,
             sound: "default",
+            priority: "high",
+            channelId: "dua-replies",
+            ttl: 60 * 60 * 24 * 7,
             data: {
-              type: "dua_response",
-              requestId: id,
+              type: "dua_reply",
+              id: String(id),
+              // Legacy keys kept for older installed builds.
+              requestId: String(id),
               userId,
             },
           }),
@@ -179,7 +210,6 @@ serve(async (req) => {
         }
       } catch (notifyError) {
         console.error("dua-admin: failed to send notification", notifyError);
-        // Do not fail the admin update if notification sending fails
       }
 
       return jsonResponse({ ok: true });

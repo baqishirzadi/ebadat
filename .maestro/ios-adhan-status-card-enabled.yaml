@@ -2,13 +2,33 @@ appId: com.afghandev.ebadat
 ---
 - launchApp:
     clearState: true
-- openLink: "ebadat://onboarding/notifications"
-- tapOn:
-    text: "Open"
-    optional: true
 - extendedWaitUntil:
     visible:
-      text: "اجازه دادن"
+      id: "onboarding-primary-button-1"
+    timeout: 30000
+- extendedWaitUntil:
+    notVisible:
+      id: "spiritual-splash-overlay"
+    timeout: 30000
+- tapOn:
+    id: "onboarding-primary-button-1"
+- extendedWaitUntil:
+    visible:
+      id: "onboarding-madhhab"
+    timeout: 15000
+- tapOn:
+    id: "onboarding-primary-button-2"
+- extendedWaitUntil:
+    visible:
+      text: "انتخاب کشور و شهر"
+    timeout: 15000
+- tapOn:
+    text: "کابل"
+- tapOn:
+    id: "onboarding-primary-button-3"
+- extendedWaitUntil:
+    visible:
+      text: "اجازهٔ اطلاعیه‌ها"
     timeout: 15000
 - tapOn:
     text: "اجازه دادن"
@@ -18,12 +38,14 @@ appId: com.afghandev.ebadat
 - tapOn:
     text: "OK"
     optional: true
+- tapOn:
+    text: "ادامه بدون اعلان"
+    optional: true
 - extendedWaitUntil:
     visible:
       text: "مفتی هوشمند حنفی"
     timeout: 40000
-- tapOn:
-    text: "خانه"
+- openLink: "ebadat:///"
 - scrollUntilVisible:
     element:
       id: "adhan-status-card"

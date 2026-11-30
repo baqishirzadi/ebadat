@@ -23,7 +23,7 @@ import { usePrayer } from '@/context/PrayerContext';
 import { useMadhhab } from '@/hooks/useMadhhab';
 import { getQuranFontFamily } from '@/hooks/useFonts';
 import { CalculationMethods } from '@/utils/prayerTimes';
-import { isHanafiMadhhab, madhhabLabel } from '@/utils/madhhab';
+import { MADHHAB_KEYS, isHanafiMadhhab, madhhabLabel } from '@/utils/madhhab';
 import { persistMadhhab } from '@/utils/madhhabStorage';
 import { gregorianToDisplayDiyanetHijri } from '@/utils/diyanetHijri';
 import { gregorianToDisplayHijri } from '@/utils/hijriOffset';
@@ -82,6 +82,7 @@ export default function SettingsScreen() {
     () => [
       { id: 'vazirmatn', name: DariFonts.vazirmatn.displayNameDari, sample: 'به نام خداوند' },
       { id: 'amiri', name: DariFonts.amiri.displayNameDari, sample: 'به نام خداوند' },
+      { id: 'naskh', name: DariFonts.naskh.displayNameDari, sample: 'به نام خداوند' },
     ],
     [],
   );
@@ -686,7 +687,7 @@ export default function SettingsScreen() {
           </Pressable>
           {expandedSection === 'madhhab' && (
             <View style={[styles.optionsList, { backgroundColor: theme.card }]}>
-              {(['hanafi', 'shafii', 'maliki', 'hanbali', 'ahl_hadith'] as const).map((key) => (
+              {MADHHAB_KEYS.map((key) => (
                 <Pressable
                   key={key}
                   onPress={() => {
