@@ -4,7 +4,7 @@ appId: com.afghandev.ebadat
 - launchApp
 - waitForAnimationToEnd:
     timeout: 20000
-- openLink: "ebadat://quran/2?ayah=1&hifzPage=2"
+- openLink: "ebadat://quran/2?ayah=1&hifzPage=2&mode=hifz15"
 - waitForAnimationToEnd:
     timeout: 15000
 - extendedWaitUntil:
@@ -84,4 +84,94 @@ appId: com.afghandev.ebadat
     visible:
       id: "quran-tafsir-list"
     timeout: 25000
+
+# Deep link mode=tafsir must open tafsir (not translation)
+- openLink: "ebadat://quran/2?ayah=1&mode=tafsir&jump=exact&jumpToken=mode-tafsir-1"
+- waitForAnimationToEnd:
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: "quran-tafsir-list"
+    timeout: 25000
+- assertVisible:
+    id: "quran-tafsir-passage-2-1"
+- assertVisible:
+    id: "quran-reader-tafsir"
+
+# Deep link mode=translation must open translation
+- openLink: "ebadat://quran/2?ayah=1&mode=translation&jump=exact&jumpToken=mode-translation-1"
+- waitForAnimationToEnd:
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: "quran-reader-translation"
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: "quran-translation-reader"
+    timeout: 25000
+- extendedWaitUntil:
+    visible:
+      id: "quran-ayah-row-2-1"
+    timeout: 25000
+- assertVisible:
+    id: "quran-play-ayah-2-1"
+- assertVisible:
+    id: "quran-reader-translation"
+
+# List chip → surah: tafsir selection must open tafsir for that surah
+- openLink: "ebadat:///(tabs)/quran-tab"
+- waitForAnimationToEnd:
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: "quran-reading-tafsir"
+    timeout: 25000
+- tapOn:
+    id: "quran-reading-tafsir"
+- waitForAnimationToEnd:
+    timeout: 5000
+- scrollUntilVisible:
+    element:
+      id: "quran-surah-2"
+    direction: DOWN
+    timeout: 15000
+- tapOn:
+    id: "quran-surah-2"
+- waitForAnimationToEnd:
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: "quran-tafsir-list"
+    timeout: 25000
+- assertVisible:
+    id: "quran-reader-tafsir"
+
+# List chip → surah: translation selection must open translation
+- openLink: "ebadat:///(tabs)/quran-tab"
+- waitForAnimationToEnd:
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: "quran-reading-translation"
+    timeout: 25000
+- tapOn:
+    id: "quran-reading-translation"
+- waitForAnimationToEnd:
+    timeout: 5000
+- scrollUntilVisible:
+    element:
+      id: "quran-surah-2"
+    direction: DOWN
+    timeout: 15000
+- tapOn:
+    id: "quran-surah-2"
+- waitForAnimationToEnd:
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: "quran-translation-reader"
+    timeout: 25000
+- assertVisible:
+    id: "quran-reader-translation"
 - takeScreenshot: ios-quran-modes-smoke

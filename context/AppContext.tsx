@@ -62,7 +62,7 @@ const DEFAULT_PREFERENCES: UserPreferences = {
   appLanguage: 'dari',
   translationLanguageMode: 'follow_app',
   theme: 'light',
-  quranFont: 'scheherazade',  // Uthmani Taha (عثمان طه) - default Quran font
+  quranFont: 'indopak',  // Mushaf IndoPak — default for translation/tafsir Arabic
   dariFont: 'vazirmatn',    // Modern Dari font
   pashtoFont: DEFAULT_PASHTO_FONT,
   arabicFontSize: 'small',
@@ -459,7 +459,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (!isValidQuranFontFamily(rawPreferences.quranFont)) {
         preferences = {
           ...preferences,
-          quranFont: 'scheherazade',
+          quranFont: 'indopak',
         };
         preferencesNormalized = true;
       }

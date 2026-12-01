@@ -149,18 +149,18 @@ function themeGlassFill(tint: string): string {
 /** Juz / surah / fixed 15-line / translation. The selected side uses the theme tint. */
 function GlassSegment({
   options,
-  direction,
   tint,
   onTint,
 }: {
   options: GlassOption[];
-  direction: object;
   tint: string;
   onTint: string;
 }) {
   const activeFill = themeGlassFill(tint);
   return (
-    <View style={[styles.glassToggle, direction]} accessibilityRole="tablist">
+    // Force LTR so chip order matches the reader (قرآنکریم | ترجمه | تفسیر)
+    // and I18nManager.forceRTL cannot reverse press targets vs labels.
+    <View style={styles.glassToggle} accessibilityRole="tablist">
       {options.map((option) => (
         <View
           key={option.key}
@@ -183,7 +183,6 @@ function GlassSegment({
             onPress={option.onPress}
             style={({ pressed }) => [
               styles.glassButton,
-              direction,
               option.active && {
                 borderColor: 'rgba(255,255,255,0.85)',
                 backgroundColor: activeFill,
@@ -315,11 +314,11 @@ export function SurahList() {
       const page = getHifzSurahStartPage(surahNumber);
       // Make the 548-page mushaf index explicit. A surah can start midway
       // through a shared page, so an ayah-only route is ambiguous.
-      router.push(`/quran/${surahNumber}?ayah=1&hifzPage=${page}`);
+      router.push(`/quran/${surahNumber}?ayah=1&hifzPage=${page}&mode=hifz15`);
       return;
     }
-    router.push(`/quran/${surahNumber}`);
-  }, [hifz16Line, router]);
+    router.push(`/quran/${surahNumber}?mode=${readingMode}`);
+  }, [hifz16Line, readingMode, router]);
 
   const handleJuzPress = useCallback((juzNumber: number) => {
     if (hifz16Line) {
@@ -327,12 +326,12 @@ export function SurahList() {
       if (start) {
         // Page is the source of truth in the 548-page Hafiz mushaf. Passing it
         // avoids the shared-page / RTL pager path that could land on page 548.
-        router.push(`/quran/${start.surah}?ayah=${start.ayah}&hifzPage=${start.page}`);
+        router.push(`/quran/${start.surah}?ayah=${start.ayah}&hifzPage=${start.page}&mode=hifz15`);
         return;
       }
     }
-    router.push(`/quran/juz/${juzNumber}`);
-  }, [hifz16Line, router]);
+    router.push(`/quran/juz/${juzNumber}?mode=${readingMode}`);
+  }, [hifz16Line, readingMode, router]);
 
   const handleContinueReading = useCallback(() => {
     if (position.surahNumber <= 0 || position.ayahNumber <= 0) {
@@ -347,9 +346,10 @@ export function SurahList() {
         ayah: String(position.ayahNumber),
         jump: 'continue',
         jumpToken,
+        mode: readingMode,
       },
     });
-  }, [router, position.ayahNumber, position.surahNumber]);
+  }, [router, position.ayahNumber, position.surahNumber, readingMode]);
 
   const handleBrowseModeChange = useCallback((mode: 'surah' | 'juz') => {
     setBrowseMode(mode);
@@ -425,7 +425,6 @@ export function SurahList() {
       )}
 
       <GlassSegment
-        direction={directionalRow}
         tint={theme.tint}
         onTint={theme.onTint}
         options={[
@@ -462,7 +461,6 @@ export function SurahList() {
       />
 
       <GlassSegment
-        direction={directionalRow}
         tint={theme.tint}
         onTint={theme.onTint}
         options={[
@@ -682,6 +680,8 @@ const styles = StyleSheet.create({
     color: '#fff',
   },
   glassToggle: {
+    flexDirection: 'row',
+    direction: 'ltr',
     alignItems: 'center',
     marginHorizontal: Spacing.md,
     marginBottom: Spacing.sm,
@@ -694,6 +694,8 @@ const styles = StyleSheet.create({
   },
   glassButton: {
     flex: 1,
+    flexDirection: 'row',
+    direction: 'ltr',
     height: 46,
     alignItems: 'center',
     justifyContent: 'center',

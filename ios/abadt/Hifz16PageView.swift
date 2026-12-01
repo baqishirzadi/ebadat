@@ -31,6 +31,10 @@ final class Hifz16PageView: UIView {
   private struct PauseColumn {
     let anchor: Int
     let marks: [Int]
+    /// True when the pause sat immediately before `﴿n﴾` in source (end-ayah waqf).
+    let gluesToAyah: Bool
+    /// Digits of that `﴿n﴾` when `gluesToAyah` (empty otherwise).
+    let gluedDigits: String
   }
 
   private struct PreparedAyah {
@@ -113,6 +117,8 @@ final class Hifz16PageView: UIView {
   private var runsByLine: [Int: DrawnRun] = [:]
   /// Pause / ع label rects on the current page (for horizontal collision resolve).
   private var pauseLabelRects: [PauseLabelRect] = []
+  /// End-ayah ج/لا/… from stripped wrap markers — painted above terminal ﴿n﴾.
+  private var circleWaqf: [(ayah: Int, labels: [String])] = []
 
   private struct PauseLabelRect {
     var rect: CGRect
@@ -181,6 +187,15 @@ final class Hifz16PageView: UIView {
       }
     }
     surahHeadings = headings
+    var waqf: [(ayah: Int, labels: [String])] = []
+    if let source = json["circleWaqf"] as? [[String: Any]] {
+      for item in source {
+        guard let ayah = item["ayah"] as? Int, ayah > 0 else { continue }
+        let labels = (item["labels"] as? [String] ?? []).filter { !$0.isEmpty }
+        if !labels.isEmpty { waqf.append((ayah, labels)) }
+      }
+    }
+    circleWaqf = waqf
     isAccessibilityElement = true
     accessibilityLabel = "Hafiz page \(pageNumber)"
     setNeedsDisplay()
@@ -423,6 +438,12 @@ final class Hifz16PageView: UIView {
       }
     }
 
+    placeDeferredCircleWaqf(
+      rowTopForLine: { lineNumber in
+        openingRows[lineNumber] ?? (textTop + CGFloat(max(0, min(14, lineNumber - 1))) * rowHeight)
+      },
+      rowHeight: rowHeight
+    )
     placeRukuAinAboveCircles(
       rowTopForLine: { lineNumber in
         openingRows[lineNumber] ?? (textTop + CGFloat(max(0, min(14, lineNumber - 1))) * rowHeight)
@@ -749,7 +770,9 @@ final class Hifz16PageView: UIView {
       func map(_ index: Int) -> Int { mapIndex(prepared.text, stretched, index) }
       result = PreparedAyah(
         text: stretched,
-        columns: prepared.columns.map { PauseColumn(anchor: map($0.anchor), marks: $0.marks) },
+        columns: prepared.columns.map {
+          PauseColumn(anchor: map($0.anchor), marks: $0.marks, gluesToAyah: $0.gluesToAyah, gluedDigits: $0.gluedDigits)
+        },
         maddaAnchors: prepared.maddaAnchors.map(map),
         smallMeemAnchors: prepared.smallMeemAnchors.map(map),
         highMeemAnchors: prepared.highMeemAnchors.map(map)
@@ -765,7 +788,9 @@ final class Hifz16PageView: UIView {
     }
     return PreparedAyah(
       text: spaced.text,
-      columns: result.columns.map { PauseColumn(anchor: mapSpacing($0.anchor), marks: $0.marks) },
+      columns: result.columns.map {
+        PauseColumn(anchor: mapSpacing($0.anchor), marks: $0.marks, gluesToAyah: $0.gluesToAyah, gluedDigits: $0.gluedDigits)
+      },
       maddaAnchors: result.maddaAnchors.map(mapSpacing),
       smallMeemAnchors: result.smallMeemAnchors.map(mapSpacing),
       highMeemAnchors: result.highMeemAnchors.map(mapSpacing)
@@ -1080,11 +1105,17 @@ final class Hifz16PageView: UIView {
     ctx.restoreGState()
   }
 
-  /// Highlight and hit-test each ayah's own glyphs. Fill hugs ink bounds, clipped to the row.
+  /// Highlight and hit-test each ayah's own glyphs. Paint a regular under-line band (not jagged ink).
   private func paintAyahSpans(run: DrawnRun, surah: Int, ayahStart: Int, ayahEnd: Int, rowTop: CGFloat, rowBottom: CGFloat) {
     let spans = ayahSpans(run.text, startAyah: ayahStart, endAyah: ayahEnd)
-    let rowClipTop = rowTop + 1
-    let rowClipBottom = rowBottom - 1
+    let rowH = max(1, rowBottom - rowTop)
+    // Letters sit in the lower half (baseline +0.42×body leaves pause room above).
+    // Start just above the letter bodies (~50% down the row) and end at the row
+    // floor with a tiny gutter bleed so bowls are covered — not the whole next line.
+    let bandTop = rowTop + rowH * 0.46
+    let bandBottom = rowBottom + rowH * 0.08
+    let paintClipTop = rowTop + rowH * 0.42
+    let paintClipBottom = rowBottom + rowH * 0.12
     for span in spans where span.end > span.start {
       let startX = CGFloat(CTLineGetOffsetForStringIndex(run.line, span.start, nil)) * run.scaleX
       let endX = CGFloat(CTLineGetOffsetForStringIndex(run.line, span.end, nil)) * run.scaleX
@@ -1093,18 +1124,16 @@ final class Hifz16PageView: UIView {
       let hit = CGRect(x: glyphLeft, y: rowTop, width: max(1, glyphRight - glyphLeft), height: max(1, rowBottom - rowTop))
       if hit.width > 1 { hits.append(Hit(surah: surah, ayah: span.ayah, rect: hit)) }
       guard highlightSurah == surah && highlightAyah == span.ayah && highlightAyah > 0 else { continue }
-      let ink = spanInkBounds(run: run, start: span.start, end: span.end)
-        ?? CGRect(x: glyphLeft, y: rowTop + 2, width: max(1, glyphRight - glyphLeft), height: max(8, rowBottom - rowTop - 4))
-      var visual = ink.insetBy(dx: -3, dy: -2)
-      let clippedTop = max(visual.minY, rowClipTop)
-      let clippedBottom = min(visual.maxY, rowClipBottom)
-      visual = CGRect(
-        x: visual.minX,
+      let sidePad: CGFloat = 4
+      let clippedTop = max(bandTop, paintClipTop)
+      let clippedBottom = min(bandBottom, paintClipBottom)
+      let visual = CGRect(
+        x: glyphLeft - sidePad,
         y: clippedTop,
-        width: max(1, visual.width),
-        height: max(6, clippedBottom - clippedTop)
+        width: max(1, glyphRight - glyphLeft) + sidePad * 2,
+        height: max(12, clippedBottom - clippedTop)
       )
-      let radius: CGFloat = min(6, visual.height * 0.35)
+      let radius: CGFloat = min(7, visual.height * 0.20)
       UIColor(red: 184 / 255, green: 230 / 255, blue: 204 / 255, alpha: 0.55).setFill()
       UIBezierPath(roundedRect: visual, cornerRadius: radius).fill()
       let strokeWidth: CGFloat = 1.5
@@ -1116,29 +1145,6 @@ final class Hifz16PageView: UIView {
         stroke.stroke()
       }
     }
-  }
-
-  /// View-space ink box for a UTF-16 substring of a drawn run (CT y-up → UIKit y-down).
-  private func spanInkBounds(run: DrawnRun, start: Int, end: Int) -> CGRect? {
-    guard end > start, let runs = CTLineGetGlyphRuns(run.line) as? [CTRun], !runs.isEmpty else { return nil }
-    var union = CGRect.null
-    for ctRun in runs {
-      let runRange = CTRunGetStringRange(ctRun)
-      let s = max(runRange.location, start)
-      let e = min(runRange.location + runRange.length, end)
-      if e <= s { continue }
-      let local = CFRange(location: s - runRange.location, length: e - s)
-      let bounds = CTRunGetImageBounds(ctRun, nil, local)
-      if bounds.isNull || bounds.isInfinite || bounds.height < 0.5 { continue }
-      let view = CGRect(
-        x: run.originX + bounds.minX * run.scaleX,
-        y: run.baseline - bounds.maxY,
-        width: max(1, bounds.width * run.scaleX),
-        height: max(1, bounds.height)
-      )
-      union = union.isNull ? view : union.union(view)
-    }
-    return union.isNull ? nil : union
   }
 
   private func ayahSpans(_ text: NSString, startAyah: Int, endAyah: Int) -> [AyahSpan] {
@@ -1188,15 +1194,25 @@ final class Hifz16PageView: UIView {
     var meem: [Int] = []
     var highMeem: [Int] = []
     var cluster: [Int] = []
+    /// Source index just after the pause cluster — used to detect end-ayah glue in the original line.
+    var clusterEndInSource = 0
     func flushPause() {
       if cluster.isEmpty { return }
-      columns.append(PauseColumn(anchor: out.length, marks: cluster))
+      let glue = endAyahDigitsAfterPause(in: source, from: clusterEndInSource)
+      columns.append(PauseColumn(
+        anchor: out.length,
+        marks: cluster,
+        gluesToAyah: glue != nil,
+        gluedDigits: glue ?? ""
+      ))
       cluster.removeAll(keepingCapacity: true)
     }
     var index = 0
     while index < source.length {
       let (cp, len) = codePoint(in: source, at: index)
       if isPauseMark(cp) {
+        if cluster.isEmpty { clusterEndInSource = index + len }
+        else { clusterEndInSource = index + len }
         cluster.append(cp)
         index += len
         continue
@@ -1232,6 +1248,26 @@ final class Hifz16PageView: UIView {
     }
     flushPause()
     return PreparedAyah(text: out as String, columns: columns, maddaAnchors: madda, smallMeemAnchors: meem, highMeemAnchors: highMeem)
+  }
+
+  /// In the *source* line (pauses still present), return digits of `﴿n﴾` if it follows only ignorables.
+  private func endAyahDigitsAfterPause(in text: NSString, from index: Int) -> String? {
+    var i = min(max(0, index), text.length)
+    while i < text.length {
+      let (cp, len) = codePoint(in: text, at: i)
+      if isWhitespace(cp) || cp == 0x0640 || isSkipAfterPause(cp) || isPauseMark(cp) {
+        i += len
+        continue
+      }
+      break
+    }
+    guard i < text.length else { return nil }
+    let restLen = min(28, text.length - i)
+    guard let match = Self.ayahMarkerRegex.firstMatch(
+      in: text as String,
+      range: NSRange(location: i, length: restLen)
+    ), match.range.location == i else { return nil }
+    return text.substring(with: match.range(at: 1))
   }
 
   private func scalarValue(_ codePoint: Int) -> Unicode.Scalar? {
@@ -1344,6 +1380,11 @@ final class Hifz16PageView: UIView {
     label == "لا" || label == "ج" || label == "ط" || label == "م" || label == "ص" || label == "ۛ"
   }
 
+  /// U+06DB muʿānaqa — nonspacing Mn is unreadable via system font; we draw three dots.
+  private func isMuanaqaLabel(_ label: String) -> Bool {
+    label == "ۛ"
+  }
+
   /// Longer printed signs (صلى / قلى / سجدة) sit above short ones.
   private func isLongPauseLabel(_ label: String) -> Bool {
     label == "صلى" || label == "قلى" || label == "سجدة"
@@ -1358,90 +1399,215 @@ final class Hifz16PageView: UIView {
     return short + long + other
   }
 
+  /// Mid-ayah gap between stacked pause labels (larger than on-circle — faces are bigger).
+  private func midAyahPauseGap(between lower: String, and upper: String) -> CGFloat {
+    if isMuanaqaLabel(lower) || isMuanaqaLabel(upper) { return 3.8 }
+    let crossBand = (isShortPauseLabel(lower) && isLongPauseLabel(upper))
+      || (isLongPauseLabel(lower) && isShortPauseLabel(upper))
+    // صلى/قلى above ج/لا — clear of each other without climbing into the line above.
+    return crossBand ? 4.2 : 3.0
+  }
+
+  private func midAyahPreferredScale(for label: String) -> CGFloat {
+    if isMuanaqaLabel(label) { return 0.44 }
+    // Long marks smaller so ج/لا under صلى/قلى stay readable in the inter-row band.
+    return isLongPauseLabel(label) ? 0.36 : 0.46
+  }
+
+  private func midAyahFloorScale(for label: String) -> CGFloat {
+    if isMuanaqaLabel(label) { return 0.28 }
+    return isLongPauseLabel(label) ? 0.24 : 0.28
+  }
+
   /// Place pause labels (mid-ayah or glued to ﴿n﴾) into `pauseLabelRects` — drawn after collision resolve.
   private func placePauseColumns(run: DrawnRun, columns: [PauseColumn], rowTop: CGFloat, rowBottom: CGFloat) {
     if columns.isEmpty || run.text.length == 0 { return }
     let body = run.font.pointSize
-    let columnBottom = run.baseline - body * 0.55
-    let rowLimit = rowTop + 1
-    let gap: CGFloat = 2.2
     for column in columns {
       var x = pauseCenter(run, anchor: column.anchor)
-      var stackBottom = columnBottom
       var gluedAyah: Int? = nil
       var onCircle = false
-      if let glued = ayahMarkerAfterPause(in: run.text, from: column.anchor) {
+      var rowLimit = rowTop + 1
+      // Prefer the prepare-time glue flag (survives kashida remap); fall back to live scan.
+      let gluedRange: (range: NSRange, digits: String)? = {
+        if column.gluesToAyah, !column.gluedDigits.isEmpty,
+           let ayah = parseAyahDigits(column.gluedDigits),
+           let marker = findAyahMarker(in: run.text, ayah: ayah) {
+          return (marker, column.gluedDigits)
+        }
+        return ayahMarkerAfterPause(in: run.text, from: column.anchor)
+      }()
+      let upcoming = orderedPauseLabels(column.marks)
+      let multi = upcoming.count >= 2
+      // Single marks sit above the body; multi stacks lift clear of harakat and borrow
+      // a little inter-row gap so صلى/قلى above ج stay separated without hitting the line above.
+      var stackBottom = run.baseline - body * (multi ? 0.68 : 0.58)
+      if multi { rowLimit = rowTop - 4 }
+      if let glued = gluedRange {
         x = rangeCenter(run, start: glued.range.location, end: glued.range.location + glued.range.length)
         let digitCount = max(1, glued.digits.count)
         let ornamentTop = paintedOrnamentTop(run: run, digitCount: digitCount, rowTop: rowTop, rowBottom: rowBottom)
-        // First sign sits 3pt above the painted circle.
-        stackBottom = min(columnBottom, ornamentTop - 3)
         gluedAyah = parseAyahDigits(glued.digits)
         onCircle = true
+        stackBottom = ornamentTop - (multi ? 3.5 : 3)
+        rowLimit = rowTop - (multi ? 8 : 4)
       }
-      let labels = onCircle ? orderedPauseLabels(column.marks) : column.marks.map(pauseLabel).filter { !$0.isEmpty }
+      let labels = upcoming
       if labels.isEmpty { continue }
-      let preferred: CGFloat = onCircle ? 0.50 : 0.52
-      let floor: CGFloat = 0.32
-      var scale = preferred
-      for _ in 0..<12 {
-        let font = UIFont.systemFont(ofSize: body * scale, weight: .semibold)
-        let heights = labels.map { markInk($0, font: font).height }
-        let natural = heights.reduce(0, +) + gap * CGFloat(max(0, labels.count - 1))
-        let room = max(0, stackBottom - rowLimit)
-        if natural <= room || scale <= floor + 0.01 { break }
-        scale = max(floor, scale * room / max(0.01, natural))
-      }
-      let font = UIFont.systemFont(ofSize: body * scale, weight: .semibold)
-      var inkBottom = stackBottom
-      var placedTop = stackBottom
-      for label in labels {
-        let bounds = markInk(label, font: font)
-        let height = bounds.height
-        if inkBottom - height < rowLimit { break }
-        let rect = CGRect(
-          x: x + bounds.minX - bounds.width / 2,
-          y: inkBottom - height,
-          width: max(1, bounds.width),
-          height: height
-        )
-        pauseLabelRects.append(PauseLabelRect(
-          rect: rect,
-          label: label,
+
+      if onCircle {
+        let packed = packCircleWaqfStack(
+          labels: labels,
           centerX: x,
-          fontSize: body * scale,
-          isLong: isLongPauseLabel(label),
-          onCircle: onCircle,
+          stackBottom: stackBottom,
+          rowLimit: rowLimit,
+          body: body,
           ayah: gluedAyah
-        ))
-        placedTop = rect.minY
-        inkBottom -= height + gap
+        )
+        if let ayah = gluedAyah {
+          if packed.placedAny {
+            let previous = circleWaqfTop[ayah] ?? .greatestFiniteMagnitude
+            circleWaqfTop[ayah] = min(previous, packed.placedTop)
+          } else {
+            let previous = circleWaqfTop[ayah] ?? .greatestFiniteMagnitude
+            circleWaqfTop[ayah] = min(previous, stackBottom)
+          }
+        }
+        continue
       }
-      if let ayah = gluedAyah {
-        let previous = circleWaqfTop[ayah] ?? .greatestFiniteMagnitude
-        circleWaqfTop[ayah] = min(previous, placedTop)
-      }
+
+      // Mid-ayah: short→long, per-label scale, short↔long gap so صلى/قلى clear ج/لا.
+      packMidAyahPauseStack(
+        labels: labels,
+        centerX: x,
+        stackBottom: stackBottom,
+        rowLimit: rowLimit,
+        body: body
+      )
     }
   }
 
-  /// Skip spaces, tatweel, format chars, and annotation dots after a pause; glue when ﴿n﴾ follows.
+  /// Pack mid-ayah waqf like on-circle stacks, with more air (larger faces).
+  private func packMidAyahPauseStack(
+    labels: [String],
+    centerX: CGFloat,
+    stackBottom: CGFloat,
+    rowLimit: CGFloat,
+    body: CGFloat
+  ) {
+    var inkBottom = stackBottom
+    var previousLabel: String? = nil
+    for label in labels {
+      let preferred = midAyahPreferredScale(for: label)
+      let floor = midAyahFloorScale(for: label)
+      var scale = preferred
+      var gap = previousLabel.map { midAyahPauseGap(between: $0, and: label) } ?? 0
+      var placed = false
+      for _ in 0..<16 {
+        let font = UIFont.systemFont(ofSize: body * scale, weight: .semibold)
+        let bounds = markInk(label, font: font)
+        // Slight pad — system Arabic ink bounds often under-report glyph extent.
+        let pad = body * scale * (isLongPauseLabel(label) ? 0.10 : 0.06)
+        let height = max(bounds.height, body * scale * 0.42) + pad
+        let targetBottom = previousLabel == nil ? inkBottom : inkBottom - gap
+        let crossBand = previousLabel.map { lower in
+          (isShortPauseLabel(lower) && isLongPauseLabel(label))
+            || (isLongPauseLabel(lower) && isShortPauseLabel(label))
+            || isMuanaqaLabel(lower) || isMuanaqaLabel(label)
+        } ?? false
+        let gapFloor: CGFloat = crossBand ? 3.6 : 2.6
+        if targetBottom - height < rowLimit {
+          if scale > floor + 0.01 {
+            scale = max(floor, scale * 0.88)
+            continue
+          }
+          if gap > gapFloor {
+            gap = max(gapFloor, gap - 0.3)
+            continue
+          }
+          break
+        }
+        let rect = CGRect(
+          x: centerX + bounds.minX - bounds.width / 2,
+          y: targetBottom - height,
+          width: max(1, bounds.width),
+          height: height
+        )
+        // Refuse overlap with the previous label in this mid-ayah stack.
+        if let last = pauseLabelRects.last,
+           !last.onCircle,
+           abs(last.centerX - centerX) < 0.5,
+           last.rect.insetBy(dx: -0.5, dy: -0.5).intersects(rect) {
+          if scale > floor + 0.01 {
+            scale = max(floor, scale * 0.88)
+            continue
+          }
+          if gap > gapFloor {
+            gap = max(gapFloor, gap - 0.3)
+            continue
+          }
+          break
+        }
+        pauseLabelRects.append(PauseLabelRect(
+          rect: rect,
+          label: label,
+          centerX: centerX,
+          fontSize: body * scale,
+          isLong: isLongPauseLabel(label),
+          onCircle: false,
+          ayah: nil
+        ))
+        previousLabel = label
+        inkBottom = rect.minY
+        placed = true
+        break
+      }
+      if !placed { break }
+    }
+  }
+
+  /// Glue when ﴿n﴾ follows the pause after only spaces / tatweel / format / annotation dots.
   private func ayahMarkerAfterPause(in text: NSString, from anchor: Int) -> (range: NSRange, digits: String)? {
-    var index = min(max(0, anchor), text.length)
-    while index < text.length {
+    let start = min(max(0, anchor), text.length)
+    // Walk forward across ignorable gap; also accept a small look-back if stretch remap overshot into the marker.
+    var index = start
+    var steps = 0
+    while index < text.length && steps < 16 {
       let (cp, len) = codePoint(in: text, at: index)
       if isWhitespace(cp) || cp == 0x0640 || isSkipAfterPause(cp) {
         index += len
+        steps += 1
         continue
       }
       break
     }
-    if index >= text.length { return nil }
-    let restLen = min(28, text.length - index)
+    let searchFrom: Int
+    if index < text.length, text.character(at: index) == 0xFD3F {
+      searchFrom = index
+    } else if start > 0 {
+      // Remap sometimes lands one unit inside / after a space cluster — scan a short window.
+      searchFrom = max(0, start - 2)
+    } else {
+      searchFrom = index
+    }
+    let restLen = min(24, text.length - searchFrom)
+    guard restLen > 0 else { return nil }
     let match = Self.ayahMarkerRegex.firstMatch(
       in: text as String,
-      range: NSRange(location: index, length: restLen)
+      range: NSRange(location: searchFrom, length: restLen)
     )
-    guard let match, match.range.location == index else { return nil }
+    guard let match else { return nil }
+    // Only glue when nothing but ignorables sits between the pause anchor and ﴿n﴾.
+    var cursor = min(start, match.range.location)
+    let markerStart = match.range.location
+    while cursor < markerStart {
+      let (cp, len) = codePoint(in: text, at: cursor)
+      if isWhitespace(cp) || cp == 0x0640 || isSkipAfterPause(cp) {
+        cursor += len
+        continue
+      }
+      return nil
+    }
     let digits = text.substring(with: match.range(at: 1))
     return (match.range, digits)
   }
@@ -1462,12 +1628,166 @@ final class Hifz16PageView: UIView {
     return scalar.properties.generalCategory == .format
   }
 
+  /// Find the drawn run that contains terminal `﴿ayah﴾` (first match wins).
+  private func runContainingAyahMarker(_ ayah: Int) -> (run: DrawnRun, marker: NSRange, line: Int)? {
+    let ordered = runsByLine.keys.sorted()
+    for line in ordered {
+      guard let run = runsByLine[line] else { continue }
+      if let marker = findAyahMarker(in: run.text, ayah: ayah) {
+        return (run, marker, line)
+      }
+    }
+    return nil
+  }
+
+  /// Short→long order for deferred circle waqf (same as glued pause columns).
+  private func orderedCircleWaqfLabels(_ labels: [String]) -> [String] {
+    let short = labels.filter(isShortPauseLabel)
+    let long = labels.filter(isLongPauseLabel)
+    let other = labels.filter { !isShortPauseLabel($0) && !isLongPauseLabel($0) }
+    return short + long + other
+  }
+
+  /// Gap between two consecutive on-circle waqf labels (short↔long needs more air).
+  private func circleWaqfGap(between lower: String, and upper: String) -> CGFloat {
+    // Muʿānaqa dots need extra clearance from ج/لا so the triangle stays distinct.
+    if isMuanaqaLabel(lower) || isMuanaqaLabel(upper) { return 3.2 }
+    let crossBand = (isShortPauseLabel(lower) && isLongPauseLabel(upper))
+      || (isLongPauseLabel(lower) && isShortPauseLabel(upper))
+    return crossBand ? 2.8 : 2.2
+  }
+
+  /// Preferred body-scale for one on-circle label (long marks start smaller; muʿānaqa slightly larger).
+  private func circleWaqfPreferredScale(for label: String) -> CGFloat {
+    if isMuanaqaLabel(label) { return 0.38 }
+    return isLongPauseLabel(label) ? 0.28 : 0.34
+  }
+
+  private func circleWaqfFloorScale(for label: String) -> CGFloat {
+    if isMuanaqaLabel(label) { return 0.28 }
+    return isLongPauseLabel(label) ? 0.20 : 0.24
+  }
+
+  /// Pack short→long waqf above a circle without overlapping; returns the top of the stack.
+  @discardableResult
+  private func packCircleWaqfStack(
+    labels: [String],
+    centerX: CGFloat,
+    stackBottom: CGFloat,
+    rowLimit: CGFloat,
+    body: CGFloat,
+    ayah: Int?
+  ) -> (placedTop: CGFloat, placedAny: Bool) {
+    let ordered = orderedCircleWaqfLabels(labels)
+    guard !ordered.isEmpty else { return (stackBottom, false) }
+    var inkBottom = stackBottom
+    var placedTop = stackBottom
+    var placedAny = false
+    var previousLabel: String? = nil
+    for label in ordered {
+      let preferred = circleWaqfPreferredScale(for: label)
+      let floor = circleWaqfFloorScale(for: label)
+      var scale = preferred
+      var gap = previousLabel.map { circleWaqfGap(between: $0, and: label) } ?? 0
+      var placed = false
+      for _ in 0..<16 {
+        let font = UIFont.systemFont(ofSize: body * scale, weight: .semibold)
+        let bounds = markInk(label, font: font)
+        let height = max(bounds.height, body * scale * 0.42)
+        let targetBottom = previousLabel == nil ? inkBottom : inkBottom - gap
+        if targetBottom - height < rowLimit {
+          if scale > floor + 0.01 {
+            scale = max(floor, scale * 0.90)
+            continue
+          }
+          if gap > 1.6 {
+            gap = max(1.6, gap - 0.3)
+            continue
+          }
+          break
+        }
+        let rect = CGRect(
+          x: centerX + bounds.minX - bounds.width / 2,
+          y: targetBottom - height,
+          width: max(1, bounds.width),
+          height: height
+        )
+        // Refuse overlap with the previous label in this stack.
+        if let last = pauseLabelRects.last,
+           last.onCircle,
+           last.ayah == ayah,
+           abs(last.centerX - centerX) < 0.5,
+           last.rect.insetBy(dx: -0.5, dy: -0.5).intersects(rect) {
+          if scale > floor + 0.01 {
+            scale = max(floor, scale * 0.90)
+            continue
+          }
+          if gap > 1.6 {
+            gap = max(1.6, gap - 0.3)
+            continue
+          }
+          break
+        }
+        pauseLabelRects.append(PauseLabelRect(
+          rect: rect,
+          label: label,
+          centerX: centerX,
+          fontSize: body * scale,
+          isLong: isLongPauseLabel(label),
+          onCircle: true,
+          ayah: ayah
+        ))
+        placedTop = rect.minY
+        placedAny = true
+        previousLabel = label
+        inkBottom = rect.minY
+        placed = true
+        break
+      }
+      if !placed { break }
+    }
+    return (placedTop, placedAny)
+  }
+
+  /// Paint ج/لا/… that were glued to stripped wrap markers onto the terminal ﴿n﴾ circle.
+  private func placeDeferredCircleWaqf(
+    rowTopForLine: (Int) -> CGFloat,
+    rowHeight: CGFloat
+  ) {
+    for entry in circleWaqf {
+      guard let found = runContainingAyahMarker(entry.ayah) else { continue }
+      let run = found.run
+      let marker = found.marker
+      let body = run.font.pointSize
+      let x = rangeCenter(run, start: marker.location, end: marker.location + marker.length)
+      let digitCount = max(1, arabicDigits(entry.ayah).count)
+      let rowTop = rowTopForLine(found.line)
+      let rowBottom = rowTop + rowHeight
+      let ornamentTop = paintedOrnamentTop(run: run, digitCount: digitCount, rowTop: rowTop, rowBottom: rowBottom)
+      // Multi-mark stacks (ج+صلى / ۛ+ج) need more air above the circle and may borrow
+      // a bit more of the inter-row gap so the long mark / ruku ع is not dropped.
+      let multi = entry.labels.count >= 2
+      let hasMuanaqa = entry.labels.contains(where: isMuanaqaLabel)
+      let packed = packCircleWaqfStack(
+        labels: entry.labels,
+        centerX: x,
+        stackBottom: ornamentTop - (hasMuanaqa ? 4.2 : (multi ? 3.5 : 3)),
+        rowLimit: rowTop - (hasMuanaqa ? 10 : (multi ? 8 : 4)),
+        body: body,
+        ayah: entry.ayah
+      )
+      if packed.placedAny {
+        let previous = circleWaqfTop[entry.ayah] ?? .greatestFiniteMagnitude
+        circleWaqfTop[entry.ayah] = min(previous, packed.placedTop)
+      }
+    }
+  }
+
   /// Indo-Pak: رکو ع sits above the waqf column on the end-ayah circle (margin stack stays).
   private func placeRukuAinAboveCircles(
     rowTopForLine: (Int) -> CGFloat,
     rowHeight: CGFloat
   ) {
-    let gap: CGFloat = 2.2
     for mark in marginMarks where mark.kind == "ruku" {
       guard let endAyah = mark.endAyah, endAyah > 0 else { continue }
       guard let run = runsByLine[mark.line] else { continue }
@@ -1479,13 +1799,16 @@ final class Hifz16PageView: UIView {
       let rowBottom = rowTop + rowHeight
       let ornamentTop = paintedOrnamentTop(run: run, digitCount: digitCount, rowTop: rowTop, rowBottom: rowBottom)
       // Above waqf (or 3pt above the circle if no waqf). Skip if no room — never drop into ﴿n﴾.
+      let hasWaqfStack = circleWaqfTop[endAyah] != nil
+      let gap: CGFloat = hasWaqfStack ? 2.4 : 2.2
       let waqfTop = circleWaqfTop[endAyah] ?? (ornamentTop - 3)
       let scale: CGFloat = 0.28
       let font = UIFont.systemFont(ofSize: body * scale, weight: .semibold)
       let bounds = markInk("ع", font: font)
       let height = bounds.height
       let inkBottom = waqfTop - gap
-      if inkBottom - height < rowTop + 1 { continue }
+      // Tall waqf stacks (ۛ+ج) already borrow inter-row gap — allow ع the same headroom.
+      if inkBottom - height < rowTop - 6 { continue }
       let rect = CGRect(
         x: x + bounds.minX - bounds.width / 2,
         y: inkBottom - height,
@@ -1504,16 +1827,42 @@ final class Hifz16PageView: UIView {
     }
   }
 
-  /// Shrink wide signs (صلى / قلى / سجدة) until no two pause rects on the page intersect.
+  /// Separate stacked labels vertically; shrink wide signs for neighbor (horizontal) hits.
   private func resolvePauseCollisions() {
-    for _ in 0..<8 {
+    for _ in 0..<10 {
       var changed = false
       for i in 0..<pauseLabelRects.count {
         for j in (i + 1)..<pauseLabelRects.count {
           var a = pauseLabelRects[i]
           var b = pauseLabelRects[j]
           if !a.rect.insetBy(dx: -0.5, dy: -0.5).intersects(b.rect) { continue }
-          // Prefer shrinking the wider / long sign; never move onto another word.
+          let sameCircle = a.onCircle && b.onCircle && a.ayah != nil && a.ayah == b.ayah
+          let sameMidStack = !a.onCircle && !b.onCircle && abs(a.centerX - b.centerX) < 1.0
+          // Same column (circle or mid-ayah): nudge the upper label up instead of only shrinking.
+          if sameCircle || sameMidStack {
+            let upperIsA = a.rect.maxY < b.rect.maxY
+            var upper = upperIsA ? a : b
+            let lower = upperIsA ? b : a
+            let overlap = lower.rect.minY - upper.rect.maxY
+            let lift = max(1, -overlap + 1)
+            let newMaxY = upper.rect.maxY - lift
+            let font = UIFont.systemFont(ofSize: upper.fontSize, weight: .semibold)
+            let bounds = markInk(upper.label, font: font)
+            upper.rect = CGRect(
+              x: upper.centerX + bounds.minX - bounds.width / 2,
+              y: newMaxY - bounds.height,
+              width: max(1, bounds.width),
+              height: bounds.height
+            )
+            if upperIsA { pauseLabelRects[i] = upper } else { pauseLabelRects[j] = upper }
+            if upper.onCircle, let ayah = upper.ayah {
+              let previous = circleWaqfTop[ayah] ?? .greatestFiniteMagnitude
+              circleWaqfTop[ayah] = min(previous, upper.rect.minY)
+            }
+            changed = true
+            continue
+          }
+          // Neighbor circles / adjacent mid-ayah: prefer shrinking the wider / long sign.
           let shrinkA = a.isLong || (!b.isLong && a.rect.width >= b.rect.width)
           if shrinkA {
             if shrinkPauseRect(&a, factor: 0.88) { pauseLabelRects[i] = a; changed = true }
@@ -1546,7 +1895,8 @@ final class Hifz16PageView: UIView {
   private func drawPlacedPauseLabels(color: UIColor, accent: UIColor) {
     for item in pauseLabelRects {
       let font = UIFont.systemFont(ofSize: item.fontSize, weight: .semibold)
-      let paint = item.label == "ع" ? accent : color
+      // All Indo-Pak pause marks (mid-ayah and on-circle) use accent so stacks read clear of body ink.
+      let paint = accent
       drawInkLabel(item.label, font: font, color: paint, centerX: item.centerX, inkBottom: item.rect.maxY)
     }
   }
@@ -1589,7 +1939,24 @@ final class Hifz16PageView: UIView {
     return nil
   }
 
+  /// Visual triangle for muʿānaqa (drawn near the bottom of the packing slot).
+  private func muanaqaVisualBounds(pointSize: CGFloat) -> CGRect {
+    let width = pointSize * 0.50
+    let height = pointSize * 0.48
+    return CGRect(x: 0, y: -height, width: width, height: height)
+  }
+
+  /// Packing slot = visual dots + headroom so the next short mark clears the upper dots.
+  private func muanaqaInkBounds(pointSize: CGFloat) -> CGRect {
+    let visual = muanaqaVisualBounds(pointSize: pointSize)
+    let pad = pointSize * 0.24
+    return CGRect(x: 0, y: -(visual.height + pad), width: visual.width, height: visual.height + pad)
+  }
+
   private func markInk(_ text: String, font: UIFont) -> CGRect {
+    if isMuanaqaLabel(text) {
+      return muanaqaInkBounds(pointSize: font.pointSize)
+    }
     let bounds = CTLineGetImageBounds(makeLine(text, font: font, color: .black), nil)
     if bounds.isNull || bounds.isInfinite || bounds.height < 0.5 {
       return CGRect(x: 0, y: 0, width: font.pointSize, height: font.pointSize * 0.45)
@@ -1601,9 +1968,37 @@ final class Hifz16PageView: UIView {
     drawInkLabel(text, font: font, color: color, centerX: centerX, inkBottom: inkBottom)
   }
 
+  /// Indo-Pak muʿānaqa: two dots above, one below — readable at short-mark sizes.
+  private func drawMuanaqaDots(color: UIColor, centerX: CGFloat, inkBottom: CGFloat, pointSize: CGFloat) {
+    guard let ctx = UIGraphicsGetCurrentContext() else { return }
+    // Draw in the lower visual band; packer reserved headroom above via muanaqaInkBounds.
+    let bounds = muanaqaVisualBounds(pointSize: pointSize)
+    let radius = max(1.05, pointSize * 0.125)
+    let topY = inkBottom + bounds.minY + radius + pointSize * 0.02
+    let bottomY = inkBottom - radius - pointSize * 0.02
+    let spread = bounds.width * 0.30
+    let centers = [
+      CGPoint(x: centerX - spread, y: topY),
+      CGPoint(x: centerX + spread, y: topY),
+      CGPoint(x: centerX, y: bottomY),
+    ]
+    ctx.saveGState()
+    color.setFill()
+    for c in centers {
+      let r = CGRect(x: c.x - radius, y: c.y - radius, width: radius * 2, height: radius * 2)
+      ctx.fillEllipse(in: r)
+    }
+    ctx.restoreGState()
+  }
+
   /// Draw by glyph ink bounds so Arabic system labels keep their full point size.
   private func drawInkLabel(_ text: String, font: UIFont, color: UIColor, centerX: CGFloat, inkBottom: CGFloat) {
-    guard !text.isEmpty, let ctx = UIGraphicsGetCurrentContext() else { return }
+    guard !text.isEmpty else { return }
+    if isMuanaqaLabel(text) {
+      drawMuanaqaDots(color: color, centerX: centerX, inkBottom: inkBottom, pointSize: font.pointSize)
+      return
+    }
+    guard let ctx = UIGraphicsGetCurrentContext() else { return }
     let line = makeLine(text, font: font, color: color)
     let bounds = markInk(text, font: font)
     let baseline = inkBottom + bounds.minY

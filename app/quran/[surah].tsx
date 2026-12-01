@@ -60,6 +60,7 @@ export default function QuranReaderScreen() {
     jump: jumpParam,
     jumpToken: jumpTokenParam,
     resumeSource: resumeSourceParam,
+    mode: modeParam,
   } = useLocalSearchParams<{
     surah: string | string[];
     ayah?: string | string[];
@@ -67,6 +68,7 @@ export default function QuranReaderScreen() {
     jump?: string | string[];
     jumpToken?: string | string[];
     resumeSource?: string | string[];
+    mode?: string | string[];
   }>();
   const router = useRouter();
   const navigation = useNavigation();
@@ -92,6 +94,13 @@ export default function QuranReaderScreen() {
   const normalizedJumpParam = Array.isArray(jumpParam) ? jumpParam[0] : jumpParam;
   const normalizedJumpToken = Array.isArray(jumpTokenParam) ? jumpTokenParam[0] : jumpTokenParam;
   const normalizedResumeSource = Array.isArray(resumeSourceParam) ? resumeSourceParam[0] : resumeSourceParam;
+  const normalizedModeParam = Array.isArray(modeParam) ? modeParam[0] : modeParam;
+  const routeReadingMode: QuranReadingMode | null =
+    normalizedModeParam === 'hifz15'
+    || normalizedModeParam === 'translation'
+    || normalizedModeParam === 'tafsir'
+      ? normalizedModeParam
+      : null;
 
   const parsedSurahNumber = Number.parseInt(normalizedSurahParam ?? '', 10);
   const surahNumber = Number.isFinite(parsedSurahNumber) && parsedSurahNumber > 0
@@ -236,6 +245,18 @@ export default function QuranReaderScreen() {
       setHifzOnCredits(false);
     }
   }, [hifz16Line]);
+
+  // Honor mode from SurahList / deep links so chip selection cannot race or get lost.
+  // Wait until preference matches before clearing the param, so in-reader chip
+  // switches are not overridden by a stale mode query.
+  useEffect(() => {
+    if (!state.isInitialized || !routeReadingMode) return;
+    if (readingMode !== routeReadingMode) {
+      setQuranReadingMode(routeReadingMode);
+      return;
+    }
+    router.setParams({ mode: undefined });
+  }, [state.isInitialized, routeReadingMode, readingMode, setQuranReadingMode, router]);
 
   useEffect(() => {
     pinSurahInCache(surahNumber);
@@ -1040,9 +1061,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   modeSwitch: {
-    // Parent topBar sets direction: rtl|ltr — flex row starts at the reading edge,
-    // so [قرآنکریم, ترجمه, تفسیر] keeps قرآنکریم first without a second reverse.
+    // Isolate from parent RTL so list + reader share left→right:
+    // قرآنکریم | ترجمه | تفسیر
     flexDirection: 'row',
+    direction: 'ltr',
     alignItems: 'center',
     borderRadius: 12,
     borderWidth: StyleSheet.hairlineWidth,

@@ -15,6 +15,7 @@ import { QuranText } from './QuranText';
 const PAUSE_LIFT: Record<QuranFontFamily, number> = {
   scheherazade: 0.35,
   qpcHafs: 0.55,
+  indopak: 0.75,
 };
 
 /**

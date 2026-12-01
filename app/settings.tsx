@@ -91,6 +91,11 @@ export default function SettingsScreen() {
   const quranFonts: { id: QuranFontFamily; name: string; sample: string }[] = useMemo(
     () => [
       {
+        id: 'indopak',
+        name: QuranFonts.indopak.displayNameDari,
+        sample: 'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ',
+      },
+      {
         id: 'scheherazade',
         name: QuranFonts.scheherazade.displayNameDari,
         sample: 'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ',

@@ -6,25 +6,29 @@
 import { QuranFonts, DariFonts, PashtoFonts, HifzFonts, QuranFontFamily, DariFontFamily, PashtoFontFamily, HifzFontFamily } from '@/constants/theme';
 import { Platform } from 'react-native';
 
-const IOS_QURAN_FONT_FAMILIES = {
+const IOS_QURAN_FONT_FAMILIES: Record<QuranFontFamily, string> = {
+  indopak: 'AlQuran IndoPak by QuranWBW',
   scheherazade: 'Scheherazade New',
   qpcHafs: 'KFGQPC HAFS Uthmanic Script',
-} as const;
+};
 
 /**
  * Get the actual font family name for Quran text
  */
-/** Family name for the fixed 15-line mushaf. Not used by the translation reader. */
+/** Family name for the fixed 15-line mushaf. */
 export function getHifzFontFamily(fontKey: HifzFontFamily | undefined): string {
   const face = fontKey && HifzFonts[fontKey] ? HifzFonts[fontKey] : HifzFonts.indopak;
   return Platform.OS === 'ios' ? face.iosName : face.name;
 }
 
 export function getQuranFontFamily(fontKey: QuranFontFamily): string {
-  if (Platform.OS === 'ios') {
-    return IOS_QURAN_FONT_FAMILIES[fontKey] || IOS_QURAN_FONT_FAMILIES.scheherazade;
+  if (fontKey === 'indopak') {
+    return getHifzFontFamily('indopak');
   }
-  return QuranFonts[fontKey]?.name || 'ScheherazadeNew';
+  if (Platform.OS === 'ios') {
+    return IOS_QURAN_FONT_FAMILIES[fontKey] || IOS_QURAN_FONT_FAMILIES.indopak;
+  }
+  return QuranFonts[fontKey]?.name || QuranFonts.indopak.name;
 }
 
 /**

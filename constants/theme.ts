@@ -254,8 +254,8 @@ export const Colors = {
 // FONT CONFIGURATION
 // ═══════════════════════════════════════════════════
 
-// Arabic Quran Font Type
-export type QuranFontFamily = 'qpcHafs' | 'scheherazade';
+// Arabic Quran Font Type (includes mushaf IndoPak for translation/tafsir Arabic)
+export type QuranFontFamily = 'qpcHafs' | 'scheherazade' | 'indopak';
 
 // Dari/Farsi Font Type (Noto Naskh shared with Pashto for long-form commentary)
 export type DariFontFamily = 'vazirmatn' | 'amiri' | 'naskh';
@@ -264,7 +264,7 @@ export type DariFontFamily = 'vazirmatn' | 'amiri' | 'naskh';
 export type PashtoFontFamily = 'naskh' | 'amiri';
 
 // Font configuration
-/** The Qudratullah Indo-Pak 15-line mushaf face. Kept separate from translation fonts. */
+/** The Qudratullah Indo-Pak 15-line mushaf face (also available as quranFont). */
 export type HifzFontFamily = 'indopak';
 
 export const HifzFonts: Record<HifzFontFamily, {
@@ -286,6 +286,11 @@ export const QuranFonts: Record<QuranFontFamily, {
   displayName: string; 
   displayNameDari: string;
 }> = {
+  indopak: {
+    name: 'IndopakNastaleeqQUL',
+    displayName: 'IndoPak Nastaleeq',
+    displayNameDari: 'نستعلیق هندوپاک',
+  },
   qpcHafs: {
     name: 'QPCHafs',
     displayName: 'QPC Hafs v2.2',

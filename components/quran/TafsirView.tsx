@@ -10,6 +10,7 @@ import {
   StyleSheet,
   Text,
   View,
+  type LayoutChangeEvent,
   type TextStyle,
   type ViewToken,
 } from 'react-native';
@@ -35,7 +36,7 @@ import {
   isTafsirSourceId,
 } from '@/utils/tafsirCatalog';
 import { attributionRepeatsAuthor, splitTafsirParagraph } from '@/utils/tafsirText';
-import { keepWaqfMarks } from '@/utils/quranText';
+import { keepWaqfMarks, splitLeadingBismillah } from '@/utils/quranText';
 import { useI18n } from '@/utils/i18n/useI18n';
 import { QuranAyahArabic, ayahEndMarker } from './QuranAyahArabic';
 
@@ -54,6 +55,8 @@ interface TafsirViewProps {
   onSwitchToTranslation?: () => void;
   onSwitchToHifz15?: () => void;
   activePlayingAyah?: number | null;
+  /** True while audio is actively playing (false when paused on an ayah). */
+  isPlaying?: boolean;
   contentPaddingTop?: number;
   contentPaddingBottom?: number;
   readerTokens?: QuranReaderTokens;
@@ -61,6 +64,9 @@ interface TafsirViewProps {
 
 /** Comfortable long-form commentary spacing (Dari/Pashto prose). */
 const COMMENTARY_LINE_HEIGHT = 1.95;
+const FALLBACK_ITEM_HEIGHT = 220;
+/** Passage card flush under the reader header (Arabic first). */
+const FOLLOW_VIEW_POSITION = 0;
 
 function formatAyahRange(start: number, end: number, useEastern: boolean): string {
   const format = (value: number) => (useEastern ? toArabicNumerals(value) : String(value));
@@ -69,6 +75,11 @@ function formatAyahRange(start: number, end: number, useEastern: boolean): strin
 
 function listIndexForPassage(passageIndex: number): number {
   return passageIndex + 2;
+}
+
+function withHexAlpha(color: string, alpha: string): string {
+  if (/^#[0-9A-Fa-f]{6}$/.test(color)) return `${color}${alpha}`;
+  return color;
 }
 
 /** Physical-right RTL isolate (same idea as QuranText, for commentary titles/body). */
@@ -84,13 +95,15 @@ function RtlBlock({
   children,
   style,
   testID,
+  onLayout,
 }: {
   children: React.ReactNode;
   style?: object | object[];
   testID?: string;
+  onLayout?: (event: LayoutChangeEvent) => void;
 }) {
   return (
-    <View testID={testID} style={[styles.rtlIsolate, style]}>
+    <View testID={testID} style={[styles.rtlIsolate, style]} onLayout={onLayout}>
       {children}
     </View>
   );
@@ -105,6 +118,7 @@ export const TafsirView = React.memo(function TafsirView({
   onSwitchToTranslation,
   onSwitchToHifz15,
   activePlayingAyah = null,
+  isPlaying = false,
   contentPaddingTop = 0,
   contentPaddingBottom = 0,
   readerTokens,
@@ -117,6 +131,11 @@ export const TafsirView = React.memo(function TafsirView({
   const activePlayingAyahRef = useRef<number | null>(activePlayingAyah);
   activePlayingAyahRef.current = activePlayingAyah;
   const lastFollowedAyahRef = useRef<number | null>(null);
+  /** Ayah we still need to pin under the header; cleared only after a successful jump. */
+  const pendingFollowAyahRef = useRef<number | null>(null);
+  const pendingFollowAnimatedRef = useRef(false);
+  const itemHeightsRef = useRef<Map<number, number>>(new Map());
+  const listPaddingTop = contentPaddingTop + Spacing.sm;
 
   const sourceId = (
     isTafsirSourceId(state.preferences.tafsirSourceId)
@@ -182,6 +201,10 @@ export const TafsirView = React.memo(function TafsirView({
     void reloadLocal();
   }, [reloadLocal, jumpToken]);
 
+  useEffect(() => {
+    itemHeightsRef.current.clear();
+  }, [jumpToken, sourceId, surahNumber]);
+
   const items = useMemo<ListItem[]>(() => {
     if (!localReady || !tafsir) {
       return [{ key: 'unavailable', kind: 'unavailable' }];
@@ -198,15 +221,88 @@ export const TafsirView = React.memo(function TafsirView({
     ];
   }, [localReady, tafsir]);
 
-  const targetPassageIndex = useMemo(() => {
-    if (!tafsir) return 0;
-    return findTafsirPassageIndexForAyah(tafsir, initialAyah);
-  }, [initialAyah, tafsir]);
+  const offsetForIndex = useCallback((index: number) => {
+    // Sum of row heights only. contentContainerStyle.paddingTop clears the absolute
+    // reader chrome at rest; for mid-list jumps we subtract that padding via viewOffset
+    // / scrollToOffset so the passage sits under the bar instead of beneath it.
+    let offset = 0;
+    for (let i = 0; i < index; i += 1) {
+      offset += itemHeightsRef.current.get(i) ?? FALLBACK_ITEM_HEIGHT;
+    }
+    return offset;
+  }, []);
 
-  const initialScrollIndex = useMemo(() => {
-    if (!localReady || !tafsir) return 0;
-    return Math.min(items.length - 1, listIndexForPassage(targetPassageIndex));
-  }, [items.length, localReady, targetPassageIndex, tafsir]);
+  const heightsReadyThrough = useCallback((index: number) => {
+    for (let i = 0; i <= index; i += 1) {
+      if (!itemHeightsRef.current.has(i)) return false;
+    }
+    return true;
+  }, []);
+
+  const markFollowSucceeded = useCallback((ayah: number) => {
+    lastFollowedAyahRef.current = ayah;
+    if (pendingFollowAyahRef.current === ayah) {
+      pendingFollowAyahRef.current = null;
+    }
+  }, []);
+
+  const attemptPendingFollow = useCallback(() => {
+    if (!tafsir || !localReady) return;
+    const ayahNumber = pendingFollowAyahRef.current;
+    if (ayahNumber == null) return;
+    const passageIndex = findTafsirPassageIndexForAyah(tafsir, ayahNumber);
+    const index = listIndexForPassage(passageIndex);
+    if (index < 0 || index >= items.length) return;
+    const animated = pendingFollowAnimatedRef.current;
+
+    // Prefer measured offset once the prefix is laid out — scrollToIndex alone
+    // often fails for mid-surah jumps before those rows exist.
+    if (heightsReadyThrough(index)) {
+      try {
+        listRef.current?.scrollToOffset({
+          offset: Math.max(0, offsetForIndex(index)),
+          animated,
+        });
+        markFollowSucceeded(ayahNumber);
+        return;
+      } catch {
+        lastFollowedAyahRef.current = null;
+      }
+    }
+
+    try {
+      listRef.current?.scrollToIndex({
+        index,
+        animated,
+        viewPosition: FOLLOW_VIEW_POSITION,
+        viewOffset: listPaddingTop,
+      });
+      // Do not mark followed yet — onScrollToIndexFailed / later layout must retry.
+    } catch {
+      lastFollowedAyahRef.current = null;
+      listRef.current?.scrollToOffset({
+        offset: Math.max(0, offsetForIndex(index)),
+        animated: false,
+      });
+    }
+  }, [heightsReadyThrough, items.length, listPaddingTop, localReady, markFollowSucceeded, offsetForIndex, tafsir]);
+
+  const requestFollowAyah = useCallback((ayahNumber: number, animated: boolean) => {
+    pendingFollowAyahRef.current = ayahNumber;
+    pendingFollowAnimatedRef.current = animated;
+    lastFollowedAyahRef.current = null;
+    attemptPendingFollow();
+  }, [attemptPendingFollow]);
+
+  const rememberItemHeight = useCallback((index: number, height: number) => {
+    if (!Number.isFinite(height) || height <= 0) return;
+    const prev = itemHeightsRef.current.get(index);
+    if (prev != null && Math.abs(prev - height) < 1) return;
+    itemHeightsRef.current.set(index, height);
+    if (pendingFollowAyahRef.current != null) {
+      requestAnimationFrame(() => attemptPendingFollow());
+    }
+  }, [attemptPendingFollow]);
 
   const reportAyah = useCallback((ayah: number) => {
     if (lastReportedAyahRef.current === ayah) return;
@@ -216,39 +312,30 @@ export const TafsirView = React.memo(function TafsirView({
 
   useEffect(() => {
     if (!localReady || !tafsir) return;
-    reportAyah(initialAyah);
-  }, [initialAyah, localReady, reportAyah, tafsir]);
+    reportAyah(activePlayingAyah != null && activePlayingAyah > 0 ? activePlayingAyah : initialAyah);
+  }, [activePlayingAyah, initialAyah, localReady, reportAyah, tafsir]);
 
+  // Mode-switch / jumpToken: open on the same ayah (prefer playing) at the top.
   useEffect(() => {
-    if (activePlayingAyah == null) return;
-    reportAyah(activePlayingAyah);
-  }, [activePlayingAyah, reportAyah]);
-
-  const followPlayingAyah = useCallback((ayahNumber: number) => {
-    if (!tafsir || !localReady) return;
-    const passageIndex = findTafsirPassageIndexForAyah(tafsir, ayahNumber);
-    const index = listIndexForPassage(passageIndex);
-    if (index < 0 || index >= items.length) return;
-    try {
-      listRef.current?.scrollToIndex({
-        index,
-        animated: true,
-        viewPosition: 0.08,
-      });
-    } catch {
-      listRef.current?.scrollToOffset({
-        offset: Math.max(0, index * 220),
-        animated: true,
-      });
-    }
-  }, [items.length, localReady, tafsir]);
+    if (!localReady || !tafsir) return;
+    const ayah = activePlayingAyah != null && activePlayingAyah > 0
+      ? activePlayingAyah
+      : initialAyah;
+    const frame = requestAnimationFrame(() => {
+      requestFollowAyah(ayah, false);
+    });
+    return () => cancelAnimationFrame(frame);
+    // Only re-jump on open/reload — playback follow has its own effect.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional: jumpToken + initialAyah open
+  }, [jumpToken, initialAyah, localReady, requestFollowAyah, tafsir]);
 
   useEffect(() => {
     if (!localReady || !tafsir || activePlayingAyah == null) return;
-    if (lastFollowedAyahRef.current === activePlayingAyah) return;
-    lastFollowedAyahRef.current = activePlayingAyah;
-    followPlayingAyah(activePlayingAyah);
-  }, [activePlayingAyah, followPlayingAyah, localReady, tafsir]);
+    if (lastFollowedAyahRef.current === activePlayingAyah && pendingFollowAyahRef.current == null) {
+      return;
+    }
+    requestFollowAyah(activePlayingAyah, true);
+  }, [activePlayingAyah, localReady, requestFollowAyah, tafsir]);
 
   const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
     if (activePlayingAyahRef.current != null) return;
@@ -290,33 +377,64 @@ export const TafsirView = React.memo(function TafsirView({
   }, [bodyStyle, boldLabelStyle]);
 
   const renderAyahArabic = useCallback(
-    (ayahStart: number, ayahEnd: number, highlightAyah: number | null) => {
+    (ayahStart: number, ayahEnd: number, highlightAyah: number | null, live: boolean) => {
       if (!surah) return null;
       const ayahs = surah.ayahs.filter(
         (ayah) => ayah.number >= ayahStart && ayah.number <= ayahEnd,
       );
-      return ayahs.map((ayah) => {
+      // Playing ayah first so the card opens on the verse being heard.
+      const ordered =
+        highlightAyah != null && highlightAyah > 0
+          ? [
+              ...ayahs.filter((ayah) => ayah.number === highlightAyah),
+              ...ayahs.filter((ayah) => ayah.number !== highlightAyah),
+            ]
+          : ayahs;
+      return ordered.map((ayah) => {
         const isActive = highlightAyah === ayah.number;
+        const washAlpha = live ? '18' : '0C';
+        const borderAlpha = live ? '72' : '40';
+        const cleaned = keepWaqfMarks(ayah.text);
+        const { bismillah, body } = splitLeadingBismillah(
+          cleaned,
+          surahNumber,
+          ayah.number,
+        );
+        const marker = ayahEndMarker(state.preferences.quranFont, ayah.number);
         return (
           <View
             key={ayah.number}
             style={[
               styles.ayahBlock,
+              bismillah ? styles.ayahBlockSplit : null,
               isActive && {
-                backgroundColor: `${accentColor}14`,
-                borderRadius: BorderRadius.sm,
-                paddingHorizontal: 4,
+                backgroundColor: withHexAlpha(accentColor, washAlpha),
+                borderColor: withHexAlpha(accentColor, borderAlpha),
+                borderWidth: 1,
+                borderRadius: BorderRadius.md,
+                paddingHorizontal: 8,
+                paddingVertical: 8,
               },
             ]}
           >
+            {bismillah ? (
+              <QuranAyahArabic
+                text={bismillah}
+                fontFamily={quranFontFamily}
+                fontKey={state.preferences.quranFont}
+                fontSize={arabicSize}
+                lineHeight={arabicLineHeight}
+                color={arabicColor}
+              />
+            ) : null}
             <QuranAyahArabic
-              text={keepWaqfMarks(ayah.text)}
-              marker={ayahEndMarker(state.preferences.quranFont, ayah.number)}
+              text={body}
+              marker={marker}
               fontFamily={quranFontFamily}
               fontKey={state.preferences.quranFont}
               fontSize={arabicSize}
               lineHeight={arabicLineHeight}
-              color={isActive ? (readerTokens?.accent ?? theme.playing) : arabicColor}
+              color={arabicColor}
             />
           </View>
         );
@@ -328,18 +446,24 @@ export const TafsirView = React.memo(function TafsirView({
       arabicLineHeight,
       arabicSize,
       quranFontFamily,
-      readerTokens?.accent,
       state.preferences.quranFont,
       surah,
-      theme.playing,
+      surahNumber,
     ],
   );
 
   const renderItem = useCallback(
-    ({ item }: { item: ListItem }) => {
+    ({ item, index }: { item: ListItem; index: number }) => {
+      const onItemLayout = (event: LayoutChangeEvent) => {
+        rememberItemHeight(index, event.nativeEvent.layout.height);
+      };
+
       if (item.kind === 'unavailable') {
         return (
-          <View style={[styles.unavailableCard, { backgroundColor: surfaceColor, borderColor: dividerColor }]}>
+          <View
+            onLayout={onItemLayout}
+            style={[styles.unavailableCard, { backgroundColor: surfaceColor, borderColor: dividerColor }]}
+          >
             <RtlProse style={[styles.unavailableTitle, { color: readerTokens?.text ?? theme.text, fontFamily: commentaryBoldFontFamily }]}>
               {t('quran.tafsir.unavailableTitle')}
             </RtlProse>
@@ -372,7 +496,7 @@ export const TafsirView = React.memo(function TafsirView({
 
       if (item.kind === 'header') {
         return (
-          <RtlBlock style={styles.headerBlock}>
+          <RtlBlock onLayout={onItemLayout} style={styles.headerBlock}>
             <RtlProse
               style={[styles.bookTitle, { color: accentColor, fontFamily: commentaryBoldFontFamily }]}
             >
@@ -398,34 +522,69 @@ export const TafsirView = React.memo(function TafsirView({
 
       if (item.kind === 'intro') {
         const intro = (tafsir as TafsirSurahData).intro;
-        if (!intro.length) return <View style={{ height: 8 }} />;
+        if (!intro.length) {
+          return <View onLayout={onItemLayout} style={{ height: 8 }} />;
+        }
         return (
-          <RtlBlock style={[styles.introCard, { backgroundColor: surfaceColor, borderColor: dividerColor }]}>
+          <RtlBlock
+            onLayout={onItemLayout}
+            style={[styles.introCard, { backgroundColor: surfaceColor, borderColor: dividerColor }]}
+          >
             <RtlProse style={[styles.sectionLabel, { color: accentColor, fontFamily: commentaryBoldFontFamily }]}>
               {t('quran.tafsir.intro')}
             </RtlProse>
-            {intro.map((paragraph, index) => renderCommentaryParagraph(paragraph, `intro-${index}`))}
+            {intro.map((paragraph, introIndex) => renderCommentaryParagraph(paragraph, `intro-${introIndex}`))}
           </RtlBlock>
         );
       }
 
       const { passage } = item;
-      const playing =
+      const passageHasActive =
         activePlayingAyah != null
         && activePlayingAyah >= passage.ayahStart
         && activePlayingAyah <= passage.ayahEnd;
+      const live = passageHasActive && isPlaying;
+      const paused = passageHasActive && !isPlaying;
+      const cardWash = live
+        ? withHexAlpha(accentColor, '12')
+        : paused
+          ? withHexAlpha(accentColor, '08')
+          : 'transparent';
+      const railColor = live ? accentColor : withHexAlpha(accentColor, '66');
+      const badgeLive = passageHasActive;
+      const showPauseIcon = live;
 
       return (
         <RtlBlock
           testID={`quran-tafsir-passage-${surahNumber}-${passage.ayahStart}`}
+          onLayout={onItemLayout}
           style={[
             styles.passageCard,
             {
               borderBottomColor: dividerColor,
-              backgroundColor: playing ? `${accentColor}12` : 'transparent',
+              backgroundColor: cardWash,
             },
+            passageHasActive && styles.passageCardActive,
           ]}
         >
+          {passageHasActive ? (
+            <View
+              pointerEvents="none"
+              style={[
+                styles.accentRail,
+                { backgroundColor: railColor, opacity: live ? 1 : 0.55 },
+              ]}
+            />
+          ) : null}
+
+          {/* Arabic first under the reader header; play/badge and Persian follow. */}
+          {renderAyahArabic(
+            passage.ayahStart,
+            passage.ayahEnd,
+            passageHasActive ? activePlayingAyah : null,
+            live,
+          )}
+
           <View style={styles.passageHeader}>
             <Pressable
               testID={`quran-tafsir-play-${surahNumber}-${passage.ayahStart}`}
@@ -436,23 +595,31 @@ export const TafsirView = React.memo(function TafsirView({
               style={styles.playButton}
             >
               <MaterialIcons
-                name={playing ? 'pause-circle-filled' : 'play-circle-filled'}
+                name={showPauseIcon ? 'pause-circle-filled' : 'play-circle-filled'}
                 size={26}
-                color={playing ? theme.playing : theme.icon}
+                color={passageHasActive ? (live ? theme.playing : accentColor) : theme.icon}
               />
             </Pressable>
-            <View style={[styles.ayahBadge, { backgroundColor: surfaceColor, borderColor: dividerColor }]}>
+            <View
+              style={[
+                styles.ayahBadge,
+                {
+                  backgroundColor: badgeLive
+                    ? withHexAlpha(accentColor, live ? '22' : '14')
+                    : surfaceColor,
+                  borderColor: badgeLive ? withHexAlpha(accentColor, live ? '88' : '55') : dividerColor,
+                },
+              ]}
+            >
               <Text style={[styles.ayahBadgeText, { color: accentColor }]}>
                 {formatAyahRange(passage.ayahStart, passage.ayahEnd, useEastern)}
               </Text>
             </View>
           </View>
 
-          {renderAyahArabic(passage.ayahStart, passage.ayahEnd, playing ? activePlayingAyah : null)}
-
           <View style={[styles.commentaryBlock, { borderTopColor: dividerColor }]}>
-            {passage.paragraphs.map((paragraph, index) =>
-              renderCommentaryParagraph(paragraph, `${passage.ayahStart}-${index}`),
+            {passage.paragraphs.map((paragraph, paragraphIndex) =>
+              renderCommentaryParagraph(paragraph, `${passage.ayahStart}-${paragraphIndex}`),
             )}
           </View>
         </RtlBlock>
@@ -466,11 +633,13 @@ export const TafsirView = React.memo(function TafsirView({
       commentaryBoldFontFamily,
       commentaryFontFamily,
       dividerColor,
+      isPlaying,
       onSwitchToHifz15,
       onSwitchToTranslation,
       playAyahFromPassage,
       readerTokens?.text,
       readerTokens?.textSecondary,
+      rememberItemHeight,
       renderAyahArabic,
       renderCommentaryParagraph,
       showAttribution,
@@ -502,31 +671,33 @@ export const TafsirView = React.memo(function TafsirView({
       data={items}
       keyExtractor={(item) => item.key}
       renderItem={renderItem}
-      initialScrollIndex={localReady ? initialScrollIndex : 0}
       onScrollToIndexFailed={({ index }) => {
+        // Keep pending so layout / follow effect can retry — never settle on a 220×index guess.
+        lastFollowedAyahRef.current = null;
         listRef.current?.scrollToOffset({
-          offset: Math.max(0, index * 220),
+          offset: Math.max(0, offsetForIndex(index)),
           animated: false,
         });
         requestAnimationFrame(() => {
-          try {
-            listRef.current?.scrollToIndex({ index, animated: false, viewPosition: 0.08 });
-          } catch {
-            // offset fallback already applied
-          }
+          requestAnimationFrame(() => {
+            attemptPendingFollow();
+          });
         });
       }}
       onViewableItemsChanged={onViewableItemsChanged}
       viewabilityConfig={viewabilityConfig}
       contentContainerStyle={{
-        paddingTop: contentPaddingTop + Spacing.sm,
+        paddingTop: listPaddingTop,
         paddingBottom: contentPaddingBottom + Spacing.xl,
         paddingHorizontal: Spacing.md,
       }}
-      initialNumToRender={6}
-      maxToRenderPerBatch={6}
-      windowSize={9}
-      removeClippedSubviews
+      initialNumToRender={Math.max(
+        8,
+        listIndexForPassage(findTafsirPassageIndexForAyah(tafsir, initialAyah)) + 2,
+      )}
+      maxToRenderPerBatch={8}
+      windowSize={11}
+      removeClippedSubviews={false}
     />
   );
 });
@@ -577,9 +748,25 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   passageCard: {
+    position: 'relative',
     paddingVertical: Spacing.lg,
+    paddingRight: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
     gap: 12,
+    overflow: 'hidden',
+  },
+  passageCardActive: {
+    borderRadius: BorderRadius.md,
+    marginVertical: 2,
+  },
+  accentRail: {
+    position: 'absolute',
+    top: 8,
+    bottom: 8,
+    right: 0,
+    width: 3,
+    borderTopLeftRadius: 2,
+    borderBottomLeftRadius: 2,
   },
   passageHeader: {
     flexDirection: 'row',
@@ -604,6 +791,9 @@ const styles = StyleSheet.create({
   },
   ayahBlock: {
     marginBottom: 6,
+  },
+  ayahBlockSplit: {
+    gap: 8,
   },
   commentaryBlock: {
     borderTopWidth: StyleSheet.hairlineWidth,
