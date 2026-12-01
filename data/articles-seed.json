@@ -44,9 +44,9 @@
     },
     {
       "id": "sayyid_abdul_ilah_shirzadi",
-      "fullName": "سیدعبدالاله شیرزادی",
+      "fullName": "سیدعبدالإله شیرزادی",
       "email": "sayyid.abdulilah@example.com",
-      "bio": "سیدعبدالاله شیرزادی از علمای محترم و متخصص در تزکیه نفس و پالایش روح می‌باشند.",
+      "bio": "سیدعبدالإله شیرزادی از علمای محترم و متخصص در تزکیه نفس و پالایش روح می‌باشند.",
       "verified": true
     },
     {
@@ -266,7 +266,7 @@
     },
     {
       "authorId": "sayyid_abdul_ilah_shirzadi",
-      "authorName": "سیدعبدالاله شیرزادی",
+      "authorName": "سیدعبدالإله شیرزادی",
       "title": "تزکیه؛ پالایش نفس و رشد روح",
       "language": "dari",
       "category": "tazkiyah",
@@ -274,7 +274,7 @@
     },
     {
       "authorId": "sayyid_abdul_ilah_shirzadi",
-      "authorName": "سیدعبدالاله شیرزادی",
+      "authorName": "سیدعبدالإله شیرزادی",
       "title": "تزکیه: د نفس پاکوالی او د روح وده",
       "language": "pashto",
       "category": "tazkiyah",
@@ -770,7 +770,7 @@
     },
     {
       "authorId": "sayyid_abdul_ilah_shirzadi",
-      "authorName": "سیدعبدالاله شیرزادی",
+      "authorName": "سیدعبدالإله شیرزادی",
       "title": "Yetiştirme; Ruhu arındırmak ve geliştirmek",
       "language": "turkish",
       "category": "tazkiyah",
@@ -778,7 +778,7 @@
     },
     {
       "authorId": "sayyid_abdul_ilah_shirzadi",
-      "authorName": "سیدعبدالاله شیرزادی",
+      "authorName": "سیدعبدالإله شیرزادی",
       "title": "زراعة؛ تهذيب النفس وتنمية النفس",
       "language": "arabic",
       "category": "tazkiyah",

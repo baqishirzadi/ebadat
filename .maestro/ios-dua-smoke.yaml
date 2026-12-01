@@ -1,0 +1,90 @@
+appId: com.afghandev.ebadat
+---
+# Dua create UI on iPhone Simulator (no remote push assert — Simulator has no Expo token).
+# Requires Metro (Debug) or a Release build so the native splash does not hang.
+# Env tip: MAESTRO_DRIVER_STARTUP_TIMEOUT=180000
+- launchApp:
+    clearState: true
+- waitForAnimationToEnd:
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      text: "زبان برنامه"
+    timeout: 90000
+- assertNotVisible:
+    id: "spiritual-splash-overlay"
+- tapOn:
+    id: "onboarding-primary-button-1"
+- extendedWaitUntil:
+    visible:
+      id: "onboarding-madhhab"
+    timeout: 20000
+- tapOn:
+    id: "onboarding-primary-button-2"
+- extendedWaitUntil:
+    visible:
+      text: "انتخاب کشور و شهر"
+    timeout: 20000
+- tapOn:
+    text: "کابل"
+- tapOn:
+    id: "onboarding-primary-button-3"
+- extendedWaitUntil:
+    visible:
+      text: "اجازهٔ اطلاعیه‌ها"
+    timeout: 20000
+- tapOn:
+    text: "اجازه دادن"
+- tapOn:
+    text: "Allow"
+    optional: true
+- tapOn:
+    text: "OK"
+    optional: true
+- tapOn:
+    text: "ادامه بدون اعلان"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      text: "مفتی هوشمند حنفی"
+    timeout: 60000
+
+- openLink: "ebadat:///dua-request/new"
+- extendedWaitUntil:
+    visible:
+      id: "dua-message-input"
+    timeout: 25000
+- tapOn:
+    id: "dua-category-dua"
+- scrollUntilVisible:
+    element:
+      text: "برادر"
+    direction: DOWN
+    timeout: 15000
+- tapOn:
+    text: "برادر"
+- tapOn:
+    id: "dua-message-input"
+- inputText: "درخواست تست Maestro برای دعای خیر — لطفاً نادیده بگیرید."
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "dua-submit-request"
+    direction: DOWN
+    timeout: 15000
+- tapOn:
+    id: "dua-submit-request"
+- extendedWaitUntil:
+    visible: ".*موفق|.*درخواست|.*ارسال|.*مشاهده.*"
+    timeout: 30000
+- tapOn:
+    text: "مشاهده درخواست"
+    optional: true
+- tapOn:
+    text: "باشه"
+    optional: true
+- tapOn:
+    text: "OK"
+    optional: true
+- assertNotVisible: "Console Error"
+- takeScreenshot: ios-dua-smoke

@@ -15,10 +15,10 @@ import { useApp, useBookmarks } from '@/context/AppContext';
 import { Typography, Spacing, BorderRadius } from '@/constants/theme';
 import { getArabicFontFamily, getDariFontFamily, getPashtoFontFamily, getQuranFontFamily } from '@/hooks/useFonts';
 import { Ayah } from '@/types/quran';
-import { keepWaqfMarks, stripPashtoAyahReference } from '@/utils/quranText';
+import { keepWaqfMarks, stripBismillah, stripPashtoAyahReference } from '@/utils/quranText';
 import { rowStyle } from '@/utils/i18n/direction';
 import { QuranText } from './QuranText';
-import { QuranAyahArabic, ayahEndMarker } from './QuranAyahArabic';
+import { QuranAyahArabic } from './QuranAyahArabic';
 import type { QuranReaderTokens } from '@/hooks/useQuranReaderSettings';
 import { useI18n } from '@/utils/i18n/useI18n';
 
@@ -36,19 +36,6 @@ interface AyahRowProps {
   onPlayPress?: () => void;
   onTafsirPress?: () => void;
   readerTokens?: QuranReaderTokens;
-}
-
-const BISMILLAH_REGEX = /^بِسْمِ(?:\s+[^\s]+){3}\s+(.+)/;
-
-function stripBismillah(text: string, surahNumber: number, ayahNumber: number): string {
-  if (ayahNumber !== 1 || surahNumber === 1 || surahNumber === 9) {
-    return text;
-  }
-  const match = text.match(BISMILLAH_REGEX);
-  if (match && match[1]) {
-    return match[1].trim();
-  }
-  return text;
 }
 
 export const AyahRow = memo(function AyahRow({
@@ -127,7 +114,7 @@ export const AyahRow = memo(function AyahRow({
               color: translationColor,
               fontSize: translationSize,
               fontFamily,
-              // Naskh and Amiri marks clip on Android below about 1.55.
+              // Arabic pause marks clip on Android below about 1.55.
               lineHeight: Math.round(translationSize * (latin ? 1.35 : 1.55)),
             },
           ]}
@@ -162,7 +149,7 @@ export const AyahRow = memo(function AyahRow({
       >
         <QuranAyahArabic
           text={stripBismillah(keepWaqfMarks(ayah.text), surahNumber, ayah.number)}
-          marker={ayahEndMarker(state.preferences.quranFont, ayah.number)}
+          ayahNumber={ayah.number}
           fontFamily={quranFontFamily}
           fontKey={state.preferences.quranFont}
           fontSize={arabicSize}

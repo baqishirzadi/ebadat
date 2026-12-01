@@ -8,7 +8,7 @@ export const ABOUT_CREATOR_DARI_PARAGRAPHS: string[] = [
 
 export const ABOUT_CREATOR_DARI_CREATOR_LABEL = 'سازنده:';
 export const ABOUT_CREATOR_DARI_CREATOR_NAME =
-  'سیدعبدالباقی ابن سیدعبدالاله\nابن خلیفه صاحب سیدمحمد یتیم شیرزادی (رح)';
+  'سیدعبدالباقی ابن سیدعبدالإله\nابن خلیفه صاحب سیدمحمد یتیم شیرزادی (رح)';
 
 export const ABOUT_CREATOR_PASHTO_TITLE = 'مقدمه';
 
@@ -20,14 +20,14 @@ export const ABOUT_CREATOR_PASHTO_PARAGRAPHS: string[] = [
 
 export const ABOUT_CREATOR_PASHTO_CREATOR_LABEL = 'جوړوونکی:';
 export const ABOUT_CREATOR_PASHTO_CREATOR_NAME =
-  'سیدعبدالباقي ابن سیدعبدالاله\nابن خلیفه صاحب سیدمحمد یتیم شیرزادي (رح)';
+  'سیدعبدالباقي ابن سیدعبدالإله\nابن خلیفه صاحب سیدمحمد یتیم شیرزادي (رح)';
 
 export const CREATOR_MESSAGE_DARI_TITLE = 'سخنی از سازنده';
 
 export const CREATOR_MESSAGE_DARI_BODY =
   'هدف من از ساخت این برنامه، فراهم کردن ابزاری ساده و قابل اعتماد برای عبادت مسلمانان است. این اثر را به روح پدربزرگم خلیفه صاحب سید محمد یتیم شیرزادی (رح) تقدیم می‌کنم و از الله متعال می‌خواهم توفیق ادامه راه ایشان را نصیبم گرداند.';
 
-export const CREATOR_MESSAGE_DARI_SIGNATURE = 'سید عبدالـباقی فرزند سید عبدالاله شیرزادی';
+export const CREATOR_MESSAGE_DARI_SIGNATURE = 'سید عبدالـباقی فرزند سید عبدالإله شیرزادی';
 
 export const CREATOR_MESSAGE_PASHTO_TITLE = 'د جوړوونکي  پیغام';
 
@@ -38,7 +38,7 @@ export const CREATOR_MESSAGE_PASHTO_BODY_PARAGRAPHS: string[] = [
 
 export const CREATOR_MESSAGE_PASHTO_BODY = CREATOR_MESSAGE_PASHTO_BODY_PARAGRAPHS.join(' ');
 
-export const CREATOR_MESSAGE_PASHTO_SIGNATURE = 'سید عبدالباقی د سید عبدالاله شیرزادی زوي';
+export const CREATOR_MESSAGE_PASHTO_SIGNATURE = 'سید عبدالباقی د سید عبدالإله شیرزادی زوي';
 
 export const CREATOR_MESSAGE_ENGLISH_TITLE = 'A note from the creator';
 

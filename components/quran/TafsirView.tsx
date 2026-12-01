@@ -38,7 +38,7 @@ import {
 import { attributionRepeatsAuthor, splitTafsirParagraph } from '@/utils/tafsirText';
 import { keepWaqfMarks, splitLeadingBismillah } from '@/utils/quranText';
 import { useI18n } from '@/utils/i18n/useI18n';
-import { QuranAyahArabic, ayahEndMarker } from './QuranAyahArabic';
+import { QuranAyahArabic } from './QuranAyahArabic';
 
 type ListItem =
   | { key: string; kind: 'header' }
@@ -400,7 +400,6 @@ export const TafsirView = React.memo(function TafsirView({
           surahNumber,
           ayah.number,
         );
-        const marker = ayahEndMarker(state.preferences.quranFont, ayah.number);
         return (
           <View
             key={ayah.number}
@@ -429,7 +428,7 @@ export const TafsirView = React.memo(function TafsirView({
             ) : null}
             <QuranAyahArabic
               text={body}
-              marker={marker}
+              ayahNumber={ayah.number}
               fontFamily={quranFontFamily}
               fontKey={state.preferences.quranFont}
               fontSize={arabicSize}

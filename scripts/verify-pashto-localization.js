@@ -97,8 +97,8 @@ const requiredKeys = [
 requiredKeys.forEach((key) => assert(keys.has(key), `required semantic message is missing: ${key}`));
 
 const todayDateCard = sourceText('components/home/TodayDateCard.tsx');
-assert(todayDateCard.includes('weekdayName(truth.weekday, language)') && todayDateCard.includes('formatShamsiSlash(truth.shamsi, language)'), 'Home date card does not select weekday and Solar Hijri labels from the app language');
-assert(todayDateCard.includes('hijriMonthName(truth.hijri, language)'), 'Home date card does not show the Hijri month in the app language');
+assert(todayDateCard.includes('weekdayName(') && todayDateCard.includes(', language)') && todayDateCard.includes('formatShamsiSlash(truth.shamsi, language)'), 'Home date card does not select weekday and Solar Hijri labels from the app language');
+assert(todayDateCard.includes('hijriMonthName(shownHijri, language)'), 'Home date card does not show the Hijri month in the app language');
 const widgetSnapshot = sourceText('utils/widgetSnapshot.ts');
 assert(widgetSnapshot.includes("formatShamsiSlash(truth.shamsi, 'pashto')"), 'Widget snapshot is missing a Pashto Solar Hijri date');
 
@@ -121,8 +121,8 @@ assert(muftiWidget.includes('HomeComposerRow') && muftiWidget.includes('home-muf
 assert(dreamWidget.includes('HomeComposerRow') && dreamWidget.includes('home-dream'), 'Home Dream composer is missing the shared composer row');
 assert(homeComposerRow.includes('textAlignVertical="center"') && homeComposerRow.includes('minWidth: 0') && homeComposerRow.includes('flexShrink: 1'), 'Home composers do not share centered, shrink-safe input geometry');
 assert(homeComposerRow.includes('accessibilityLabel={sendLabel}') && homeComposerRow.includes('`${testIDPrefix}-send`'), 'Home composer send controls are missing accessible labels or stable IDs');
-assert(homeComposerRow.includes("fontFamily === 'NotoNastaliqUrdu'") && homeComposerRow.includes('styles.pashtoNastaliqInput') && homeComposerRow.includes('styles.pashtoInput'), 'Home composer does not adapt Pashto input metrics while preserving the selected font');
-assert(homeComposerRow.includes('includeFontPadding: true') && homeComposerRow.includes('lineHeight: 30'), 'Home composer Nastaliq input lacks safe vertical metrics');
+assert(homeComposerRow.includes('styles.pashtoInput') && homeComposerRow.includes('styles.iosCenter'), 'Home composer does not adapt RTL input metrics for Vazirmatn');
+assert(homeComposerRow.includes('includeFontPadding: false') && homeComposerRow.includes('lineHeight: 20'), 'Home composer Vazirmatn input lacks compact vertical metrics');
 assert(muftiWidget.includes('isPashto ? Typography.ui.body : Typography.ui.subtitle') && dreamWidget.includes('isPashto ? Typography.ui.body : Typography.ui.subtitle'), 'Home composer titles do not use compact Pashto sizing');
 const adhkarHub = sourceText('app/(tabs)/adhkar.tsx');
 assert(adhkarHub.includes('RtlText align="center" style={styles.featuredTitle}'), 'Featured adhkar titles are not explicitly centered');
@@ -137,15 +137,15 @@ assert(quranScreen.includes('testID="quran-continue-reading"') && quranScreen.in
 assert(quranScreen.includes('numberOfLines={1}') && quranScreen.includes('styles.continueIconSlot'), 'Quran continue-reading title is not centered between balanced icon slots');
 assert(quranScreen.includes('minHeight: 72') && quranScreen.includes('fontSize: Typography.ui.body'), 'Quran continue-reading card is not using the compact title geometry');
 const widgetUi = sourceText('widgets/PrayerTimesWidget.tsx');
-assert(widgetUi.includes('snapshot?.pashtoFont') && widgetUi.includes('NotoNaskhArabic-Regular'), 'Android widget does not follow the saved Pashto font preference');
+assert(widgetUi.includes("regularFontFamily = 'Vazirmatn'") && widgetUi.includes("boldFontFamily = 'Vazirmatn-Bold'"), 'Android widget does not use Vazirmatn-only UI fonts');
 assert(widgetUi.includes('isTurkish') && widgetUi.includes('isArabic'), 'Android widget does not render Turkish and Arabic');
 assert(!widgetUi.includes('snapshot.hadithText'), 'Android prayer widget still renders Hadith');
-assert(widgetUi.includes('const pashtoLineScale') && widgetUi.includes("fontWeight: '700' as const") && widgetUi.includes('textShadowColor: color'), 'Android widget does not keep Pashto at the Dari card height with thickened bold text');
+assert(widgetUi.includes("fontWeight: '700' as const") && widgetUi.includes('textShadowColor: color'), 'Android widget does not keep Pashto/Arabic thickened bold text');
 const swiftWidgetModel = sourceText('ios/EbadatPrayerWidget/WidgetShared.swift');
 assert(swiftWidgetModel.includes('let dariFont: String?') && swiftWidgetModel.includes('let pashtoFont: String?'), 'iOS widget snapshot does not preserve selected fonts');
 const iosWidgetView = sourceText('ios/EbadatPrayerWidget/PrayerTimesWidgetView.swift');
-assert(iosWidgetView.includes('.font(.custom(uiFontBold'), 'iOS widget text does not use the selected language font');
-assert(iosWidgetView.includes('isPashto ? 9 : 10') && iosWidgetView.includes('.minimumScaleFactor(0.62)') && iosWidgetView.includes('.allowsTightening(true)'), 'iOS widget does not fit long Pashto prayer labels');
+assert(iosWidgetView.includes('uiFontBold') && iosWidgetView.includes('"Vazirmatn-Bold"'), 'iOS widget text does not use Vazirmatn');
+assert(iosWidgetView.includes('isPashto') && iosWidgetView.includes('.minimumScaleFactor(') && iosWidgetView.includes('.allowsTightening(true)'), 'iOS widget does not fit long Pashto prayer labels');
 
 const prayerLearning = [
   sourceText('app/(tabs)/prayer-learning.tsx'),

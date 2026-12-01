@@ -78,7 +78,7 @@ for (const fixture of fixtures) {
     fixedDhuhrLocalTime: fixture.fixedDhuhr,
   });
   assert(snapshot.version === 7, `${fixture.name}: expected schema version 7`);
-  assert(snapshot.pashtoFont === 'naskh', `${fixture.name}: default Pashto font must be Noto Naskh`);
+  assert(snapshot.pashtoFont === 'vazirmatn', `${fixture.name}: default Pashto font must be Vazirmatn`);
   assert(snapshot.latitude === fixture.latitude && snapshot.longitude === fixture.longitude, `${fixture.name}: location was not persisted`);
   assert(snapshot.calculationMethod === 'Karachi' && snapshot.asrMethod === 'Hanafi', `${fixture.name}: policy was not persisted`);
   assert(!('hadithText' in snapshot) && !('hadithSource' in snapshot), `${fixture.name}: new widget snapshot retained Hadith fields`);
@@ -118,7 +118,7 @@ const legacy = parseWidgetSnapshot(JSON.stringify({
   nextRefreshAtMs: 1783336200000,
 }));
 assert(legacy?.version === 7 && legacy.latitude === 34.5553 && legacy.asrMethod === 'Hanafi', 'legacy snapshot migration failed');
-assert(legacy?.pashtoFont === 'naskh', 'legacy snapshot did not migrate its Pashto font to Noto Naskh');
+assert(legacy?.pashtoFont === 'vazirmatn', 'legacy snapshot did not migrate its Pashto font to Vazirmatn');
 assert(!JSON.stringify(legacy).includes('hadithText') && !JSON.stringify(legacy).includes('hadithSource'), 'legacy widget Hadith fields were not discarded');
 assert(legacy?.gregorianDisplay === '6 JUL 2026', 'legacy widget snapshot did not migrate to compact Gregorian month codes');
 
@@ -127,19 +127,19 @@ const oldFontSnapshot = parseWidgetSnapshot(JSON.stringify({
   version: 6,
   pashtoFont: 'nastaliq',
 }));
-assert(oldFontSnapshot?.version === 7 && oldFontSnapshot.pashtoFont === 'naskh', 'schema 6 widget snapshot did not migrate a saved Pashto font');
+assert(oldFontSnapshot?.version === 7 && oldFontSnapshot.pashtoFont === 'vazirmatn', 'schema 6 widget snapshot did not migrate a saved Pashto font');
 const retiredFontSnapshot = parseWidgetSnapshot(JSON.stringify({
-  ...legacy,
-  version: 7,
-  pashtoFont: 'vazirmatn',
-}));
-assert(retiredFontSnapshot?.pashtoFont === 'naskh', 'retired Pashto Vazirmatn choice did not migrate to Noto Naskh');
-const selectedAmiriSnapshot = parseWidgetSnapshot(JSON.stringify({
   ...legacy,
   version: 7,
   pashtoFont: 'amiri',
 }));
-assert(selectedAmiriSnapshot?.pashtoFont === 'amiri', 'schema 7 widget snapshot did not preserve an explicit font choice');
+assert(retiredFontSnapshot?.pashtoFont === 'vazirmatn', 'retired Pashto Amiri choice did not migrate to Vazirmatn');
+const selectedVazirmatnSnapshot = parseWidgetSnapshot(JSON.stringify({
+  ...legacy,
+  version: 7,
+  pashtoFont: 'vazirmatn',
+}));
+assert(selectedVazirmatnSnapshot?.pashtoFont === 'vazirmatn', 'schema 7 widget snapshot did not keep Vazirmatn');
 
 const staleCalendarDisplaySnapshot = refreshWidgetSnapshot({
   ...legacy,
@@ -310,7 +310,7 @@ try {
   assert(output.april18HijriDisplay === '۱ ذوالقعده ۱۴۴۷', `iOS widget has a discontinuity after Shawwal: ${output.april18HijriDisplay}`);
   assert(JSON.stringify(output.monthLabels) === JSON.stringify(['15 JAN 2026', '15 FEB 2026', '15 MAR 2026', '15 APR 2026', '15 MAY 2026', '15 JUN 2026', '15 JUL 2026', '15 AUG 2026', '15 SEP 2026', '15 OCT 2026', '15 NOV 2026', '15 DEC 2026']), 'iOS widget month-code coverage is incomplete');
   assert(output.strippedLegacyHadith, 'iOS widget snapshot did not discard legacy Hadith fields');
-  assert(output.migratedPashtoFont === 'naskh', 'iOS widget decoder did not migrate a stale Pashto font');
+  assert(output.migratedPashtoFont === 'vazirmatn', 'iOS widget decoder did not migrate a stale Pashto font');
   assert(output.maghrib - output.rawMaghrib === 300000, 'iOS fallback widget must schedule Maghrib exactly 300 seconds after raw time');
   assert(output.maghrib === output.zeroOffsetMaghrib, 'iOS global fallback must not depend on the stored country offset');
   assert(output.migratedMaghrib === output.maghrib, 'iOS must migrate an old +3 canonical widget time by only the missing two minutes');

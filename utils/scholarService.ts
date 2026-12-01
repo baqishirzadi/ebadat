@@ -189,7 +189,7 @@ export const TRUSTED_SCHOLARS = [
   },
   {
     fullName: 'Sayyid Abdul Ilah Shirzadi',
-    bio: 'سید عبدالاله شیرزادی - عالم دین و مشاور',
+    bio: 'سید عبدالإله شیرزادی - عالم دین و مشاور',
   },
   {
     fullName: 'Sayyid Abdullah Shirzadi',

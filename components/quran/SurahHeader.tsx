@@ -400,7 +400,7 @@ const styles = StyleSheet.create({
   arabicName: {
     fontSize: Typography.ui.display,
     fontWeight: '700',
-    fontFamily: getQuranFontFamily('scheherazade'),
+    fontFamily: getQuranFontFamily('indopak'),
     textAlign: 'center',
     writingDirection: 'rtl',
   },

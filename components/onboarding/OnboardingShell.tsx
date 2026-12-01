@@ -57,11 +57,10 @@ export function OnboardingShell({
   const navigation = useNavigation();
 
   const footerPaddingBottom = Math.max(insets.bottom, Spacing.lg);
-  const isNastaliq = fontFamily === 'NotoNastaliqUrdu';
   const titleStyle = isPashto
     ? {
-        fontFamily: fontFamily === 'Amiri' ? 'Amiri-Bold' : (fontFamily ?? 'Vazirmatn-Bold'),
-        lineHeight: isNastaliq ? 42 : 36,
+        fontFamily: fontFamily ?? 'Vazirmatn-Bold',
+        lineHeight: 36,
         includeFontPadding: true as const,
         paddingBottom: 2,
       }
@@ -71,7 +70,7 @@ export function OnboardingShell({
   const subtitleStyle = isPashto
     ? {
         fontFamily: fontFamily ?? 'Vazirmatn',
-        lineHeight: isNastaliq ? 34 : 28,
+        lineHeight: 28,
         includeFontPadding: true as const,
         paddingBottom: 2,
       }

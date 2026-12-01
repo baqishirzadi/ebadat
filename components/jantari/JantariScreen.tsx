@@ -26,7 +26,7 @@ const SECTION_STAGGER_MS = 280;
 
 export function JantariScreen() {
   const { theme } = useApp();
-  const { language } = useI18n();
+  const { language, t } = useI18n();
   const hideShamsi = language === 'turkish' || language === 'english';
   const [gridMode, setGridMode] = useState<CalendarGridMode>(hideShamsi ? 'gregorian' : 'shamsi');
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
@@ -107,28 +107,27 @@ export function JantariScreen() {
         <RtlView>
           <JantariHeader />
           <TodayHeroCard />
-          <SectionHeader title="اوقات نماز" />
-          <TodayPrayerTimesCard />
           {deferred.has('grid') ? (
             <>
-              <SectionHeader title="تقویم" />
+              <SectionHeader title={t('jantari.section.calendar')} />
               <CalendarModeTabs mode={gridMode} onModeChange={setGridMode} />
               <MonthGrid mode={gridMode} onDayPress={setSelectedDate} />
+              <FastingCard />
             </>
           ) : (
             <View style={styles.placeholder} />
           )}
           {deferred.has('events') ? (
             <>
-              <SectionHeader title="مناسبت‌ها" />
+              <SectionHeader title={t('jantari.section.events')} />
+              <CountdownChips />
               <EventsList />
             </>
           ) : null}
           {deferred.has('extras') ? (
             <>
-              <SectionHeader title="شمارش معکوس" />
-              <CountdownChips />
-              <FastingCard />
+              <SectionHeader title={t('home.section.prayerTimes')} />
+              <TodayPrayerTimesCard />
             </>
           ) : null}
           {deferred.has('banner') ? <AdhanHealthBanner /> : null}

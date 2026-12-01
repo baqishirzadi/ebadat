@@ -45,7 +45,7 @@ export function SearchButton() {
       onPress={handlePress}
       style={[
         styles.button,
-        { backgroundColor: theme.tint },
+        { backgroundColor: theme.tint, borderColor: theme.bookmark },
         animatedStyle,
       ]}
     >
@@ -61,6 +61,7 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 28,
+    borderWidth: 1.5,
     justifyContent: 'center',
     alignItems: 'center',
     elevation: 6,

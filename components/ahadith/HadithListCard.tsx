@@ -20,7 +20,6 @@ interface HadithListCardProps {
 export function HadithListCard({ hadith, onPress }: HadithListCardProps) {
   const { theme, state } = useApp();
   const { t, language, fontFamily, isRtl, digits } = useI18n();
-  const nastaliq = fontFamily === 'NotoNastaliqUrdu';
   const resolved = resolveHadithTranslation(hadith, language);
   const gradeLabel = hadith.is_muttafaq
     ? getMuttafaqBadgeLabel(language)
@@ -59,7 +58,7 @@ export function HadithListCard({ hadith, onPress }: HadithListCardProps) {
             color: theme.textSecondary,
             fontFamily,
             writingDirection: isRtl ? 'rtl' : 'ltr',
-            lineHeight: nastaliq ? 38 : 25,
+            lineHeight: 25,
           },
         ]}
       >
@@ -78,13 +77,13 @@ export function HadithListCard({ hadith, onPress }: HadithListCardProps) {
             },
           ]}
         >
-          <CenteredText style={[styles.gradeText, { color: theme.primary, lineHeight: nastaliq ? 26 : 16 }]}>
+          <CenteredText style={[styles.gradeText, { color: theme.primary, lineHeight: 16 }]}>
             {gradeLabel}
           </CenteredText>
         </View>
         <CenteredText
           numberOfLines={1}
-          style={[styles.source, { color: theme.primary, lineHeight: nastaliq ? 30 : 20 }]}
+          style={[styles.source, { color: theme.primary, lineHeight: 20 }]}
         >
           {digits(formatSourceLabel(hadith.source_book, hadith.source_number, language))}
         </CenteredText>

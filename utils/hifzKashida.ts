@@ -74,35 +74,27 @@ export type HifzFaceMetrics = {
   pageCharWidthRatio: number;
   /**
    * Downward shift of a pause glyph, as a fraction of its own size.
-   * Amiri draws these marks more than an em above the baseline.
+   * Indopak (reusing Amiri Quran advance numbers) draws these marks high above the baseline.
    */
   pauseLiftRatio: number;
 };
 
 /**
- * Amiri Quran tatweel is 185/1000 em and already allows four strokes per join.
- * Scheherazade New is 181/2048 em, about half as wide, so it allows eight.
+ * IndoPak tatweel metrics. Numbers reuse the former Amiri Quran face (185/1000 em)
+ * until Indopak-specific advances are measured.
  */
-export const HIFZ_FACE_METRICS: Record<'amiriQuran' | 'scheherazade', HifzFaceMetrics> = {
-  amiriQuran: {
+export const HIFZ_FACE_METRICS: Record<'indopak', HifzFaceMetrics> = {
+  indopak: {
     maxTatweelPerLetter: 4,
     kashidaAdvanceRatio: 0.185,
     charWidthRatio: 0.52,
     pageCharWidthRatio: 0.59,
     pauseLiftRatio: 0.95,
   },
-  scheherazade: {
-    // Stroke is about half of Amiri, so the same line needs about twice the joins.
-    maxTatweelPerLetter: 8,
-    kashidaAdvanceRatio: 0.0884,
-    charWidthRatio: 0.52,
-    pageCharWidthRatio: 0.62,
-    pauseLiftRatio: 0.35,
-  },
 };
 
-export function hifzFaceMetrics(face: string | undefined): HifzFaceMetrics {
-  return face === 'scheherazade' ? HIFZ_FACE_METRICS.scheherazade : HIFZ_FACE_METRICS.amiriQuran;
+export function hifzFaceMetrics(_face?: string): HifzFaceMetrics {
+  return HIFZ_FACE_METRICS.indopak;
 }
 
 const PAUSE_MARK_RE = /[\u0614\u0615\u06D6-\u06DC\u06E9]/;
@@ -352,8 +344,8 @@ export function visibleLength(text: string): number {
   return text.replace(MARKS_RE, '').replace(new RegExp(KASHIDA, 'g'), '').length;
 }
 
-/** Amiri Quran tatweel advance. Other faces pass their own ratio into the helpers. */
-export const KASHIDA_ADVANCE_RATIO = HIFZ_FACE_METRICS.amiriQuran.kashidaAdvanceRatio;
+/** Indopak tatweel advance (Amiri Quran numbers as fallback). */
+export const KASHIDA_ADVANCE_RATIO = HIFZ_FACE_METRICS.indopak.kashidaAdvanceRatio;
 
 export type MushafPiece =
   | { kind: 'text'; text: string }

@@ -89,8 +89,6 @@ class Hifz16PageView(context: Context) : View(context) {
   private var topInset = 0f
   private var bottomInset = 0f
   private var lineCount = 15
-  private val amiriTypeface: Typeface = Typeface.createFromAsset(context.assets, "fonts/AmiriQuran-Regular.ttf")
-  private val scheherazadeTypeface: Typeface = Typeface.createFromAsset(context.assets, "fonts/ScheherazadeNew-Regular.ttf")
   private val indopakTypeface: Typeface = Typeface.createFromAsset(context.assets, "fonts/IndopakNastaleeq-QUL.ttf")
   private var maxTatweelPerWord = 4
 
@@ -98,7 +96,7 @@ class Hifz16PageView(context: Context) : View(context) {
     setWillNotDraw(false)
     isClickable = true
     importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
-    arabicPaint.typeface = amiriTypeface
+    arabicPaint.typeface = indopakTypeface
     arabicPaint.isSubpixelText = true
     metaPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
     digitPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
@@ -106,18 +104,8 @@ class Hifz16PageView(context: Context) : View(context) {
   }
 
   fun setFontFamily(family: String?) {
-    val scheherazade = family == "ScheherazadeNew"
-    val indopak = family == "IndopakNastaleeqQUL"
-    val cap = when {
-      indopak -> 4
-      scheherazade -> 8
-      else -> 4
-    }
-    val next = when {
-      indopak -> indopakTypeface
-      scheherazade -> scheherazadeTypeface
-      else -> amiriTypeface
-    }
+    val next = indopakTypeface
+    val cap = 4
     if (arabicPaint.typeface === next && maxTatweelPerWord == cap) return
     arabicPaint.typeface = next
     maxTatweelPerWord = cap
@@ -342,10 +330,11 @@ class Hifz16PageView(context: Context) : View(context) {
           if (meta != null) {
             val (revelation, ayahCount) = meta
             if (revelation.isNotBlank()) {
-              drawFitted(canvas, revelation, textRight - sideWidth / 2f, baseline, sideWidth, sideSize, Paint.Align.CENTER)
+              drawMetaFitted(canvas, revelation, textRight - sideWidth / 2f, baseline, sideWidth, sideSize, Paint.Align.CENTER)
             }
             if (ayahCount > 0) {
-              drawFitted(
+              // Meta/sans — Indopak's Arabic-Indic 1–9 are empty glyphs.
+              drawMetaFitted(
                 canvas,
                 "آياتها ${toArabicNumerals(ayahCount)}",
                 textLeft + sideWidth / 2f,
@@ -614,10 +603,11 @@ class Hifz16PageView(context: Context) : View(context) {
     if (meta != null) {
       val (revelation, ayahCount) = meta
       if (revelation.isNotBlank()) {
-        drawFitted(canvas, revelation, band.right - sideWidth / 2f, baseline, sideWidth, sideSize, Paint.Align.CENTER)
+        drawMetaFitted(canvas, revelation, band.right - sideWidth / 2f, baseline, sideWidth, sideSize, Paint.Align.CENTER)
       }
       if (ayahCount > 0) {
-        drawFitted(
+        // Meta/sans — Indopak's Arabic-Indic 1–9 are empty glyphs.
+        drawMetaFitted(
           canvas,
           "آياتها ${toArabicNumerals(ayahCount)}",
           band.left + sideWidth / 2f,
@@ -710,6 +700,33 @@ class Hifz16PageView(context: Context) : View(context) {
     canvas.drawText(text, x, baseline, arabicPaint)
     arabicPaint.textScaleX = 1f
     arabicPaint.textSize = baseSize
+  }
+
+  /** Side notes (آياتها / مكية) — never Indopak; its U+0661–9 glyphs are empty. */
+  private fun drawMetaFitted(
+    canvas: Canvas,
+    text: String,
+    x: Float,
+    baseline: Float,
+    available: Float,
+    baseSize: Float,
+    align: Paint.Align,
+  ) {
+    val savedSize = metaPaint.textSize
+    val savedAlign = metaPaint.textAlign
+    val savedColor = metaPaint.color
+    metaPaint.color = accentColor
+    metaPaint.textAlign = align
+    var size = baseSize
+    metaPaint.textSize = size
+    while (size > 7f && metaPaint.measureText(text) > available) {
+      size -= 0.5f
+      metaPaint.textSize = size
+    }
+    canvas.drawText(text, x, baseline, metaPaint)
+    metaPaint.textSize = savedSize
+    metaPaint.textAlign = savedAlign
+    metaPaint.color = savedColor
   }
 
   /** Paint and hit-test each ayah span while shaping the complete Arabic row in context. */

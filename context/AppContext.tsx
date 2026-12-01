@@ -30,7 +30,8 @@ const STORAGE_KEYS = {
   LAST_POSITION: '@ebadat/last_position',
 };
 
-const PASHTO_FONT_MIGRATION_TARGET = 2;
+/** v3: only Vazirmatn remains for Pashto/Dari UI; retired Amiri/Naskh/Nastaliq. */
+const PASHTO_FONT_MIGRATION_TARGET = 3;
 const HIFZ16_DEFAULT_TARGET = 1;
 const TRANSLATION_DEFAULTS_TARGET = 1;
 
@@ -65,8 +66,8 @@ const DEFAULT_PREFERENCES: UserPreferences = {
   quranFont: 'indopak',  // Mushaf IndoPak — default for translation/tafsir Arabic
   dariFont: 'vazirmatn',    // Modern Dari font
   pashtoFont: DEFAULT_PASHTO_FONT,
-  arabicFontSize: 'small',
-  translationFontSize: 'small',
+  arabicFontSize: 'medium',
+  translationFontSize: 'medium',
   translationDefaultsVersion: TRANSLATION_DEFAULTS_TARGET,
   viewMode: 'scroll',
   quranReadingMode: 'hifz15',
@@ -606,17 +607,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
         preferencesNormalized = true;
       }
 
-      // v2 retires the Vazirmatn and Nastaliq Pashto faces; only Amiri survives as a saved choice.
+      // v3: Pashto/Dari UI chrome is Vazirmatn only; Arabic reading is Indopak elsewhere.
       const pashtoFontMigrationVersion = Number(pashtoFontMigrationVersionJson || 0);
       const needsPashtoFontMigration =
         !Number.isFinite(pashtoFontMigrationVersion) || pashtoFontMigrationVersion < PASHTO_FONT_MIGRATION_TARGET;
-      if (needsPashtoFontMigration) {
-        preferences = {
-          ...preferences,
-          pashtoFont: preferences.pashtoFont === 'amiri' ? 'amiri' : DEFAULT_PASHTO_FONT,
-        };
-        preferencesNormalized = true;
-      } else if (!isValidPashtoFontFamily(preferences.pashtoFont)) {
+      if (needsPashtoFontMigration || !isValidPashtoFontFamily(preferences.pashtoFont)) {
         preferences = {
           ...preferences,
           pashtoFont: DEFAULT_PASHTO_FONT,

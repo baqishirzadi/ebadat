@@ -3,6 +3,7 @@ import { Modal, Pressable, StyleSheet, View } from 'react-native';
 
 import { OnboardingChoiceCard } from '@/components/onboarding/OnboardingChoiceCard';
 import { RtlText } from '@/components/ui/RtlText';
+import { RtlView } from '@/components/ui/RtlView';
 import { BorderRadius, Spacing, Typography } from '@/constants/theme';
 import { useApp } from '@/context/AppContext';
 import { useI18n } from '@/utils/i18n/useI18n';
@@ -30,7 +31,7 @@ export function MadhhabOptionList({ selected, onSelect, centered = false }: Madh
   const { t, language } = useI18n();
 
   return (
-    <View style={[styles.list, centered && styles.listCentered]}>
+    <RtlView style={[styles.list, centered && styles.listCentered]}>
       {MADHHAB_KEYS.map((key) => (
         <OnboardingChoiceCard
           key={key}
@@ -43,7 +44,7 @@ export function MadhhabOptionList({ selected, onSelect, centered = false }: Madh
           badge={key === 'hanafi' ? t('onboarding.madhhab.recommended') : undefined}
         />
       ))}
-    </View>
+    </RtlView>
   );
 }
 

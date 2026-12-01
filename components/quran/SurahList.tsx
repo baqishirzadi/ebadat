@@ -19,6 +19,7 @@ import { LocalizedTextInput } from '@/components/ui/LocalizedText';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import CenteredText from '@/components/CenteredText';
+import { TabHeaderMotif, TabHeaderOrnament } from '@/components/ui/TabHeaderDecor';
 import { QuranNumberBadge } from './QuranNumberBadge';
 import { getUthmaniFont } from '@/hooks/useFonts';
 import { RtlView } from '@/components/ui/RtlView';
@@ -64,8 +65,9 @@ const SurahItem = React.memo(function SurahItem({
         styles.surahItem,
         directionalRow,
         {
-          backgroundColor: theme.card,
-          borderColor: isLastRead ? theme.playing : theme.cardBorder,
+          backgroundColor: isLastRead ? `${theme.bookmark}0d` : theme.card,
+          borderColor: isLastRead ? theme.bookmark : theme.cardBorder,
+          shadowColor: theme.shadow,
         },
         pressed && {
           ...styles.surahItemPressed,
@@ -73,6 +75,7 @@ const SurahItem = React.memo(function SurahItem({
         },
       ]}
     >
+      <CenteredText style={[styles.starWatermark, { color: theme.bookmark }]}>۞</CenteredText>
       {/* Meta + badge sit on the reading-start side; chevron on the end. */}
       <View style={[styles.metaContainer, { flexShrink: 0 }]}>
         <View style={[styles.metaRow, directionalRow]}>
@@ -151,10 +154,12 @@ function GlassSegment({
   options,
   tint,
   onTint,
+  accent,
 }: {
   options: GlassOption[];
   tint: string;
   onTint: string;
+  accent: string;
 }) {
   const activeFill = themeGlassFill(tint);
   return (
@@ -167,9 +172,9 @@ function GlassSegment({
           style={[
             styles.glassButtonShadow,
             option.active && {
-              shadowColor: tint,
+              shadowColor: accent,
               shadowOffset: { width: 0, height: 0 },
-              shadowOpacity: 0.35,
+              shadowOpacity: 0.45,
               shadowRadius: 8,
               elevation: 0,
             },
@@ -184,7 +189,7 @@ function GlassSegment({
             style={({ pressed }) => [
               styles.glassButton,
               option.active && {
-                borderColor: 'rgba(255,255,255,0.85)',
+                borderColor: accent,
                 backgroundColor: activeFill,
               },
               pressed && styles.glassButtonPressed,
@@ -375,6 +380,7 @@ export function SurahList() {
       colors={NAAT_GRADIENT[themeMode] || NAAT_GRADIENT.light}
       style={styles.headerWrapper}
     >
+      <TabHeaderOrnament color={theme.bookmark} />
       <View style={[styles.header, { paddingTop: headerPaddingTop }]}>
         <CenteredText style={styles.headerTitle}>القرآن الکریم</CenteredText>
         <CenteredText style={styles.headerSubtitle}>
@@ -384,6 +390,7 @@ export function SurahList() {
               ? t(tafsirSubtitleKey)
               : t('quran.reading.subtitle.translation')}
         </CenteredText>
+        <TabHeaderMotif color={theme.bookmark} icon="menu-book" />
       </View>
 
       {position.surahNumber > 0 && (
@@ -399,7 +406,9 @@ export function SurahList() {
           ]}
         >
           <View style={styles.continueIconSlot}>
-            <MaterialIcons name="bookmark" size={24} color={theme.playing} />
+            <View style={[styles.continueSeal, { borderColor: `${theme.bookmark}70`, backgroundColor: `${theme.bookmark}16` }]}>
+              <MaterialIcons name="bookmark" size={22} color={theme.bookmark} />
+            </View>
           </View>
           <View style={styles.continueInfo}>
             <CenteredText
@@ -427,6 +436,7 @@ export function SurahList() {
       <GlassSegment
         tint={theme.tint}
         onTint={theme.onTint}
+        accent={theme.bookmark}
         options={[
           {
             key: 'hifz16',
@@ -463,6 +473,7 @@ export function SurahList() {
       <GlassSegment
         tint={theme.tint}
         onTint={theme.onTint}
+        accent={theme.bookmark}
         options={[
           {
             key: 'surah',
@@ -500,6 +511,18 @@ export function SurahList() {
             <MaterialIcons name="close" size={20} color="rgba(255,255,255,0.85)" />
           </Pressable>
         )}
+      </View>
+
+      <View testID="quran-list-heading" style={styles.listHeading} pointerEvents="none">
+        <View style={[styles.listHeadingDot, { backgroundColor: theme.bookmark }]} />
+        <View style={[styles.listHeadingLine, { backgroundColor: `${theme.bookmark}66` }]} />
+        <CenteredText style={styles.listHeadingText}>
+          {browseMode === 'surah'
+            ? `${t('quran.mode.surah')} • ${n(filteredSurahs.length)}`
+            : `${t('quran.mode.juz')} • ${n(displayedJuzs.length)}`}
+        </CenteredText>
+        <View style={[styles.listHeadingLine, { backgroundColor: `${theme.bookmark}66` }]} />
+        <View style={[styles.listHeadingDot, { backgroundColor: theme.bookmark }]} />
       </View>
     </LinearGradient>
   );
@@ -601,6 +624,58 @@ const styles = StyleSheet.create({
     color: 'rgba(255,255,255,0.8)',
     marginTop: Spacing.xs,
     fontFamily: 'Vazirmatn',
+  },
+  headerMotif: {
+    marginTop: Spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.sm,
+  },
+  headerMotifLine: {
+    height: 1,
+    width: 56,
+    opacity: 0.8,
+  },
+  headerMotifDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  listHeading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.sm,
+    marginHorizontal: Spacing.md,
+    marginTop: Spacing.xs,
+  },
+  listHeadingLine: {
+    height: 1,
+    width: 48,
+  },
+  listHeadingText: {
+    fontSize: Typography.ui.caption,
+    fontFamily: 'Vazirmatn',
+    fontWeight: '700',
+    color: 'rgba(255,255,255,0.88)',
+    textAlign: 'center',
+  },
+  starWatermark: {
+    position: 'absolute',
+    top: -8,
+    left: 6,
+    fontSize: 46,
+    fontFamily: getUthmaniFont(),
+    opacity: 0.13,
+  },
+  continueSeal: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   continueCard: {
     alignItems: 'center',

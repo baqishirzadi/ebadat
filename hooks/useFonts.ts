@@ -1,77 +1,54 @@
 /**
- * Custom font hook for Quran, Dari, and Pashto fonts
- * Returns the correct font family based on user preferences
+ * Font resolvers: Indopak for Arabic/Quran reading, Vazirmatn for Dari/Pashto UI.
  */
 
 import { QuranFonts, DariFonts, PashtoFonts, HifzFonts, QuranFontFamily, DariFontFamily, PashtoFontFamily, HifzFontFamily } from '@/constants/theme';
 import { Platform } from 'react-native';
 
-const IOS_QURAN_FONT_FAMILIES: Record<QuranFontFamily, string> = {
-  indopak: 'AlQuran IndoPak by QuranWBW',
-  scheherazade: 'Scheherazade New',
-  qpcHafs: 'KFGQPC HAFS Uthmanic Script',
-};
+const INDOPAK_IOS = 'AlQuran IndoPak by QuranWBW';
+const INDOPAK_ANDROID = 'IndopakNastaleeqQUL';
 
-/**
- * Get the actual font family name for Quran text
- */
 /** Family name for the fixed 15-line mushaf. */
-export function getHifzFontFamily(fontKey: HifzFontFamily | undefined): string {
-  const face = fontKey && HifzFonts[fontKey] ? HifzFonts[fontKey] : HifzFonts.indopak;
+export function getHifzFontFamily(_fontKey?: HifzFontFamily): string {
+  const face = HifzFonts.indopak;
   return Platform.OS === 'ios' ? face.iosName : face.name;
 }
 
-export function getQuranFontFamily(fontKey: QuranFontFamily): string {
-  if (fontKey === 'indopak') {
-    return getHifzFontFamily('indopak');
-  }
-  if (Platform.OS === 'ios') {
-    return IOS_QURAN_FONT_FAMILIES[fontKey] || IOS_QURAN_FONT_FAMILIES.indopak;
-  }
-  return QuranFonts[fontKey]?.name || QuranFonts.indopak.name;
+/** Indopak for all Quran / Arabic reading surfaces. */
+export function getQuranFontFamily(_fontKey?: QuranFontFamily): string {
+  return getHifzFontFamily('indopak');
 }
 
-/**
- * Get Scheherazade (Uthmani Taha) font for Quran
- */
+/** Surah/juz chrome — same Indopak face (formerly Scheherazade/Uthmani). */
 export function getUthmaniFont(): string {
-  return Platform.OS === 'ios' ? IOS_QURAN_FONT_FAMILIES.scheherazade : 'ScheherazadeNew';
+  return Platform.OS === 'ios' ? INDOPAK_IOS : INDOPAK_ANDROID;
 }
 
-/**
- * Get the actual font family name for Dari text
- */
-export function getDariFontFamily(fontKey: DariFontFamily): string {
-  return DariFonts[fontKey]?.name || 'Vazirmatn';
+export function getDariFontFamily(_fontKey?: DariFontFamily): string {
+  return DariFonts.vazirmatn.name;
 }
 
-export function getDariBoldFontFamily(fontKey: DariFontFamily | undefined): string {
-  return (fontKey && DariFonts[fontKey]?.boldName) || DariFonts.vazirmatn.boldName;
+export function getDariBoldFontFamily(_fontKey?: DariFontFamily): string {
+  return DariFonts.vazirmatn.boldName;
 }
 
-/**
- * Get the actual font family name for Pashto text
- */
-export function getPashtoFontFamily(fontKey: PashtoFontFamily | undefined): string {
-  return (fontKey && PashtoFonts[fontKey]?.name) || PashtoFonts.naskh.name;
+export function getPashtoFontFamily(_fontKey?: PashtoFontFamily): string {
+  return PashtoFonts.vazirmatn.name;
 }
 
-export function getPashtoBoldFontFamily(fontKey: PashtoFontFamily | undefined): string {
-  return (fontKey && PashtoFonts[fontKey]?.boldName) || PashtoFonts.naskh.boldName;
+export function getPashtoBoldFontFamily(_fontKey?: PashtoFontFamily): string {
+  return PashtoFonts.vazirmatn.boldName;
 }
 
-/** Standard Arabic naskh. Independent of the Dari and Pashto font choices. */
+/** Arabic-language UI chrome uses Vazirmatn (same as Dari/Pashto UI). */
 export function getArabicFontFamily(): string {
-  return PashtoFonts.naskh.name;
+  return DariFonts.vazirmatn.name;
 }
 
 export function getArabicBoldFontFamily(): string {
-  return PashtoFonts.naskh.boldName;
+  return DariFonts.vazirmatn.boldName;
 }
 
-/**
- * Get font display names for UI
- */
 export function getFontDisplayNames() {
   return {
     quran: Object.entries(QuranFonts).map(([key, value]) => ({
@@ -92,9 +69,6 @@ export function getFontDisplayNames() {
   };
 }
 
-/**
- * RTL text styles for Arabic, Dari, and Pashto
- */
 export const RTL_TEXT_STYLE = {
   textAlign: 'right' as const,
   writingDirection: 'rtl' as const,

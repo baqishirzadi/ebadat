@@ -15,8 +15,14 @@ import {
 import { debugLog } from '@/utils/debugLog';
 import { pickContent } from '@/utils/i18n/content';
 import { useI18n } from '@/utils/i18n/useI18n';
+import { formatNumber } from '@/utils/numbers';
 
-type EventRow = CalendarEvent & { color: string; dateLabel: string };
+type EventRow = CalendarEvent & { color: string; dateLabel: string; daysLeft: number };
+
+function daysUntil(target: Date): number {
+  const now = new Date();
+  return Math.max(0, Math.ceil((target.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)));
+}
 
 export function EventsList() {
   const { theme, state } = useApp();
@@ -47,6 +53,7 @@ export function EventsList() {
         ...event,
         color: getEventCategoryColor(event.category, theme),
         dateLabel: formatEventDateLabel(event, language),
+        daysLeft: daysUntil(event.gregorianDate),
       }));
 
       // #region agent log
@@ -86,22 +93,34 @@ export function EventsList() {
   if (events.length === 0) return null;
 
   return (
-    <RtlView style={[styles.wrapper, { backgroundColor: theme.card, borderColor: theme.cardBorder }]}>
-      <RtlText align="center" style={[styles.title, { color: theme.text }]}>{t('calendar.events.upcoming')}</RtlText>
-      {events.map((event) => (
-        <RtlView
-          key={event.id}
-          style={[styles.card, { backgroundColor: theme.backgroundSecondary, borderColor: theme.cardBorder }]}
-        >
-          <View style={[styles.dot, { backgroundColor: event.color }]} />
-          <RtlView style={styles.content}>
-            <RtlText align="center" style={[styles.eventTitle, { color: theme.text }]}>
-              {pickContent(event, 'title', language)}
-            </RtlText>
-            <RtlText align="center" style={[styles.dateLabel, { color: theme.tint }]}>
+    <RtlView style={[styles.wrapper, { backgroundColor: theme.card, borderColor: `${theme.bookmark}40`, shadowColor: theme.shadow }]}>
+      {events.map((event, index) => (
+        <RtlView key={event.id} style={styles.timelineRow}>
+          <View style={styles.rail}>
+            <View style={[styles.seal, { borderColor: `${event.color}80`, backgroundColor: `${event.color}16` }]}>
+              <View style={[styles.dot, { backgroundColor: event.color }]} />
+            </View>
+            {index < events.length - 1 ? (
+              <View style={[styles.railLine, { backgroundColor: `${theme.bookmark}40` }]} />
+            ) : null}
+          </View>
+          <RtlView
+            style={[styles.card, { backgroundColor: theme.backgroundSecondary, borderColor: theme.cardBorder }]}
+          >
+            <RtlView style={styles.cardHead}>
+              <RtlText align="right" style={[styles.eventTitle, { color: theme.text }]}>
+                {pickContent(event, 'title', language)}
+              </RtlText>
+              <View style={[styles.daysPill, { backgroundColor: `${theme.tint}14` }]}>
+                <RtlText align="center" wrap={false} style={[styles.daysPillText, { color: theme.tint }]}>
+                  {formatNumber(event.daysLeft, language)} {t('calendar.countdown.days')}
+                </RtlText>
+              </View>
+            </RtlView>
+            <RtlText align="right" style={[styles.dateLabel, { color: theme.tint }]}>
               {event.dateLabel}
             </RtlText>
-            <RtlText align="center" style={[styles.subtitle, { color: theme.textSecondary }]} numberOfLines={2}>
+            <RtlText align="right" style={[styles.subtitle, { color: theme.textSecondary }]} numberOfLines={2}>
               {pickContent(event, 'description', language)}
             </RtlText>
           </RtlView>
@@ -119,35 +138,69 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.lg,
     padding: Spacing.md,
     gap: Spacing.sm,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 3,
   },
   loadingWrap: {
     minHeight: 120,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  title: {
-    fontFamily: 'Vazirmatn-Bold',
-    fontSize: Typography.ui.body,
-    marginBottom: Spacing.xs,
+  timelineRow: {
+    flexDirection: 'row',
+    gap: Spacing.sm,
   },
-  card: {
-    borderWidth: 1,
-    borderRadius: BorderRadius.md,
-    padding: Spacing.md,
+  rail: {
     alignItems: 'center',
-    gap: Spacing.xs,
+    width: 38,
+  },
+  seal: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  railLine: {
+    flex: 1,
+    width: 1.5,
+    marginTop: 4,
   },
   dot: {
     width: 10,
     height: 10,
     borderRadius: 5,
   },
-  content: {
-    width: '100%',
-    gap: 4,
-    alignItems: 'center',
+  card: {
+    flex: 1,
+    minWidth: 0,
+    borderWidth: 1,
+    borderRadius: BorderRadius.md,
+    padding: Spacing.md,
+    gap: 3,
+  },
+  cardHead: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: Spacing.sm,
+  },
+  daysPill: {
+    borderRadius: BorderRadius.full,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 2,
+    flexShrink: 0,
+  },
+  daysPillText: {
+    fontFamily: 'Vazirmatn-Bold',
+    fontSize: 11,
   },
   eventTitle: {
+    flex: 1,
+    minWidth: 0,
     fontFamily: 'Vazirmatn-Bold',
     fontSize: Typography.ui.body,
   },

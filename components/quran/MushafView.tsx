@@ -14,8 +14,8 @@ import { AyahRow } from './AyahRow';
 import { SurahHeader } from './SurahHeader';
 import { Typography, Spacing, BorderRadius } from '@/constants/theme';
 import { Surah, Ayah } from '@/types/quran';
-import { keepWaqfMarks } from '@/utils/quranText';
-import { QuranAyahArabic, ayahEndMarker } from './QuranAyahArabic';
+import { keepWaqfMarks, stripBismillah } from '@/utils/quranText';
+import { QuranAyahArabic } from './QuranAyahArabic';
 import CenteredText from '@/components/CenteredText';
 import { toArabicNumerals } from '@/utils/numbers';
 import type { QuranReaderTokens } from '@/hooks/useQuranReaderSettings';
@@ -57,24 +57,6 @@ function windowStartForAyah(ayahNumber: number): number {
 
 // Regex pattern to match Bismillah structure: بِسْمِ followed by 3 word groups (الله, الرحمن, الرحيم)
 // Pattern matches: بِسْمِ + [word1] + [word2] + [word3] + space, then captures the actual ayah content
-const BISMILLAH_REGEX = /^بِسْمِ(?:\s+[^\s]+){3}\s+(.+)/;
-
-// Strip Bismillah from ayah text if it's the first ayah (not for surah 1 and 9)
-function stripBismillah(text: string, surahNumber: number, ayahNumber: number): string {
-  if (ayahNumber !== 1 || surahNumber === 1 || surahNumber === 9) {
-    return text;
-  }
-  
-  // Use regex to match Bismillah structure and extract the actual ayah content
-  const match = text.match(BISMILLAH_REGEX);
-  if (match && match[1]) {
-    return match[1].trim();
-  }
-  
-  // Return original if pattern doesn't match (safety fallback)
-  return text;
-}
-
 export const MushafView = React.memo(function MushafView({
   surahNumber,
   initialAyah = 1,
@@ -790,7 +772,7 @@ export const MushafView = React.memo(function MushafView({
                 >
                   <QuranAyahArabic
                     text={stripBismillah(keepWaqfMarks(ayah.text), surahNumber, ayah.number)}
-                    marker={ayahEndMarker(state.preferences.quranFont, ayah.number)}
+                    ayahNumber={ayah.number}
                     fontFamily={quranFontFamily}
                     fontKey={state.preferences.quranFont}
                     fontSize={Typography.arabic[arabicFontSize]}

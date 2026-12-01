@@ -254,17 +254,16 @@ export const Colors = {
 // FONT CONFIGURATION
 // ═══════════════════════════════════════════════════
 
-// Arabic Quran Font Type (includes mushaf IndoPak for translation/tafsir Arabic)
-export type QuranFontFamily = 'qpcHafs' | 'scheherazade' | 'indopak';
+/** Sole Arabic/Quran reading face (mushaf, translation Arabic, hadith, adhkar). */
+export type QuranFontFamily = 'indopak';
 
-// Dari/Farsi Font Type (Noto Naskh shared with Pashto for long-form commentary)
-export type DariFontFamily = 'vazirmatn' | 'amiri' | 'naskh';
+/** Dari/Persian UI chrome face. */
+export type DariFontFamily = 'vazirmatn';
 
-// Pashto Font Type  
-export type PashtoFontFamily = 'naskh' | 'amiri';
+/** Pashto UI chrome uses the same Vazirmatn face as Dari. */
+export type PashtoFontFamily = 'vazirmatn';
 
-// Font configuration
-/** The Qudratullah Indo-Pak 15-line mushaf face (also available as quranFont). */
+/** The Qudratullah Indo-Pak 15-line mushaf face. */
 export type HifzFontFamily = 'indopak';
 
 export const HifzFonts: Record<HifzFontFamily, {
@@ -291,16 +290,6 @@ export const QuranFonts: Record<QuranFontFamily, {
     displayName: 'IndoPak Nastaleeq',
     displayNameDari: 'نستعلیق هندوپاک',
   },
-  qpcHafs: {
-    name: 'QPCHafs',
-    displayName: 'QPC Hafs v2.2',
-    displayNameDari: 'مصحف حفص',
-  },
-  scheherazade: {
-    name: 'ScheherazadeNew',
-    displayName: 'Uthmani Taha',
-    displayNameDari: 'عثمان طه',
-  },
 };
 
 export const DariFonts: Record<DariFontFamily, {
@@ -315,18 +304,6 @@ export const DariFonts: Record<DariFontFamily, {
     displayName: 'Vazirmatn (Modern)',
     displayNameDari: 'وزیرمتن (مدرن)',
   },
-  amiri: {
-    name: 'Amiri',
-    boldName: 'Amiri-Bold',
-    displayName: 'Amiri (Traditional)',
-    displayNameDari: 'امیری (سنتی)',
-  },
-  naskh: {
-    name: 'NotoNaskhArabic-Regular',
-    boldName: 'NotoNaskhArabic-Bold',
-    displayName: 'Noto Naskh',
-    displayNameDari: 'نسخ (نوتو)',
-  },
 };
 
 export const PashtoFonts: Record<PashtoFontFamily, {
@@ -335,21 +312,15 @@ export const PashtoFonts: Record<PashtoFontFamily, {
   displayName: string;
   displayNamePashto: string;
 }> = {
-  naskh: {
-    name: 'NotoNaskhArabic-Regular',
-    boldName: 'NotoNaskhArabic-Bold',
-    displayName: 'Noto Naskh',
-    displayNamePashto: 'نسخ (معیاري)',
-  },
-  amiri: {
-    name: 'Amiri',
-    boldName: 'Amiri-Bold',
-    displayName: 'Amiri Naskh',
-    displayNamePashto: 'امیري نسخ',
+  vazirmatn: {
+    name: 'Vazirmatn',
+    boldName: 'Vazirmatn-Bold',
+    displayName: 'Vazirmatn',
+    displayNamePashto: 'وزیرمتن',
   },
 };
 
-export const DEFAULT_PASHTO_FONT: PashtoFontFamily = 'naskh';
+export const DEFAULT_PASHTO_FONT: PashtoFontFamily = 'vazirmatn';
 
 // Platform fonts
 export const Fonts = Platform.select({

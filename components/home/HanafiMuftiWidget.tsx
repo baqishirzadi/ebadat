@@ -24,11 +24,10 @@ function HanafiMuftiWidgetInner({ onInputFocus }: HanafiMuftiWidgetProps) {
   const { isStreaming, error, isConfigured, quotaRemaining, sendMessage, dismissError } = useHanafiMufti();
   const canSend = isConfigured && !isStreaming && quotaRemaining > 0;
   const madhhab = useMadhhab();
-  const { t, fontFamily, language, isLatin, isPashto } = useI18n();
+  const { t, language, isLatin, isPashto } = useI18n();
   const title = nonHanafiMuftiTitle(madhhab, language) ?? t('home.mufti.title');
   const isEnglish = isLatin;
   const isRtlHome = !isEnglish;
-  const isNastaliq = fontFamily === 'NotoNastaliqUrdu';
   const [input, setInput] = useState('');
 
   const handleSend = useCallback(() => {
@@ -89,7 +88,7 @@ function HanafiMuftiWidgetInner({ onInputFocus }: HanafiMuftiWidgetProps) {
                   styles.viewConversationTextPashto,
                   language === 'pashto' && styles.viewConversationTextBorderUnderlined,
                   {
-                    lineHeight: isNastaliq ? 28 : 26,
+                    lineHeight: 26,
                     includeFontPadding: true,
                   },
                 ]}
@@ -110,7 +109,7 @@ function HanafiMuftiWidgetInner({ onInputFocus }: HanafiMuftiWidgetProps) {
                 styles.headerTitleRtl,
                 {
                   fontSize: isPashto ? Typography.ui.body : Typography.ui.subtitle,
-                  lineHeight: isNastaliq ? 34 : 26,
+                  lineHeight: 26,
                   includeFontPadding: true,
                 },
               ]}
@@ -123,12 +122,12 @@ function HanafiMuftiWidgetInner({ onInputFocus }: HanafiMuftiWidgetProps) {
 
       {error ? (
         <Pressable onPress={dismissError} style={styles.errorBox}>
-          <RtlText align="center" style={[styles.errorText, isRtlHome && { fontSize: 12, lineHeight: isNastaliq ? 26 : 18, includeFontPadding: isNastaliq }]}>{error}</RtlText>
+          <RtlText align="center" style={[styles.errorText, isRtlHome && { fontSize: 12, lineHeight: 18 }]}>{error}</RtlText>
         </Pressable>
       ) : null}
 
       {!isConfigured ? (
-        <RtlText align="center" style={[styles.configWarning, isRtlHome && { fontSize: 12, lineHeight: isNastaliq ? 26 : 18, includeFontPadding: isNastaliq }]}>{t('home.mufti.notConfigured')}</RtlText>
+        <RtlText align="center" style={[styles.configWarning, isRtlHome && { fontSize: 12, lineHeight: 18 }]}>{t('home.mufti.notConfigured')}</RtlText>
       ) : null}
 
       <HomeComposerRow

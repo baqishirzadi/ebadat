@@ -8,7 +8,11 @@ import hifzPages from '@/data/hifz15-pages.json';
 import hifzStructure from '@/data/hifz15-structure.json';
 import { getSurah } from '@/data/surahNames';
 import { splitAyahSpans, visibleLength } from '@/utils/hifzKashida';
-import { indexHifzMarkerEnds, prepareHifzAyahLineForDraw } from '@/utils/hifzMarkers';
+import {
+  indexHifzMarkerEnds,
+  prepareHifzAyahLineForDraw,
+  type HifzDeferredCircleWaqf,
+} from '@/utils/hifzMarkers';
 
 export type HifzLineType = 'ayah' | 'surah_name' | 'basmallah' | 'spacer';
 
@@ -75,6 +79,12 @@ export type HifzSurahHeadingMeta = {
   ayahCount: number;
 };
 
+/** Waqf lifted onto a terminal ﴿n﴾ circle (from stripped wrap markers). */
+export type HifzCircleWaqf = {
+  ayah: number;
+  labels: string[];
+};
+
 /** Page payload for native / RN paint: wrap markers stripped, margin marks attached. */
 export type HifzDisplayPage = HifzPage & {
   headerSurah: number;
@@ -82,6 +92,8 @@ export type HifzDisplayPage = HifzPage & {
   marginMarks: HifzMarginMark[];
   /** One entry per surah_name row on this page. */
   surahHeadings: HifzSurahHeadingMeta[];
+  /** End-ayah ج/لا/… to paint above ﴿n﴾ like ruku ع. */
+  circleWaqf: HifzCircleWaqf[];
 };
 
 type HifzPayload = {
@@ -427,7 +439,23 @@ function surahHeadingMeta(surah: number): HifzSurahHeadingMeta {
   };
 }
 
-/** Display-ready page: terminal markers only, header surah, margin marks. */
+/** Merge deferred pause labels for the same ayah (stable order). */
+function mergeCircleWaqf(entries: HifzDeferredCircleWaqf[]): HifzCircleWaqf[] {
+  const byAyah = new Map<number, string[]>();
+  for (const entry of entries) {
+    if (entry.ayah < 1 || entry.labels.length === 0) continue;
+    const prev = byAyah.get(entry.ayah) ?? [];
+    for (const label of entry.labels) {
+      if (!prev.includes(label)) prev.push(label);
+    }
+    byAyah.set(entry.ayah, prev);
+  }
+  return [...byAyah.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([ayah, labels]) => ({ ayah, labels }));
+}
+
+/** Display-ready page: terminal markers only, header surah, margin marks, circle waqf. */
 export function toHifzDisplayPage(page: HifzPage): HifzDisplayPage {
   const headerSurah = pageHeaderSurah(page) ?? 1;
   const surahHeadings: HifzSurahHeadingMeta[] = [];
@@ -436,16 +464,20 @@ export function toHifzDisplayPage(page: HifzPage): HifzDisplayPage {
       surahHeadings.push(surahHeadingMeta(line.surahNumber));
     }
   }
+  const deferred: HifzDeferredCircleWaqf[] = [];
+  const lines = page.lines.map((line) => {
+    if (line.type !== 'ayah' || !line.text) return line;
+    const prepared = prepareHifzAyahLineForDraw(line, page.page);
+    deferred.push(...prepared.deferredCircleWaqf);
+    return { ...line, text: prepared.text };
+  });
   return {
     ...page,
     headerSurah,
     headerSurahName: pageHeaderSurahName(page),
     marginMarks: marginMarksForPage(page),
     surahHeadings,
-    lines: page.lines.map((line) => {
-      if (line.type !== 'ayah' || !line.text) return line;
-      const prepared = prepareHifzAyahLineForDraw(line, page.page);
-      return { ...line, text: prepared.text };
-    }),
+    circleWaqf: mergeCircleWaqf(deferred),
+    lines,
   };
 }

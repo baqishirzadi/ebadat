@@ -21,8 +21,7 @@ const SECTIONS: { id: AhadithSection; icon: keyof typeof MaterialIcons.glyphMap 
 
 export function HadithSectionTabs({ activeSection, onChange }: HadithSectionTabsProps) {
   const { theme } = useApp();
-  const { t, fontFamily } = useI18n();
-  const nastaliq = fontFamily === 'NotoNastaliqUrdu';
+  const { t } = useI18n();
   const labels: Record<AhadithSection, string> = {
     daily: t('hadith.daily'),
     muttafaq: t('hadith.muttafaq'),
@@ -65,7 +64,7 @@ export function HadithSectionTabs({ activeSection, onChange }: HadithSectionTabs
               minimumFontScale={0.8}
               style={[
                 styles.tabText,
-                { color, lineHeight: nastaliq ? 30 : 18 },
+                { color, lineHeight: 18 },
               ]}
             >
               {labels[id]}

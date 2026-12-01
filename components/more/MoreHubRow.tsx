@@ -29,19 +29,27 @@ export function MoreHubRow({ icon, label, subtitle, testID, badgeCount = 0, onPr
       style={({ pressed }) => [
         styles.row,
         rowStyle(language),
-        { backgroundColor: theme.card, borderColor: theme.cardBorder },
+        {
+          backgroundColor: theme.card,
+          borderColor: `${theme.bookmark}38`,
+          shadowColor: theme.shadow,
+        },
         pressed && styles.pressed,
       ]}
     >
-      <View style={[styles.iconWrap, { backgroundColor: `${theme.tint}18`, borderColor: `${theme.tint}30` }]}>
-        <MaterialIcons name={icon} size={22} color={theme.tint} />
+      <View style={[styles.sealOuter, { borderColor: `${theme.bookmark}70`, backgroundColor: `${theme.tint}0d` }]}>
+        <View style={[styles.sealInner, { backgroundColor: `${theme.tint}18`, borderColor: `${theme.tint}30` }]}>
+          <MaterialIcons name={icon} size={21} color={theme.tint} />
+        </View>
         <UnreadCountBadge count={badgeCount} testID={testID ? `${testID}-badge` : undefined} />
       </View>
       <View style={styles.textWrap}>
         <CenteredText style={[styles.label, { color: theme.text }]}>{label}</CenteredText>
         <CenteredText style={[styles.subtitle, { color: theme.textSecondary }]}>{subtitle}</CenteredText>
       </View>
-      <MaterialIcons name={forwardChevronName(language)} size={22} color={theme.icon} />
+      <View style={[styles.chevronSeal, { backgroundColor: `${theme.bookmark}16`, borderColor: `${theme.bookmark}45` }]}>
+        <MaterialIcons name={forwardChevronName(language)} size={18} color={theme.bookmark} />
+      </View>
     </Pressable>
   );
 }
@@ -53,6 +61,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: Spacing.md,
     gap: Spacing.md,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.07,
+    shadowRadius: 6,
+    elevation: 2,
   },
   textWrap: {
     flex: 1,
@@ -69,10 +81,26 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     fontFamily: 'Vazirmatn',
   },
-  iconWrap: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+  sealOuter: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sealInner: {
+    width: 41,
+    height: 41,
+    borderRadius: 21,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chevronSeal: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',

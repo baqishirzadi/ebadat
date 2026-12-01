@@ -156,39 +156,13 @@ export function PrayerTimesWidget({ snapshot, width = 320, height = 110 }: Praye
   const isTurkish = language === 'turkish';
   const isArabic = language === 'arabic';
   const isLatin = language === 'english' || isTurkish;
-  // Dari follows the app's non-Nastaliq font preference. Arabic always uses
-  // Noto Naskh. English and Pashto keep their existing font behavior.
-  const regularFontFamily = isLatin
-    ? 'Vazirmatn'
-    : isArabic
-      ? 'NotoNaskhArabic-Regular'
-      : isPashto
-        ? snapshot?.pashtoFont === 'amiri' ? 'Amiri' : 'NotoNaskhArabic-Regular'
-        : snapshot?.dariFont === 'amiri' ? 'Amiri' : 'Vazirmatn';
-  const boldFontFamily = isLatin
-    ? 'Vazirmatn-Bold'
-    : regularFontFamily === 'Amiri'
-      ? 'Amiri-Bold'
-      : regularFontFamily === 'NotoNaskhArabic-Regular'
-        ? 'NotoNaskhArabic-Bold'
-        : 'Vazirmatn-Bold';
+  // All widget UI languages use Vazirmatn after the single-face migration.
+  const regularFontFamily = 'Vazirmatn';
+  const boldFontFamily = 'Vazirmatn-Bold';
 
-  // Naskh and Amiri line boxes are taller than Dari's Vazirmatn. At Dari's
-  // font size the prayer-time line is pushed out of this one-cell widget.
-  // Names stay on the smaller scale. Pashto times sit a step larger, still
-  // under Dari's size, and that extra line is counted in contentUnits.
-  const glyphScale = isArabic
-    ? 0.84
-    : !isPashto
-      ? 1
-      : snapshot?.pashtoFont === 'amiri'
-        ? 0.62
-        : 0.8;
-  const timeGlyphScale = !isPashto
-    ? glyphScale
-    : snapshot?.pashtoFont === 'amiri'
-      ? 0.74
-      : 0.92;
+  // Arabic and Pashto line boxes get a slight scale so the one-cell widget fits.
+  const glyphScale = isArabic ? 0.84 : isPashto ? 0.8 : 1;
+  const timeGlyphScale = isPashto ? 0.92 : glyphScale;
   const lineBox = 1.4;
   // One home-screen row. These units match the padding and line boxes below,
   // so the three rows fit the real cell instead of a fixed two-row card.

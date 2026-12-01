@@ -57,14 +57,13 @@ function summaryKeyForStatus(status: HealthVisualStatus) {
 
 export function AdhanStatusCard() {
   const { theme, state } = useApp();
-  const { t, fontFamily, language } = useI18n();
+  const { t, language } = useI18n();
   const locale = adhanPermissionLocale(state.preferences.appLanguage);
   const hasStatusRef = useRef(false);
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState<HealthVisualStatus>('warning');
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
-  const isNastaliq = fontFamily === 'NotoNastaliqUrdu';
-  const subtitleLineHeight = language !== 'english' ? (isNastaliq ? 28 : 24) : 20;
+  const subtitleLineHeight = language !== 'english' ? 24 : 20;
   // Two summary lines plus the status chip. Keeping this slot stable stops the
   // card from resizing when a refresh finishes during an iOS swipe-back.
   const statusSlotMinHeight = subtitleLineHeight * 2 + 40;

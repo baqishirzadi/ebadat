@@ -23,29 +23,18 @@ import { getIstanbulDateParts } from '@/utils/istanbulCalendar';
 import { useI18n } from '@/utils/i18n/useI18n';
 
 const pashtoDateMetrics = {
-  amiri: {
-    heading: { fontSize: 13, lineHeight: 20 },
-    weekday: { fontSize: 17, lineHeight: 26, marginTop: 1 },
-    shamsiDate: { fontSize: 25, lineHeight: 37, marginBottom: 3 },
-    secondaryLabel: { fontSize: 12, lineHeight: 20 },
-    secondaryValue: { fontSize: 13, lineHeight: 22 },
-    sunriseValue: { fontSize: 12, lineHeight: 20 },
-    gregorianValue: { fontSize: 13, lineHeight: 22 },
-  },
-  nastaliq: {
-    heading: { fontSize: 12, lineHeight: 28, includeFontPadding: true },
-    weekday: { fontSize: 15, lineHeight: 38, marginTop: 0, includeFontPadding: true },
-    shamsiDate: { fontSize: 19, lineHeight: 43, marginBottom: 2, includeFontPadding: true },
-    secondaryLabel: { fontSize: 12, lineHeight: 30, includeFontPadding: true },
-    secondaryValue: { fontSize: 13, lineHeight: 32, includeFontPadding: true },
-    sunriseValue: { fontSize: 12, lineHeight: 28, includeFontPadding: true },
-    gregorianValue: { fontSize: 13, lineHeight: 32, includeFontPadding: true },
-  },
+  heading: { fontSize: 13, lineHeight: 20 },
+  weekday: { fontSize: 17, lineHeight: 26, marginTop: 1 },
+  shamsiDate: { fontSize: 25, lineHeight: 37, marginBottom: 3 },
+  secondaryLabel: { fontSize: 12, lineHeight: 20 },
+  secondaryValue: { fontSize: 13, lineHeight: 22 },
+  sunriseValue: { fontSize: 12, lineHeight: 20 },
+  gregorianValue: { fontSize: 13, lineHeight: 22 },
 } as const;
 
 function TodayDateCardInner() {
   const { theme } = useApp();
-  const { language, fontFamily, t, n, isLatin } = useI18n();
+  const { language, t, n, isLatin } = useI18n();
   const { state } = usePrayer();
   const truth = useTodayCalendar();
   const isTurkish = language === 'turkish';
@@ -56,12 +45,9 @@ function TodayDateCardInner() {
   const isLatinLayout = isLatin;
   const isDari = language === 'dari' || isArabic;
   const hijriPrimary = isEnglish || isTurkish || isArabic;
-  const isNastaliq = fontFamily === 'NotoNastaliqUrdu';
   const isRtlHome = !isLatinLayout;
   const narrowPashto = isRtlHome && width < 360;
-  const pashtoFontMetrics = isRtlHome
-    ? isNastaliq ? pashtoDateMetrics.nastaliq : pashtoDateMetrics.amiri
-    : null;
+  const pashtoFontMetrics = isRtlHome ? pashtoDateMetrics : null;
   const sunrise = state.prayerTimes?.sunrise;
   const sunriseDisplay = sunrise
     ? formatPrayerTimeForLanguage(sunrise, state.location?.timezone, language)
@@ -99,12 +85,11 @@ function TodayDateCardInner() {
         styles.container,
         isRtlHome && styles.containerPashto,
         narrowPashto && styles.containerPashtoNarrow,
-        isRtlHome && isNastaliq && styles.containerPashtoNastaliq,
         { backgroundColor: theme.card, borderColor: theme.cardBorder },
       ]}
     >
       {isDari ? (
-        <RtlView style={[styles.dariTitleRow, isNastaliq && styles.dariTitleRowNastaliq]}>
+        <RtlView style={[styles.dariTitleRow]}>
           <RtlText
             testID="home-today-date-heading"
             wrap={false}
@@ -113,7 +98,6 @@ function TodayDateCardInner() {
             style={[
               styles.heading,
               pashtoFontMetrics?.heading,
-              isNastaliq && styles.dariInlineNastaliq,
               { color: theme.textSecondary },
             ]}
           >
@@ -124,7 +108,6 @@ function TodayDateCardInner() {
             align="center"
             style={[
               styles.dariTitleDot,
-              isNastaliq && styles.dariInlineNastaliq,
               { color: theme.textSecondary },
             ]}
           >
@@ -138,7 +121,6 @@ function TodayDateCardInner() {
               styles.weekday,
               pashtoFontMetrics?.weekday,
               styles.dariWeekdayInline,
-              isNastaliq && styles.dariInlineNastaliq,
               { color: theme.text },
             ]}
           >
@@ -212,9 +194,6 @@ const styles = StyleSheet.create({
   containerPashtoNarrow: {
     paddingHorizontal: Spacing.sm + 2,
   },
-  containerPashtoNastaliq: {
-    paddingBottom: Spacing.md,
-  },
   dariTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -222,15 +201,6 @@ const styles = StyleSheet.create({
     flexWrap: 'nowrap',
     gap: 6,
     overflow: 'visible',
-  },
-  dariTitleRowNastaliq: {
-    minHeight: 48,
-    paddingTop: 6,
-    paddingBottom: 2,
-  },
-  dariInlineNastaliq: {
-    lineHeight: 42,
-    includeFontPadding: true,
   },
   dariTitleDot: {
     fontFamily: 'Vazirmatn',

@@ -434,7 +434,7 @@ INSERT INTO public.articles (
   'تزکیه؛ پالایش نفس و رشد روح',
   'dari',
   'sayyid_abdul_ilah_shirzadi',
-  'سیدعبدالاله شیرزادی',
+  'سیدعبدالإله شیرزادی',
   'tazkiyah',
   '<h2>مقدمه: تزکیه یعنی چه؟</h2>
 <p>تزکیه به معنای پالایش نفس و لطیف‌کردن روح است. این مسیر، صرفاً ترکِ گناه نیست؛ بلکه <strong>سلوکِ قلبی</strong> و رسیدن به صفای درون است. تزکیه انسان را از غبار خودخواهی می‌شوید تا دل آینهٔ نور شود.</p>
@@ -476,7 +476,7 @@ INSERT INTO public.articles (
   'تزکیه: د نفس پاکوالی او د روح وده',
   'pashto',
   'sayyid_abdul_ilah_shirzadi',
-  'سیدعبدالاله شیرزادی',
+  'سیدعبدالإله شیرزادی',
   'tazkiyah',
   '<h2>سریزه: تزکیه څه معنی لري؟</h2>
 <p>تزکیه د نفس پاکول او د روح وده ده. دا یوازې د ګناه پرېښودل نه دي؛ بلکې <strong>د زړه صفا کول</strong> دي. تزکیه انسان له غرور او حسد څخه پاکوي او زړه روښانه کوي.</p>
@@ -3563,7 +3563,7 @@ INSERT INTO public.articles (
   'Yetiştirme; Ruhu arındırmak ve geliştirmek',
   'turkish',
   'sayyid_abdul_ilah_shirzadi',
-  'سیدعبدالاله شیرزادی',
+  'سیدعبدالإله شیرزادی',
   'tazkiyah',
   '<h2>Giriş: Yetiştirme ne anlama geliyor?</h2>
 <p>xiulian, ruhun arıtılması ve yumuşatılması anlamına gelir. Bu yol sadece günahı bırakmak değildir; Daha ziyade, <strong>kalbin davranışıdır</strong> ve içsel saflığa ulaşmaktır. İnsanoğlunun yetiştirilmesi bencillik tozundan arındırılır, böylece kalp ışığın aynası olur.</p>
@@ -3603,7 +3603,7 @@ INSERT INTO public.articles (
   'زراعة؛ تهذيب النفس وتنمية النفس',
   'arabic',
   'sayyid_abdul_ilah_shirzadi',
-  'سیدعبدالاله شیرزادی',
+  'سیدعبدالإله شیرزادی',
   'tazkiyah',
   '<h2>مقدمة: ماذا تعني الزراعة؟ </h2>
 <p> الزراعة تعني تهذيب النفس وتلطيفها. هذا الطريق ليس مجرد ترك الخطيئة؛ بل هو <strong>سلوك القلب</strong> والوصول إلى النقاء الداخلي. تربية الإنسان تغسل من غبار الأنانية فيصير القلب مرآة للنور. </p>

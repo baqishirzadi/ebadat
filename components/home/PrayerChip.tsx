@@ -90,7 +90,7 @@ const styles = StyleSheet.create({
     borderWidth: 0,
     borderRadius: 8,
   },
-  /** Keep Amiri/Nastaliq glyphs inside the white active chip. */
+  /** Keep Arabic glyphs inside the white active chip. */
   chipRtl: {
     minHeight: 48,
     justifyContent: 'center',

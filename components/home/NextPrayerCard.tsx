@@ -29,24 +29,13 @@ const RING_SIZE = 128;
 const STROKE = 5;
 
 const pashtoCompactMetrics = {
-  amiri: {
-    container: { gap: 4 },
-    label: { fontSize: 12, lineHeight: 28, includeFontPadding: true, paddingTop: 4, paddingBottom: 6 },
-    prayerName: { fontSize: 17, lineHeight: 28, includeFontPadding: true },
-    time: { fontSize: 16, lineHeight: 24, includeFontPadding: true },
-    countdown: { fontSize: 14, lineHeight: 18 },
-    hint: { fontSize: 12, lineHeight: 16, color: 'rgba(255,255,255,0.8)' },
-    embedded: { paddingTop: 10, paddingBottom: 2 },
-  },
-  nastaliq: {
-    container: { gap: 3 },
-    label: { fontSize: 12, lineHeight: 24, includeFontPadding: true },
-    prayerName: { fontSize: 15, lineHeight: 32, includeFontPadding: true },
-    time: { fontSize: 15, lineHeight: 22 },
-    countdown: { fontSize: 14, lineHeight: 22 },
-    hint: { fontSize: 12, lineHeight: 24, includeFontPadding: true, color: 'rgba(255,255,255,0.8)' },
-    embedded: { paddingTop: 6, paddingBottom: 2 },
-  },
+  container: { gap: 4 },
+  label: { fontSize: 12, lineHeight: 28, includeFontPadding: true, paddingTop: 4, paddingBottom: 6 },
+  prayerName: { fontSize: 17, lineHeight: 28, includeFontPadding: true },
+  time: { fontSize: 16, lineHeight: 24, includeFontPadding: true },
+  countdown: { fontSize: 14, lineHeight: 18 },
+  hint: { fontSize: 12, lineHeight: 16, color: 'rgba(255,255,255,0.8)' },
+  embedded: { paddingTop: 10, paddingBottom: 2 },
 } as const;
 
 function formatCountdown(ms: number, useLatinDigits = false): string {
@@ -115,11 +104,9 @@ const CountdownBlock = memo(function CountdownBlock({
   compact?: boolean;
 }) {
   const [now, setNow] = useState(() => new Date());
-  const { fontFamily, language } = useI18n();
+  const { language } = useI18n();
   const compactMetrics = language !== 'english' && language !== 'turkish'
-    ? fontFamily === 'NotoNastaliqUrdu'
-      ? pashtoCompactMetrics.nastaliq
-      : pashtoCompactMetrics.amiri
+    ? pashtoCompactMetrics
     : null;
 
   useFocusEffect(
@@ -174,9 +161,7 @@ function NextPrayerCardInner({ prayerTimes, variant = 'full', embedded = false }
   const gradient = NAAT_GRADIENT[themeMode] ?? NAAT_GRADIENT.light;
   const isCompact = variant === 'compact';
   const compactMetrics = language !== 'english' && language !== 'turkish'
-    ? fontFamily === 'NotoNastaliqUrdu'
-      ? pashtoCompactMetrics.nastaliq
-      : pashtoCompactMetrics.amiri
+    ? pashtoCompactMetrics
     : null;
 
   if (!prayerTimes) {

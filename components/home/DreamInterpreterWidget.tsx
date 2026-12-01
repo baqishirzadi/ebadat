@@ -24,10 +24,9 @@ function DreamInterpreterWidgetInner({ onInputFocus }: DreamInterpreterWidgetPro
   const { state } = useApp();
   const { isStreaming, error, isConfigured, quotaRemaining, sendMessage, dismissError } = useDreamInterpreter();
   const canSend = isConfigured && !isStreaming && quotaRemaining > 0;
-  const { t, fontFamily, language, isLatin, isPashto } = useI18n();
+  const { t, language, isLatin, isPashto } = useI18n();
   const isEnglish = isLatin;
   const isRtlHome = !isEnglish;
-  const isNastaliq = fontFamily === 'NotoNastaliqUrdu';
   const [input, setInput] = useState('');
   const copy = useMemo(
     () => DREAM_COPY[state.preferences.appLanguage] ?? DREAM_COPY.dari,
@@ -92,7 +91,7 @@ function DreamInterpreterWidgetInner({ onInputFocus }: DreamInterpreterWidgetPro
                   styles.viewConversationTextPashto,
                   language === 'pashto' && styles.viewConversationTextBorderUnderlined,
                   {
-                    lineHeight: isNastaliq ? 28 : 26,
+                    lineHeight: 26,
                     includeFontPadding: true,
                   },
                 ]}
@@ -113,7 +112,7 @@ function DreamInterpreterWidgetInner({ onInputFocus }: DreamInterpreterWidgetPro
                 styles.headerTitleRtl,
                 {
                   fontSize: isPashto ? Typography.ui.body : Typography.ui.subtitle,
-                  lineHeight: isNastaliq ? 34 : 26,
+                  lineHeight: 26,
                   includeFontPadding: true,
                 },
               ]}
@@ -126,12 +125,12 @@ function DreamInterpreterWidgetInner({ onInputFocus }: DreamInterpreterWidgetPro
 
       {error ? (
         <Pressable onPress={dismissError} style={styles.errorBox}>
-          <RtlText align="center" style={[styles.errorText, isRtlHome && { fontSize: 12, lineHeight: isNastaliq ? 26 : 18, includeFontPadding: isNastaliq }]}>{error}</RtlText>
+          <RtlText align="center" style={[styles.errorText, isRtlHome && { fontSize: 12, lineHeight: 18 }]}>{error}</RtlText>
         </Pressable>
       ) : null}
 
       {!isConfigured ? (
-        <RtlText align="center" style={[styles.configWarning, isRtlHome && { fontSize: 12, lineHeight: isNastaliq ? 26 : 18, includeFontPadding: isNastaliq }]}>{copy.notConfigured}</RtlText>
+        <RtlText align="center" style={[styles.configWarning, isRtlHome && { fontSize: 12, lineHeight: 18 }]}>{copy.notConfigured}</RtlText>
       ) : null}
 
       <HomeComposerRow

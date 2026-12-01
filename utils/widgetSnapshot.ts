@@ -91,10 +91,10 @@ export interface WidgetSnapshot {
 const PRAYER_ORDER: WidgetPrayerKey[] = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
 
 // Kept local: importing values from constants/theme pulls react-native into widget and Node contexts.
-const DEFAULT_PASHTO_FONT: PashtoFontFamily = 'naskh';
+const DEFAULT_PASHTO_FONT: PashtoFontFamily = 'vazirmatn';
 
-function normalizePashtoFont(value: unknown): PashtoFontFamily {
-  return value === 'amiri' ? 'amiri' : DEFAULT_PASHTO_FONT;
+function normalizePashtoFont(_value: unknown): PashtoFontFamily {
+  return DEFAULT_PASHTO_FONT;
 }
 
 const WIDGET_THEME_MODES: readonly ThemeMode[] = ['light', 'night', 'sapphire', 'burgundy'];

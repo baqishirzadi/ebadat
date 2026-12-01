@@ -14,6 +14,7 @@
       "naatCatalogUrl": "https://sifmemjhejnopduwoajr.supabase.co/functions/v1/naat-catalog",
       "duaRequestsUrl": "https://sifmemjhejnopduwoajr.supabase.co/functions/v1/dua-requests",
       "hanafiMuftiUrl": "https://sifmemjhejnopduwoajr.supabase.co/functions/v1/hanafi-mufti",
+      "dreamInterpreterUrl": "https://sifmemjhejnopduwoajr.supabase.co/functions/v1/dream-interpreter",
       "hanafiMuftiAnonKey": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNpZm1lbWpoZWpub3BkdXdvYWpyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njc3MDYyODEsImV4cCI6MjA4MzI4MjI4MX0.aTKRvCMSab7bA1t0m9b2C7xwF26WExZ55BPkae_FkmY",
       "eas": {
         "projectId": "e114c255-a536-442c-853f-4f62efb37c6b"
@@ -135,11 +136,7 @@
         {
           "fonts": [
             "./assets/fonts/Vazirmatn-Regular.ttf",
-            "./assets/fonts/Vazirmatn-Bold.ttf",
-            "./assets/fonts/Amiri-Regular.ttf",
-            "./assets/fonts/Amiri-Bold.ttf",
-            "./assets/fonts/NotoNaskhArabic-Regular.ttf",
-            "./assets/fonts/NotoNaskhArabic-Bold.ttf"
+            "./assets/fonts/Vazirmatn-Bold.ttf"
           ],
           "widgets": [
             {
@@ -191,72 +188,18 @@
         "expo-font",
         {
           "fonts": [
-            "./assets/fonts/ScheherazadeNew-Regular.ttf",
-            "./assets/fonts/ScheherazadeNew-Bold.ttf",
-            "./assets/fonts/QPCHafs18.ttf",
-            "./assets/fonts/Amiri-Regular.ttf",
-            "./assets/fonts/AmiriQuran-Regular.ttf",
             "./assets/fonts/IndopakNastaleeq-QUL.ttf",
-            "./assets/fonts/Amiri-Bold.ttf",
             "./assets/fonts/Vazirmatn-Regular.ttf",
-            "./assets/fonts/Vazirmatn-Bold.ttf",
-            "./assets/fonts/NotoNastaliqUrdu-Regular.ttf",
-            "./assets/fonts/NotoNaskhArabic-Regular.ttf",
-            "./assets/fonts/NotoNaskhArabic-Bold.ttf"
+            "./assets/fonts/Vazirmatn-Bold.ttf"
           ],
           "android": {
             "fonts": [
               {
-                "fontFamily": "ScheherazadeNew",
+                "fontFamily": "IndopakNastaleeqQUL",
                 "fontDefinitions": [
                   {
-                    "path": "./assets/fonts/ScheherazadeNew-Regular.ttf",
+                    "path": "./assets/fonts/IndopakNastaleeq-QUL.ttf",
                     "weight": 400
-                  }
-                ]
-              },
-              {
-                "fontFamily": "ScheherazadeNew-Bold",
-                "fontDefinitions": [
-                  {
-                    "path": "./assets/fonts/ScheherazadeNew-Bold.ttf",
-                    "weight": 700
-                  }
-                ]
-              },
-              {
-                "fontFamily": "QPCHafs",
-                "fontDefinitions": [
-                  {
-                    "path": "./assets/fonts/QPCHafs18.ttf",
-                    "weight": 400
-                  }
-                ]
-              },
-              {
-                "fontFamily": "Amiri",
-                "fontDefinitions": [
-                  {
-                    "path": "./assets/fonts/Amiri-Regular.ttf",
-                    "weight": 400
-                  }
-                ]
-              },
-              {
-                "fontFamily": "AmiriQuran",
-                "fontDefinitions": [
-                  {
-                    "path": "./assets/fonts/AmiriQuran-Regular.ttf",
-                    "weight": 400
-                  }
-                ]
-              },
-              {
-                "fontFamily": "Amiri-Bold",
-                "fontDefinitions": [
-                  {
-                    "path": "./assets/fonts/Amiri-Bold.ttf",
-                    "weight": 700
                   }
                 ]
               },
@@ -274,33 +217,6 @@
                 "fontDefinitions": [
                   {
                     "path": "./assets/fonts/Vazirmatn-Bold.ttf",
-                    "weight": 700
-                  }
-                ]
-              },
-              {
-                "fontFamily": "NotoNastaliqUrdu",
-                "fontDefinitions": [
-                  {
-                    "path": "./assets/fonts/NotoNastaliqUrdu-Regular.ttf",
-                    "weight": 400
-                  }
-                ]
-              },
-              {
-                "fontFamily": "NotoNaskhArabic-Regular",
-                "fontDefinitions": [
-                  {
-                    "path": "./assets/fonts/NotoNaskhArabic-Regular.ttf",
-                    "weight": 400
-                  }
-                ]
-              },
-              {
-                "fontFamily": "NotoNaskhArabic-Bold",
-                "fontDefinitions": [
-                  {
-                    "path": "./assets/fonts/NotoNaskhArabic-Bold.ttf",
                     "weight": 700
                   }
                 ]

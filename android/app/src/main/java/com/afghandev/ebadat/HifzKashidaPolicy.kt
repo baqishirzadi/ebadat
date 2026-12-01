@@ -1,6 +1,6 @@
 package com.afghandev.ebadat
 
-/** Even, short tatweels for the bundled Amiri Quran face. */
+/** Even, short tatweels for the bundled IndoPak mushaf face. */
 internal object HifzKashidaPolicy {
   private const val TATWEEL = '\u0640'
   private const val MAX_PER_WORD = 4

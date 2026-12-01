@@ -5,19 +5,28 @@
 
 import React, { useMemo, useState, useRef, useCallback } from 'react';
 
-import { View, StyleSheet, Pressable, ActivityIndicator, FlatList, ScrollView } from 'react-native';
+import { View, StyleSheet, Pressable, ActivityIndicator, FlatList, ScrollView, Modal } from 'react-native';
 import { LocalizedTextInput } from '@/components/ui/LocalizedText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useApp } from '@/context/AppContext';
-import { useNaatCatalog, useNaatPlayer, type NaatQueueSource } from '@/context/NaatContext';
+import {
+  useNaatCatalog,
+  useNaatPlayer,
+  NAAT_PLAYBACK_RATES,
+  type NaatPlaybackRate,
+  type NaatQueueSource,
+} from '@/context/NaatContext';
 import { BorderRadius, Spacing, Typography, NAAT_GRADIENT } from '@/constants/theme';
+import { getDariFontFamily } from '@/hooks/useFonts';
 import { Naat } from '@/types/naat';
 import type { AppLanguage } from '@/types/quran';
 import { isLatinLanguage } from '@/utils/i18n/languages';
 import { NaatCard } from '@/components/naat/NaatCard';
+import { NaatDhikrTicker } from '@/components/naat/NaatDhikrTicker';
+import { NaatHeaderOrnament } from '@/components/naat/NaatHeaderOrnament';
 import { NaatProgressBar } from '@/components/naat/NaatProgressBar';
 import { NaatQueueSheet } from '@/components/naat/NaatQueueSheet';
 import { RtlText } from '@/components/ui/RtlText';
@@ -100,7 +109,18 @@ export default function NaatScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { naats, loading, syncError, download, refresh } = useNaatCatalog();
-  const { player, session, playFromQueue, togglePlayPause, skipNext, skipPrevious, seek, stop } = useNaatPlayer();
+  const {
+    player,
+    session,
+    playbackRate,
+    setPlaybackRate,
+    playFromQueue,
+    togglePlayPause,
+    skipNext,
+    skipPrevious,
+    seek,
+    stop,
+  } = useNaatPlayer();
   const [query, setQuery] = useState('');
   const verifiedOnFocusRef = useRef(false);
 
@@ -193,7 +213,6 @@ export default function NaatScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
-      <View style={[styles.statusFill, { height: insets.top, backgroundColor: headerGradient[0] }]} />
       {loading ? (
       <View testID="naat-loading" style={styles.loading}>
           <ActivityIndicator size="large" color={theme.tint} />
@@ -214,6 +233,7 @@ export default function NaatScreen() {
                 colors={headerGradient}
                 style={[styles.header, { paddingTop: Spacing.xl + insets.top }]}
               >
+                <NaatHeaderOrnament color={theme.bookmark} />
                 <View style={styles.headerContent}>
                   <View style={[styles.headerTopRow, isEnglish && styles.headerTopRowEnglish]}>
                     <Pressable
@@ -270,6 +290,9 @@ export default function NaatScreen() {
                       <View style={[styles.motifLine, { backgroundColor: theme.bookmark }]} />
                       <View style={[styles.motifDot, { backgroundColor: theme.bookmark }]} />
                     </View>
+                    <View testID="naat-header-dhikr" style={styles.dhikrWrap}>
+                      <NaatDhikrTicker playing={player.isPlaying} color={theme.bookmark} />
+                    </View>
                   </View>
                 </View>
               </LinearGradient>
@@ -294,8 +317,8 @@ export default function NaatScreen() {
                   </View>
                 )}
 
-                <View style={[styles.searchBox, { backgroundColor: theme.backgroundSecondary, borderColor: theme.cardBorder }]}>
-                  <MaterialIcons name="search" size={20} color={theme.textSecondary} />
+                <View style={[styles.searchBox, { backgroundColor: theme.card, borderColor: `${theme.bookmark}55`, shadowColor: theme.shadow }]}>
+                  <MaterialIcons name="search" size={20} color={theme.tint} />
                   <LocalizedTextInput
                     testID="naat-search-input"
                     style={[
@@ -324,8 +347,8 @@ export default function NaatScreen() {
                       style={[
                         styles.reciterChip,
                         {
-                          backgroundColor: selectedReciter === reciter ? theme.tint : theme.backgroundSecondary,
-                          borderColor: theme.cardBorder,
+                          backgroundColor: selectedReciter === reciter ? theme.tint : theme.card,
+                          borderColor: selectedReciter === reciter ? theme.bookmark : theme.cardBorder,
                         },
                       ]}
                     >
@@ -335,6 +358,14 @@ export default function NaatScreen() {
                     </Pressable>
                   ))}
                 </ScrollView>
+
+                <View testID="naat-list-heading" style={styles.listHeading}>
+                  <MaterialIcons name="queue-music" size={18} color={theme.bookmark} />
+                  <RtlText align="center" wrap={false} style={[styles.listHeadingText, { color: theme.text }]}>
+                    {tUi('نعت', language)} • {String(filtered.length)}
+                  </RtlText>
+                  <View style={[styles.listHeadingLine, { backgroundColor: `${theme.bookmark}55` }]} />
+                </View>
               </View>
             </View>
           )}
@@ -352,12 +383,15 @@ export default function NaatScreen() {
       <NaatPlayerDock
         player={player}
         session={session}
+        playbackRate={playbackRate}
+        setPlaybackRate={setPlaybackRate}
         isPashto={isPashto}
         language={language}
         queueLabel={queueLabel}
         bottomInset={insets.bottom}
         onHeightChange={handlePlayerDockLayout}
         theme={theme}
+        gradient={headerGradient}
         setQueueVisible={setQueueVisible}
         seek={seek}
         skipPrevious={skipPrevious}
@@ -381,6 +415,8 @@ export default function NaatScreen() {
 const NaatPlayerDock = React.memo(function NaatPlayerDock({
   player,
   session,
+  playbackRate,
+  setPlaybackRate,
   isPashto,
   language,
   queueLabel,
@@ -393,15 +429,19 @@ const NaatPlayerDock = React.memo(function NaatPlayerDock({
   togglePlayPause,
   skipNext,
   stop,
+  gradient,
 }: {
   player: ReturnType<typeof useNaatPlayer>['player'];
   session: ReturnType<typeof useNaatPlayer>['session'];
+  playbackRate: NaatPlaybackRate;
+  setPlaybackRate: ReturnType<typeof useNaatPlayer>['setPlaybackRate'];
   isPashto: boolean;
   language: AppLanguage;
   queueLabel: string;
   bottomInset: number;
   onHeightChange: (height: number) => void;
   theme: ReturnType<typeof useApp>['theme'];
+  gradient: readonly [string, string, string];
   setQueueVisible: React.Dispatch<React.SetStateAction<boolean>>;
   seek: ReturnType<typeof useNaatPlayer>['seek'];
   skipPrevious: ReturnType<typeof useNaatPlayer>['skipPrevious'];
@@ -409,106 +449,164 @@ const NaatPlayerDock = React.memo(function NaatPlayerDock({
   skipNext: ReturnType<typeof useNaatPlayer>['skipNext'];
   stop: ReturnType<typeof useNaatPlayer>['stop'];
 }) {
+  const [showSpeedModal, setShowSpeedModal] = useState(false);
+
+  const handleRateChange = useCallback((rate: NaatPlaybackRate) => {
+    setShowSpeedModal(false);
+    void setPlaybackRate(rate);
+  }, [setPlaybackRate]);
+
   if (!player.current) return null;
   return (
-    <View
-      testID="naat-player-dock"
-      style={[
-        styles.playerDock,
-        {
-          bottom: bottomInset + 82,
-          backgroundColor: theme.card,
-          borderColor: theme.cardBorder,
-          shadowColor: theme.text,
-        },
-      ]}
-      onLayout={(event) => onHeightChange(event.nativeEvent.layout.height)}
-    >
-      <NaatProgressBar
-        positionMillis={player.positionMillis}
-        durationMillis={player.durationMillis || (player.current.duration_seconds ? player.current.duration_seconds * 1000 : 0)}
-        onSeek={(millis) => seek(millis)}
-        fillColor={theme.tint}
-        trackColor={theme.backgroundSecondary}
-        textColor={theme.textSecondary}
-        showTimeLabels={false}
-      />
-      <View style={styles.playerHeaderRow}>
-        <Pressable
-          testID="naat-player-queue-button"
-          accessibilityLabel={tUi('صف پخش نعت', language)}
-          onPress={() => setQueueVisible(true)}
-          style={[styles.playerIconButton, { backgroundColor: theme.backgroundSecondary }]}
-        >
-          <MaterialIcons name="queue-music" size={22} color={theme.tint} />
-        </Pressable>
-        <View style={styles.playerInfo}>
-          <RtlText align="center" style={[styles.playerTitle, { color: theme.text }]} numberOfLines={1}>
-            {isPashto ? player.current.title_ps : player.current.title_fa}
-          </RtlText>
-          <RtlText align="center" style={[styles.playerSubtitle, { color: theme.textSecondary }]} numberOfLines={1}>
-            {player.current.reciter_name} • {queueLabel}
-          </RtlText>
+    <>
+      <View
+        testID="naat-player-dock"
+        style={[
+          styles.playerDock,
+          {
+            bottom: bottomInset + 82,
+            borderColor: `${theme.bookmark}88`,
+            shadowColor: '#000',
+          },
+        ]}
+        onLayout={(event) => onHeightChange(event.nativeEvent.layout.height)}
+      >
+        <LinearGradient
+          colors={[...gradient]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.playerDockGradient}
+        />
+        <NaatProgressBar
+          positionMillis={player.positionMillis}
+          durationMillis={player.durationMillis || (player.current.duration_seconds ? player.current.duration_seconds * 1000 : 0)}
+          onSeek={(millis) => seek(millis)}
+          fillColor={theme.bookmark}
+          trackColor="rgba(255,255,255,0.28)"
+          textColor="rgba(255,255,255,0.75)"
+          showTimeLabels={false}
+        />
+        <View style={styles.playerHeaderRow}>
+          <Pressable
+            testID="naat-player-queue-button"
+            accessibilityLabel={tUi('صف پخش نعت', language)}
+            onPress={() => setQueueVisible(true)}
+            style={[styles.playerIconButton, { backgroundColor: 'rgba(255,255,255,0.14)' }]}
+          >
+            <MaterialIcons name="queue-music" size={22} color={theme.bookmark} />
+          </Pressable>
+          <View style={styles.playerInfo}>
+            <RtlText align="center" style={[styles.playerTitle, { color: '#ffffff' }]} numberOfLines={1}>
+              {isPashto ? player.current.title_ps : player.current.title_fa}
+            </RtlText>
+            <RtlText align="center" style={[styles.playerSubtitle, { color: 'rgba(255,255,255,0.78)' }]} numberOfLines={1}>
+              {player.current.reciter_name} • {queueLabel}
+            </RtlText>
+          </View>
+          <Pressable
+            testID="naat-player-stop-button"
+            accessibilityLabel={tUi('بستن پلیر نعت', language)}
+            onPress={() => {
+              stop().catch(() => {});
+            }}
+            style={[styles.playerIconButton, { backgroundColor: 'rgba(255,255,255,0.14)' }]}
+          >
+            <MaterialIcons name="close" size={21} color="rgba(255,255,255,0.85)" />
+          </Pressable>
         </View>
-        <Pressable
-          testID="naat-player-stop-button"
-          accessibilityLabel={tUi('بستن پلیر نعت', language)}
-          onPress={() => {
-            stop().catch(() => {});
-          }}
-          style={[styles.playerIconButton, { backgroundColor: theme.backgroundSecondary }]}
-        >
-          <MaterialIcons name="close" size={21} color={theme.textSecondary} />
+        <View style={styles.playerControls}>
+            <Pressable
+              testID="naat-playback-speed"
+              accessibilityLabel={tUi('سرعت پخش نعت', language)}
+              onPress={() => setShowSpeedModal(true)}
+              style={[styles.playerSpeedButton, { backgroundColor: 'rgba(255,255,255,0.14)' }]}
+            >
+              <RtlText align="center" style={styles.playerSpeedText}>
+                {playbackRate === 1 ? '1x' : `${playbackRate}x`}
+              </RtlText>
+            </Pressable>
+            <Pressable
+              testID="naat-player-next-button"
+              accessibilityLabel="نعت بعدی"
+              onPress={() => {
+                skipNext().catch(() => {});
+              }}
+              disabled={!session.canSkipNext}
+              style={[styles.playerIconButton, { backgroundColor: 'rgba(255,255,255,0.14)', opacity: session.canSkipNext ? 1 : 0.42 }]}
+            >
+              <MaterialIcons name="skip-next" size={22} color="#ffffff" />
+            </Pressable>
+            <Pressable
+              testID="naat-player-toggle-button"
+              accessibilityLabel={player.isPlaying ? 'توقف نعت' : 'پخش نعت'}
+              onPress={() => {
+                togglePlayPause().catch(() => {});
+              }}
+              style={[styles.playerPlayButton, { backgroundColor: theme.bookmark }]}
+            >
+              <MaterialIcons name={player.isPlaying ? 'pause' : 'play-arrow'} size={30} color="#173f33" />
+            </Pressable>
+            <Pressable
+              testID="naat-player-previous-button"
+              accessibilityLabel="نعت قبلی"
+              onPress={() => {
+                skipPrevious().catch(() => {});
+              }}
+              disabled={!session.canSkipPrevious}
+              style={[styles.playerIconButton, { backgroundColor: 'rgba(255,255,255,0.14)', opacity: session.canSkipPrevious ? 1 : 0.42 }]}
+            >
+              <MaterialIcons name="skip-previous" size={22} color="#ffffff" />
+            </Pressable>
+        </View>
+      </View>
+
+      <Modal
+        visible={showSpeedModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowSpeedModal(false)}
+      >
+        <Pressable style={styles.speedModalOverlay} onPress={() => setShowSpeedModal(false)}>
+          <View style={[styles.speedModalContent, { backgroundColor: theme.card }]}>
+            <RtlText align="center" style={[styles.speedModalTitle, { color: theme.text }]}>
+              {tUi('سرعت پخش', language)}
+            </RtlText>
+            <View style={styles.speedOptions}>
+              {NAAT_PLAYBACK_RATES.map((rate) => (
+                <Pressable
+                  key={rate}
+                  testID={`naat-playback-speed-${rate}`}
+                  onPress={() => handleRateChange(rate)}
+                  style={[
+                    styles.speedOption,
+                    {
+                      borderColor: rate === playbackRate ? theme.bookmark : `${theme.text}22`,
+                      backgroundColor: rate === playbackRate ? `${theme.bookmark}22` : theme.background,
+                    },
+                  ]}
+                >
+                  <RtlText
+                    align="center"
+                    style={[
+                      styles.speedOptionText,
+                      { color: rate === playbackRate ? theme.bookmark : theme.text },
+                    ]}
+                  >
+                    {rate === 1 ? '1x' : `${rate}x`}
+                  </RtlText>
+                </Pressable>
+              ))}
+            </View>
+          </View>
         </Pressable>
-      </View>
-      <View style={styles.playerControls}>
-          <Pressable
-            testID="naat-player-next-button"
-            accessibilityLabel="نعت بعدی"
-            onPress={() => {
-              skipNext().catch(() => {});
-            }}
-            disabled={!session.canSkipNext}
-            style={[styles.playerIconButton, { backgroundColor: theme.backgroundSecondary, opacity: session.canSkipNext ? 1 : 0.42 }]}
-          >
-            <MaterialIcons name="skip-next" size={22} color={theme.textSecondary} />
-          </Pressable>
-          <Pressable
-            testID="naat-player-toggle-button"
-            accessibilityLabel={player.isPlaying ? 'توقف نعت' : 'پخش نعت'}
-            onPress={() => {
-              togglePlayPause().catch(() => {});
-            }}
-            style={[styles.playerPlayButton, { backgroundColor: theme.tint }]}
-          >
-            <MaterialIcons name={player.isPlaying ? 'pause' : 'play-arrow'} size={28} color={theme.onTint} />
-          </Pressable>
-          <Pressable
-            testID="naat-player-previous-button"
-            accessibilityLabel="نعت قبلی"
-            onPress={() => {
-              skipPrevious().catch(() => {});
-            }}
-            disabled={!session.canSkipPrevious}
-            style={[styles.playerIconButton, { backgroundColor: theme.backgroundSecondary, opacity: session.canSkipPrevious ? 1 : 0.42 }]}
-          >
-            <MaterialIcons name="skip-previous" size={22} color={theme.textSecondary} />
-          </Pressable>
-      </View>
-    </View>
+      </Modal>
+    </>
   );
 });
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-  },
-  statusFill: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    zIndex: 2,
   },
   header: {
     paddingTop: 0,
@@ -554,7 +652,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     marginTop: Spacing.md,
     fontSize: Typography.ui.title,
-    fontFamily: 'Amiri',
+    fontFamily: getDariFontFamily('vazirmatn'),
     textAlign: 'center',
     lineHeight: 40,
   },
@@ -621,6 +719,28 @@ const styles = StyleSheet.create({
     height: 6,
     borderRadius: 3,
   },
+  dhikrWrap: {
+    marginTop: Spacing.xs,
+    alignItems: 'center',
+    justifyContent: 'center',
+    opacity: 0.95,
+  },
+  listHeading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.sm,
+    marginBottom: Spacing.md,
+  },
+  listHeadingText: {
+    fontFamily: 'Vazirmatn',
+    fontWeight: '700',
+    fontSize: Typography.ui.body,
+  },
+  listHeadingLine: {
+    height: 1,
+    width: 56,
+  },
   listContent: {
     paddingBottom: Spacing.xxl,
   },
@@ -673,6 +793,10 @@ const styles = StyleSheet.create({
     height: 42,
     minHeight: 42,
     marginBottom: Spacing.md,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
+    elevation: 2,
   },
   searchInput: {
     flex: 1,
@@ -728,13 +852,17 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.xl,
     borderWidth: 1,
     paddingHorizontal: Spacing.md,
-    paddingTop: Spacing.xs,
+    paddingTop: Spacing.sm,
     paddingBottom: Spacing.sm,
     shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.16,
+    shadowOpacity: 0.28,
     shadowRadius: 18,
-    elevation: 10,
+    elevation: 12,
     gap: Spacing.xs,
+    overflow: 'hidden',
+  },
+  playerDockGradient: {
+    ...StyleSheet.absoluteFillObject,
   },
   playerHeaderRow: {
     flexDirection: 'row',
@@ -772,10 +900,68 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   playerPlayButton: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
+    width: 54,
+    height: 54,
+    borderRadius: 27,
     alignItems: 'center',
     justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 6,
+  },
+  playerSpeedButton: {
+    minWidth: 42,
+    height: 38,
+    paddingHorizontal: Spacing.sm,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  playerSpeedText: {
+    fontFamily: 'Vazirmatn',
+    fontSize: Typography.ui.caption,
+    fontWeight: '700',
+    color: '#ffffff',
+  },
+  speedModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: Spacing.lg,
+  },
+  speedModalContent: {
+    width: '100%',
+    maxWidth: 360,
+    borderRadius: BorderRadius.xl,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.lg,
+    gap: Spacing.md,
+  },
+  speedModalTitle: {
+    fontFamily: 'Vazirmatn',
+    fontSize: Typography.ui.subtitle,
+    fontWeight: '800',
+  },
+  speedOptions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: Spacing.sm,
+  },
+  speedOption: {
+    minWidth: 72,
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    borderRadius: BorderRadius.lg,
+    borderWidth: 1,
+    alignItems: 'center',
+  },
+  speedOptionText: {
+    fontFamily: 'Vazirmatn',
+    fontSize: Typography.ui.body,
+    fontWeight: '700',
   },
 });

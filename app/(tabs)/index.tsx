@@ -19,8 +19,10 @@ import {
   ContinueReadingCard,
   HomeGreenSection,
   HomeHeader,
+  NextPrayerCard,
   PrayerTimesRow,
   QiblaCard,
+  QuranGateway,
   QuickActions,
   SectionHeader,
   TodayDateCard,
@@ -144,11 +146,12 @@ function HomeDashboardScreen() {
           <RtlView>
             <HomeHeader onCityPress={() => setCityPickerVisible(true)} />
             <TodayDateCard />
+            <QuranGateway />
+            <NextPrayerCard prayerTimes={state.prayerTimes} variant="compact" />
             <View
               ref={greenSectionRef}
             >
               <HomeGreenSection
-                prayerTimes={state.prayerTimes}
                 onMuftiInputFocus={handleMuftiInputFocus}
               />
             </View>

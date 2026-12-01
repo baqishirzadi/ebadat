@@ -21,6 +21,7 @@ import { testAdhanVoice, stopAdhan } from '@/utils/adhanAudio';
 import { AdhanNotificationHealthPanel } from '@/components/prayer/AdhanHealthUi';
 import { Typography, Spacing, BorderRadius } from '@/constants/theme';
 import { useApp } from '@/context/AppContext';
+import { getQuranFontFamily } from '@/hooks/useFonts';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { useI18n } from '@/utils/i18n/useI18n';
 
@@ -490,7 +491,7 @@ const styles = StyleSheet.create({
   },
   prayerNameArabic: {
     fontSize: Typography.ui.caption,
-    fontFamily: 'AmiriQuran',
+    fontFamily: getQuranFontFamily('indopak'),
     marginTop: 2,
   },
   prayerStatus: {

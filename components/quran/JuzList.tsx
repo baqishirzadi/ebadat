@@ -88,12 +88,14 @@ export function JuzList({ juzItems, currentPosition, onPressJuz }: JuzListProps)
               styles.row,
               directionalRow,
               {
-                backgroundColor: theme.card,
-                borderColor: isCurrent ? theme.playing : theme.cardBorder,
+                backgroundColor: isCurrent ? `${theme.bookmark}0d` : theme.card,
+                borderColor: isCurrent ? theme.bookmark : theme.cardBorder,
+                shadowColor: theme.shadow,
               },
               pressed && styles.rowPressed,
             ]}
           >
+            <CenteredText style={[styles.starWatermark, { color: theme.bookmark }]}>۞</CenteredText>
             <View style={styles.meta}>
               <CenteredText style={[styles.metaText, { color: theme.textSecondary }]} numberOfLines={1}>
                 {startSurah}
@@ -162,6 +164,14 @@ const styles = StyleSheet.create({
   rowPressed: {
     opacity: 0.85,
     transform: [{ scale: 0.98 }],
+  },
+  starWatermark: {
+    position: 'absolute',
+    top: -8,
+    left: 6,
+    fontSize: 46,
+    fontFamily: getUthmaniFont(),
+    opacity: 0.13,
   },
   meta: {
     flexShrink: 0,

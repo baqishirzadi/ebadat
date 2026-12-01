@@ -8,7 +8,7 @@ import { StyleSheet, View } from 'react-native';
 import { LocalizedText } from '@/components/ui/LocalizedText';
 import { BorderRadius, Spacing, Typography } from '@/constants/theme';
 import { useApp } from '@/context/AppContext';
-import { getPashtoFontFamily } from '@/hooks/useFonts';
+import { getPashtoFontFamily, getQuranFontFamily } from '@/hooks/useFonts';
 import type { AppLanguage } from '@/types/quran';
 import { resolveContent } from '@/utils/i18n/content';
 import { APP_LANGUAGES } from '@/utils/i18n/languages';
@@ -53,7 +53,7 @@ export function PrayerTextBlock({
         <View style={styles.arabicContainer}>
           <LocalizedText
             preserveFontFamily
-            style={[styles.arabicText, { color: theme.arabicText, fontFamily: 'AmiriQuran' }]}
+            style={[styles.arabicText, { color: theme.arabicText, fontFamily: getQuranFontFamily('indopak') }]}
           >
             {arabic}
           </LocalizedText>

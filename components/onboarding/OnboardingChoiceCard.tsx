@@ -3,8 +3,10 @@ import React from 'react';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { RtlText } from '@/components/ui/RtlText';
+import { RtlView } from '@/components/ui/RtlView';
 import { BorderRadius, Spacing, Typography } from '@/constants/theme';
-import { useApp } from '@/context/AppContext';
+import { useApp, useAppLanguage } from '@/context/AppContext';
+import { directionStyle } from '@/utils/i18n/direction';
 
 interface OnboardingChoiceCardProps {
   selected: boolean;
@@ -32,6 +34,7 @@ export function OnboardingChoiceCard({
   style,
 }: OnboardingChoiceCardProps) {
   const { theme } = useApp();
+  const language = useAppLanguage();
 
   return (
     <Pressable
@@ -41,6 +44,7 @@ export function OnboardingChoiceCard({
       testID={testID}
       style={[
         styles.card,
+        directionStyle(language),
         compact ? styles.cardCompact : styles.cardSetup,
         {
           backgroundColor: selected ? `${theme.tint}14` : theme.card,
@@ -49,8 +53,8 @@ export function OnboardingChoiceCard({
         style,
       ]}
     >
-      <View style={styles.body}>
-        <View style={styles.nameRow}>
+      <RtlView style={styles.body}>
+        <RtlView style={styles.nameRow}>
           {typeof label === 'string' ? (
             <RtlText
               align="right"
@@ -75,13 +79,13 @@ export function OnboardingChoiceCard({
               </View>
             )
           ) : null}
-        </View>
+        </RtlView>
         {note ? (
           <RtlText align="right" style={[styles.note, { color: theme.textSecondary }]}>
             {note}
           </RtlText>
         ) : null}
-      </View>
+      </RtlView>
       {selected ? (
         <View style={[styles.check, { backgroundColor: theme.tint }]}>
           <MaterialIcons name="check" size={16} color={theme.onTint} />
@@ -116,12 +120,15 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     gap: 4,
+    alignItems: 'flex-start',
   },
   nameRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'flex-start',
     flexWrap: 'wrap',
     gap: Spacing.xs,
+    alignSelf: 'stretch',
   },
   label: {
     fontFamily: 'Vazirmatn-Bold',

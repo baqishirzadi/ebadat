@@ -33,7 +33,6 @@ export default function HadithDetailScreen() {
   const { t, language, fontFamily, isRtl, digits } = useI18n();
   const { hadiths, syncRemoteHadiths, toggleBookmark, isBookmarked } = useAhadith();
   const shareCanvasRef = useRef<View | null>(null);
-  const nastaliq = fontFamily === 'NotoNastaliqUrdu';
 
   const [hadith, setHadith] = useState<Hadith | null>(null);
   const [loading, setLoading] = useState(true);
@@ -195,7 +194,6 @@ export default function HadithDetailScreen() {
                   fontFamily,
                   writingDirection: isRtl ? 'rtl' : 'ltr',
                 },
-                nastaliq && styles.translationNastaliq,
               ]}
             >
               {getHadithTranslation(hadith, language) || t('ahadith.translation.unavailable')}
@@ -210,7 +208,7 @@ export default function HadithDetailScreen() {
                     style={[styles.topicChip, { backgroundColor: alphaColor(theme.primary, 0.08) }]}
                   >
                     <CText
-                      style={[styles.topicText, { color: theme.primary, lineHeight: nastaliq ? 28 : 18 }]}
+                      style={[styles.topicText, { color: theme.primary, lineHeight: 18 }]}
                     >
                       {getTopicLabel(topic, language)}
                     </CText>
@@ -235,7 +233,7 @@ export default function HadithDetailScreen() {
               </Pressable>
 
               <View style={styles.sourceWrap}>
-                <CText style={[styles.source, { color: theme.primary, lineHeight: nastaliq ? 30 : 20 }]}>
+                <CText style={[styles.source, { color: theme.primary, lineHeight: 20 }]}>
                   {digits(formatSourceLabel(hadith.source_book, hadith.source_number, language))}
                 </CText>
                 <View
@@ -247,7 +245,7 @@ export default function HadithDetailScreen() {
                     },
                   ]}
                 >
-                  <CText style={[styles.gradeText, { color: theme.primary, lineHeight: nastaliq ? 26 : 16 }]}>
+                  <CText style={[styles.gradeText, { color: theme.primary, lineHeight: 16 }]}>
                     {gradeLabel}
                   </CText>
                 </View>

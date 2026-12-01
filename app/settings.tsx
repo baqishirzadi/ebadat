@@ -7,12 +7,6 @@
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import {
   BorderRadius,
-  DariFontFamily,
-  DariFonts,
-  PashtoFontFamily,
-  PashtoFonts,
-  QuranFontFamily,
-  QuranFonts,
   Spacing,
   ThemeMode,
   Themes,
@@ -21,7 +15,6 @@ import {
 import { useApp, useLocalizedFontPreferences } from '@/context/AppContext';
 import { usePrayer } from '@/context/PrayerContext';
 import { useMadhhab } from '@/hooks/useMadhhab';
-import { getQuranFontFamily } from '@/hooks/useFonts';
 import { CalculationMethods } from '@/utils/prayerTimes';
 import { MADHHAB_KEYS, isHanafiMadhhab, madhhabLabel } from '@/utils/madhhab';
 import { persistMadhhab } from '@/utils/madhhabStorage';
@@ -48,9 +41,6 @@ export default function SettingsScreen() {
     state,
     setTheme,
     setAppLanguage,
-    setQuranFont,
-    setDariFont,
-    setPashtoFont,
     setTranslationLanguage,
     setTafsirSourceId,
     setArabicFontSize,
@@ -67,7 +57,7 @@ export default function SettingsScreen() {
   const router = useRouter();
   const { section } = useLocalSearchParams<{ section?: string | string[] }>();
   const initialSection = Array.isArray(section) ? section[0] : section;
-  const [expandedSection, setExpandedSection] = useState<string | null>(initialSection === 'quran' ? 'quranFont' : null);
+  const [expandedSection, setExpandedSection] = useState<string | null>(initialSection === 'quran' ? 'arabicSize' : null);
 
   const themes: { id: ThemeMode; name: string; icon: string }[] = useMemo(
     () => [
@@ -75,44 +65,6 @@ export default function SettingsScreen() {
       { id: 'night', name: 'شب (سیاه)', icon: 'dark-mode' },
       { id: 'sapphire', name: 'سرمه‌ای', icon: 'water' },
       { id: 'burgundy', name: 'زرشکی', icon: 'menu-book' },
-    ],
-    [],
-  );
-
-  const dariFonts: { id: DariFontFamily; name: string; sample: string }[] = useMemo(
-    () => [
-      { id: 'vazirmatn', name: DariFonts.vazirmatn.displayNameDari, sample: 'به نام خداوند' },
-      { id: 'amiri', name: DariFonts.amiri.displayNameDari, sample: 'به نام خداوند' },
-      { id: 'naskh', name: DariFonts.naskh.displayNameDari, sample: 'به نام خداوند' },
-    ],
-    [],
-  );
-
-  const quranFonts: { id: QuranFontFamily; name: string; sample: string }[] = useMemo(
-    () => [
-      {
-        id: 'indopak',
-        name: QuranFonts.indopak.displayNameDari,
-        sample: 'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ',
-      },
-      {
-        id: 'scheherazade',
-        name: QuranFonts.scheherazade.displayNameDari,
-        sample: 'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ',
-      },
-      {
-        id: 'qpcHafs',
-        name: QuranFonts.qpcHafs.displayNameDari,
-        sample: 'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ',
-      },
-    ],
-    [],
-  );
-
-  const pashtoFonts: { id: PashtoFontFamily; name: string; sample: string }[] = useMemo(
-    () => [
-      { id: 'naskh', name: PashtoFonts.naskh.displayNamePashto, sample: 'د خدای په نوم' },
-      { id: 'amiri', name: PashtoFonts.amiri.displayNamePashto, sample: 'د خدای په نوم' },
     ],
     [],
   );
@@ -127,16 +79,6 @@ export default function SettingsScreen() {
     [],
   );
 
-  const visibleQuranFonts = quranFonts;
-
-  const showDariFont =
-    uiLanguage === 'dari'
-    || state.preferences.showTranslation === 'dari'
-    || state.preferences.tafsirSourceId === 'anwar';
-  const showPashtoFont =
-    uiLanguage === 'pashto'
-    || state.preferences.showTranslation === 'pashto'
-    || state.preferences.tafsirSourceId === 'mokhtasar-pashto';
   const translationOptions: { id: 'none' | 'dari' | 'pashto' | 'turkish' | 'english'; name: string }[] = [
     { id: 'none', name: 'بدون ترجمه' },
     { id: 'dari', name: 'فارسی (دری) - انور بدخشانی' },
@@ -491,183 +433,6 @@ export default function SettingsScreen() {
                     {tUi(s.name, uiLanguage)} ({Typography.translation[s.id]}px)
                   </LocalizedText>
                   {state.preferences.translationFontSize === s.id && (
-                    <MaterialIcons name="check" size={20} color={theme.tint} />
-                  )}
-                </Pressable>
-              ))}
-            </View>
-          )}
-
-          {showDariFont ? (
-          <>
-          {/* Dari Font Settings */}
-          <Pressable
-            onPress={() => toggleSection('dariFont')}
-            style={[styles.sectionHeader, directionalRow, { backgroundColor: theme.card, borderColor: theme.cardBorder }]}
-          >
-            <MaterialIcons name="translate" size={24} color={theme.tint} />
-            <View style={styles.sectionInfo}>
-              <LocalizedText numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78} style={[styles.sectionTitle, { color: theme.text }]}>{tUi('خط دری', uiLanguage)}</LocalizedText>
-              <LocalizedText numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78} style={[styles.sectionValue, { color: theme.textSecondary }]}>
-                {DariFonts[state.preferences.dariFont]?.displayNameDari || 'وزیرمتن'}
-              </LocalizedText>
-            </View>
-            <MaterialIcons
-              name={expandedSection === 'dariFont' ? 'expand-less' : 'expand-more'}
-              size={24}
-              color={theme.icon}
-            />
-          </Pressable>
-          {expandedSection === 'dariFont' && (
-            <View style={[styles.optionsList, { backgroundColor: theme.card }]}>
-              {dariFonts.map((f) => (
-                <Pressable
-                  key={f.id}
-                  onPress={() => setDariFont(f.id)}
-                  style={[
-                    styles.optionItem,
-                    directionalRow,
-                    styles.fontPreviewOption,
-                    { borderBottomColor: theme.divider },
-                    state.preferences.dariFont === f.id && { backgroundColor: theme.backgroundSecondary },
-                  ]}
-                >
-                  <View style={styles.fontPreview}>
-                    <LocalizedText
-                      preserveFontFamily
-                      style={[
-                        styles.fontSample,
-                        { color: theme.text, fontFamily: f.id === 'vazirmatn' ? 'Vazirmatn' : 'Amiri' },
-                      ]}
-                    >
-                      {f.sample}
-                    </LocalizedText>
-                    <LocalizedText numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78} style={[styles.optionText, { color: theme.text }]}>{f.name}</LocalizedText>
-                  </View>
-                  {state.preferences.dariFont === f.id && (
-                    <MaterialIcons name="check" size={20} color={theme.tint} />
-                  )}
-                </Pressable>
-              ))}
-            </View>
-          )}
-
-          </>
-          ) : null}
-
-          {showPashtoFont ? (
-          <>
-          {/* Pashto Font Settings */}
-          <Pressable
-            testID="settings-pashto-font"
-            onPress={() => toggleSection('pashtoFont')}
-            style={[styles.sectionHeader, directionalRow, { backgroundColor: theme.card, borderColor: theme.cardBorder }]}
-          >
-            <MaterialIcons name="text-format" size={24} color={theme.tint} />
-            <View style={styles.sectionInfo}>
-              <LocalizedText numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78} style={[styles.sectionTitle, { color: theme.text }]}>{tUi('خط پښتو', uiLanguage)}</LocalizedText>
-              <LocalizedText numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78} style={[styles.sectionValue, { color: theme.textSecondary }]}>
-                {PashtoFonts[state.preferences.pashtoFont]?.displayNamePashto || PashtoFonts.naskh.displayNamePashto}
-              </LocalizedText>
-            </View>
-            <MaterialIcons
-              name={expandedSection === 'pashtoFont' ? 'expand-less' : 'expand-more'}
-              size={24}
-              color={theme.icon}
-            />
-          </Pressable>
-          {expandedSection === 'pashtoFont' && (
-            <View style={[styles.optionsList, { backgroundColor: theme.card }]}>
-              {pashtoFonts.map((f) => (
-                <Pressable
-                  key={f.id}
-                  testID={`settings-pashto-font-option-${f.id}`}
-                  onPress={() => setPashtoFont(f.id)}
-                  style={[
-                    styles.optionItem,
-                    directionalRow,
-                    styles.fontPreviewOption,
-                    { borderBottomColor: theme.divider },
-                    state.preferences.pashtoFont === f.id && { backgroundColor: theme.backgroundSecondary },
-                  ]}
-                >
-                  <View style={styles.fontPreview}>
-                    <LocalizedText
-                      preserveFontFamily
-                      style={[
-                        styles.fontSample,
-                        {
-                          color: theme.text,
-                          fontFamily: PashtoFonts[f.id].name,
-                          fontSize: Typography.arabic.small,
-                          lineHeight: 34,
-                        },
-                      ]}
-                    >
-                      {f.sample}
-                    </LocalizedText>
-                    <LocalizedText numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78} style={[styles.optionText, { color: theme.text }]}>{f.name}</LocalizedText>
-                  </View>
-                  {state.preferences.pashtoFont === f.id && (
-                    <MaterialIcons name="check" size={20} color={theme.tint} />
-                  )}
-                </Pressable>
-              ))}
-            </View>
-          )}
-
-          </>
-          ) : null}
-
-          {/* Quran Font Settings */}
-          <Pressable
-            testID="settings-quran-font"
-            accessibilityLabel="خط قرآن"
-            onPress={() => toggleSection('quranFont')}
-            style={[styles.sectionHeader, directionalRow, { backgroundColor: theme.card, borderColor: theme.cardBorder }]}
-          >
-            <MaterialIcons name="font-download" size={24} color={theme.tint} />
-            <View style={styles.sectionInfo}>
-              <LocalizedText numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78} style={[styles.sectionTitle, { color: theme.text }]}>{tUi('خط قرآن', uiLanguage)}</LocalizedText>
-              <LocalizedText numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78} style={[styles.sectionValue, { color: theme.textSecondary }]}>
-                {QuranFonts[state.preferences.quranFont]?.displayNameDari ?? 'عثمان طه'}
-              </LocalizedText>
-            </View>
-            <MaterialIcons
-              name={expandedSection === 'quranFont' ? 'expand-less' : 'expand-more'}
-              size={24}
-              color={theme.icon}
-            />
-          </Pressable>
-          {expandedSection === 'quranFont' && (
-            <View style={[styles.optionsList, { backgroundColor: theme.card }]}>
-              {visibleQuranFonts.map((f) => (
-                <Pressable
-                  key={f.id}
-                  testID={`settings-quran-font-option-${f.id}`}
-                  accessibilityLabel={f.name}
-                  onPress={() => setQuranFont(f.id)}
-                  style={[
-                    styles.optionItem,
-                    directionalRow,
-                    styles.fontPreviewOption,
-                    { borderBottomColor: theme.divider },
-                    state.preferences.quranFont === f.id && { backgroundColor: theme.backgroundSecondary },
-                  ]}
-                >
-                  <View style={styles.fontPreview}>
-                    <LocalizedText
-                      preserveFontFamily
-                      style={[
-                        styles.fontSample,
-                        { color: theme.text, fontFamily: getQuranFontFamily(f.id) },
-                      ]}
-                    >
-                      {f.sample}
-                    </LocalizedText>
-                    <LocalizedText numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78} style={[styles.optionText, { color: theme.text }]}>{f.name}</LocalizedText>
-                  </View>
-                  {state.preferences.quranFont === f.id && (
                     <MaterialIcons name="check" size={20} color={theme.tint} />
                   )}
                 </Pressable>

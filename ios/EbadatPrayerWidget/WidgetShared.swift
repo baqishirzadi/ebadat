@@ -383,7 +383,7 @@ struct WidgetSnapshot: Codable {
     appLanguage: String = "dari",
     themeMode: String = "light",
     dariFont: String? = "vazirmatn",
-    pashtoFont: String? = "naskh",
+    pashtoFont: String? = "vazirmatn",
     updatedAt: String,
     cityName: String,
     timezone: String = "Asia/Kabul",
@@ -452,8 +452,9 @@ struct WidgetSnapshot: Codable {
     appLanguage = try container.decodeIfPresent(String.self, forKey: .appLanguage) ?? "dari"
     themeMode = try container.decodeIfPresent(String.self, forKey: .themeMode) ?? "light"
     dariFont = try container.decodeIfPresent(String.self, forKey: .dariFont) ?? "vazirmatn"
-    let decodedPashtoFont = try container.decodeIfPresent(String.self, forKey: .pashtoFont) ?? "naskh"
-    pashtoFont = version < 7 ? "naskh" : decodedPashtoFont
+    // Retired Amiri/Naskh/Nastaliq choices collapse to Vazirmatn.
+    _ = try container.decodeIfPresent(String.self, forKey: .pashtoFont)
+    pashtoFont = "vazirmatn"
     updatedAt = try container.decode(String.self, forKey: .updatedAt)
     cityName = try container.decode(String.self, forKey: .cityName)
     timezone = try container.decodeIfPresent(String.self, forKey: .timezone) ?? "Asia/Kabul"

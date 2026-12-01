@@ -61,13 +61,46 @@ export function NaatCard({
   return (
     <View
       testID="naat-card"
-      style={[styles.card, { backgroundColor: theme.card, borderColor: theme.cardBorder }]}
+      style={[
+        styles.card,
+        {
+          backgroundColor: isActive ? `${theme.tint}0d` : theme.card,
+          borderColor: isActive ? `${theme.bookmark}90` : theme.cardBorder,
+          shadowColor: theme.shadow,
+        },
+        isActive && styles.cardActive,
+      ]}
     >
-      <View style={styles.accentRow}>
-        <View style={[styles.accentLine, { backgroundColor: `${theme.bookmark}80` }]} />
-        <MaterialIcons name="auto-awesome" size={16} color={theme.bookmark} />
-        <View style={[styles.accentLine, { backgroundColor: `${theme.bookmark}80` }]} />
+      <View style={styles.sealWrap}>
+        <View
+          style={[
+            styles.sealOuter,
+            { borderColor: `${theme.bookmark}70`, backgroundColor: `${theme.tint}10` },
+          ]}
+        >
+          <View
+            style={[
+              styles.sealInner,
+              { borderColor: `${theme.bookmark}45`, backgroundColor: `${theme.bookmark}14` },
+            ]}
+          >
+            <MaterialIcons
+              name={isActive ? 'graphic-eq' : 'auto-awesome'}
+              size={26}
+              color={theme.bookmark}
+            />
+          </View>
+        </View>
+        {isActive && isPlaying ? (
+          <View style={[styles.nowPlayingPill, { backgroundColor: theme.tint }]}>
+            <MaterialIcons name="graphic-eq" size={13} color={theme.onTint} />
+            <RtlText align="center" wrap={false} style={[styles.nowPlayingText, { color: theme.onTint }]}>
+              {tUi('در حال پخش', language)}
+            </RtlText>
+          </View>
+        ) : null}
       </View>
+
       <View style={styles.headerRow}>
         <RtlText align="center" style={[styles.title, { color: theme.text }]}>
           {language === 'pashto' ? naat.title_ps : naat.title_fa}
@@ -81,28 +114,33 @@ export function NaatCard({
             positionMillis={positionMillis}
             durationMillis={durationMillis}
             onSeek={onSeek}
-            fillColor={theme.tint}
+            fillColor={theme.bookmark}
             trackColor={theme.backgroundSecondary}
             textColor={theme.textSecondary}
           />
         </View>
       )}
 
-      <View style={styles.metaColumn}>
-          <View style={styles.durationRow}>
-            <MaterialIcons name="schedule" size={14} color={theme.textSecondary} />
-            <RtlText align="center" wrap={false} style={[styles.duration, { color: theme.textSecondary }]}>
-              {formatDuration(naat.duration_seconds)}
-            </RtlText>
-          </View>
-          <RtlText align="center" style={[styles.sizeText, { color: theme.textSecondary }]}>{formatSize(naat.file_size_mb, language)}</RtlText>
-          <RtlText
-            testID="naat-card-download-status"
-            align="center"
-            style={[styles.downloadText, { color: naat.isDownloaded ? theme.tint : theme.textSecondary }]}
-          >
-            {downloadStatus}
+      <View style={[styles.metaPill, { backgroundColor: theme.backgroundSecondary }]}>
+        <View style={styles.metaItem}>
+          <MaterialIcons name="schedule" size={14} color={theme.textSecondary} />
+          <RtlText align="center" wrap={false} style={[styles.metaText, { color: theme.textSecondary }]}>
+            {formatDuration(naat.duration_seconds)}
           </RtlText>
+        </View>
+        <View style={[styles.metaDot, { backgroundColor: theme.bookmark }]} />
+        <RtlText align="center" wrap={false} style={[styles.metaText, { color: theme.textSecondary }]}>
+          {formatSize(naat.file_size_mb, language)}
+        </RtlText>
+        <View style={[styles.metaDot, { backgroundColor: theme.bookmark }]} />
+        <RtlText
+          testID="naat-card-download-status"
+          align="center"
+          wrap={false}
+          style={[styles.metaText, { color: naat.isDownloaded ? theme.tint : theme.textSecondary }]}
+        >
+          {downloadStatus}
+        </RtlText>
       </View>
 
       <View style={styles.actions}>
@@ -114,13 +152,14 @@ export function NaatCard({
           onPress={onPlay}
           style={({ pressed }) => [
             styles.actionButton,
+            styles.playActionButton,
             !naat.isDownloaded && styles.actionButtonPair,
-            { backgroundColor: theme.tint },
+            { backgroundColor: theme.tint, shadowColor: theme.tint },
             pressed && styles.iconPressed,
           ]}
         >
           <View style={styles.actionButtonContent}>
-            <MaterialIcons name={isActive && isPlaying ? 'pause' : 'play-arrow'} size={24} color={theme.onTint} />
+            <MaterialIcons name={isActive && isPlaying ? 'pause' : 'play-arrow'} size={26} color={theme.onTint} />
             <RtlText align="center" wrap={false} style={[styles.primaryActionText, { color: theme.onTint }]}>{playLabel}</RtlText>
           </View>
         </Pressable>
@@ -197,17 +236,52 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.xl,
     padding: Spacing.md,
     marginBottom: Spacing.md,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 3,
   },
-  accentRow: {
+  cardActive: {
+    borderWidth: 1.5,
+    shadowOpacity: 0.14,
+    shadowRadius: 12,
+    elevation: 5,
+  },
+  sealWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: Spacing.sm,
+    gap: Spacing.xs,
+  },
+  sealOuter: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sealInner: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  nowPlayingPill: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: Spacing.sm,
-    marginBottom: Spacing.sm,
+    gap: 4,
+    borderRadius: BorderRadius.full,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 3,
   },
-  accentLine: {
-    height: 1,
-    width: 48,
+  nowPlayingText: {
+    fontFamily: 'Vazirmatn',
+    fontSize: 11,
+    fontWeight: '700',
   },
   headerRow: {
     alignItems: 'center',
@@ -215,14 +289,9 @@ const styles = StyleSheet.create({
   title: {
     fontSize: Typography.ui.subtitle,
     fontFamily: 'Vazirmatn',
+    fontWeight: '700',
     textAlign: 'center',
     flex: 1,
-  },
-  subtitle: {
-    marginTop: Spacing.xs,
-    fontSize: Typography.ui.caption,
-    fontFamily: 'Vazirmatn',
-    textAlign: 'center',
   },
   reciter: {
     marginTop: Spacing.xs,
@@ -234,27 +303,31 @@ const styles = StyleSheet.create({
     marginTop: Spacing.sm,
     marginBottom: Spacing.sm,
   },
-  metaColumn: {
+  metaPill: {
     marginTop: Spacing.md,
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.sm,
+    borderRadius: BorderRadius.full,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.xs,
+    alignSelf: 'center',
+    maxWidth: '100%',
   },
-  durationRow: {
+  metaItem: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: Spacing.xs,
   },
-  duration: {
-    fontSize: Typography.ui.caption,
-    fontFamily: 'Vazirmatn',
+  metaDot: {
+    width: 4,
+    height: 4,
+    borderRadius: 2,
+    opacity: 0.7,
   },
-  sizeText: {
-    marginTop: 2,
-    fontSize: Typography.ui.caption,
-    fontFamily: 'Vazirmatn',
-  },
-  downloadText: {
-    marginTop: 2,
+  metaText: {
     fontSize: Typography.ui.caption,
     fontFamily: 'Vazirmatn',
   },
@@ -272,6 +345,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: Spacing.sm,
+  },
+  playActionButton: {
+    minHeight: 56,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.22,
+    shadowRadius: 8,
+    elevation: 5,
   },
   actionButtonPair: {
     maxWidth: 180,

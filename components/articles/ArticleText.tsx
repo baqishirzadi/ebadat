@@ -2,7 +2,7 @@ import React from 'react';
 import { StyleSheet, Text, type TextProps, type TextStyle } from 'react-native';
 
 import { useLocalizedFontPreferences } from '@/context/AppContext';
-import { resolveUiFontFamily, resolveUiFontStyle } from '@/utils/i18n/resolveUiFontFamily';
+import { resolveUiFontStyle } from '@/utils/i18n/resolveUiFontFamily';
 import type { ArticleLanguage } from '@/types/articles';
 
 export type ArticleTextAlign = 'justify' | 'start' | 'center';
@@ -49,8 +49,7 @@ export function ArticleText({ language, align = 'start', style, children, ...pro
   );
 }
 
-/** Nastaliq needs far more line height than Naskh or Vazirmatn. */
-export function useArticleUsesNastaliq(language: ArticleLanguage): boolean {
-  const fonts = useLocalizedFontPreferences();
-  return resolveUiFontFamily(undefined, language, fonts) === 'NotoNastaliqUrdu';
+/** Nastaliq UI face was retired; always false for Vazirmatn metrics. */
+export function useArticleUsesNastaliq(_language: ArticleLanguage): boolean {
+  return false;
 }

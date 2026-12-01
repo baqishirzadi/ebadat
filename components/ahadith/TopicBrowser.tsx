@@ -26,8 +26,7 @@ export function TopicBrowser({
   onOpenHadith,
 }: TopicBrowserProps) {
   const { theme } = useApp();
-  const { t, language, fontFamily, n } = useI18n();
-  const nastaliq = fontFamily === 'NotoNastaliqUrdu';
+  const { t, language, n } = useI18n();
 
   const title = useMemo(
     () => (selectedTopic
@@ -62,7 +61,7 @@ export function TopicBrowser({
         numberOfLines={1}
         style={[
           styles.topicChipText,
-          { color: selected ? '#ffffff' : theme.textSecondary, lineHeight: nastaliq ? 30 : 20 },
+          { color: selected ? '#ffffff' : theme.textSecondary, lineHeight: 20 },
         ]}
       >
         {label}
@@ -85,7 +84,7 @@ export function TopicBrowser({
       </ScrollView>
 
       <View style={styles.titleRow}>
-        <CenteredText style={[styles.sectionTitle, { color: theme.textPrimary, lineHeight: nastaliq ? 32 : 22 }]}>
+        <CenteredText style={[styles.sectionTitle, { color: theme.textPrimary, lineHeight: 22 }]}>
           {title}
         </CenteredText>
         <View style={[styles.countChip, { backgroundColor: alphaColor(theme.primary, 0.1) }]}>

@@ -26,9 +26,8 @@ export function MoreHubTile({
   onPress,
 }: MoreHubTileProps) {
   const { theme } = useApp();
-  const { isPashto, fontFamily } = useI18n();
-  const isNastaliq = fontFamily === 'NotoNastaliqUrdu';
-  const subtitleLineHeight = isPashto ? (isNastaliq ? 30 : 26) : 22;
+  const { isPashto } = useI18n();
+  const subtitleLineHeight = isPashto ? 26 : 22;
 
   return (
     <Pressable
@@ -36,12 +35,19 @@ export function MoreHubTile({
       onPress={onPress}
       style={({ pressed }) => [
         styles.tile,
-        { backgroundColor: theme.card, borderColor: theme.cardBorder },
+        {
+          backgroundColor: theme.card,
+          borderColor: `${theme.bookmark}38`,
+          shadowColor: theme.shadow,
+        },
         pressed && styles.pressed,
       ]}
     >
-      <View style={[styles.iconWrap, { backgroundColor: `${theme.tint}18`, borderColor: `${theme.tint}30` }]}>
-        <MaterialIcons name={icon} size={24} color={theme.tint} />
+      <CenteredText style={[styles.starWatermark, { color: theme.bookmark }]}>۞</CenteredText>
+      <View style={[styles.sealOuter, { borderColor: `${theme.bookmark}70`, backgroundColor: `${theme.tint}0d` }]}>
+        <View style={[styles.sealInner, { backgroundColor: `${theme.tint}18`, borderColor: `${theme.tint}30` }]}>
+          <MaterialIcons name={icon} size={24} color={theme.tint} />
+        </View>
         <UnreadCountBadge count={badgeCount} testID={testID ? `${testID}-badge` : undefined} />
       </View>
       <CenteredText style={[styles.label, { color: theme.text }]}>{label}</CenteredText>
@@ -60,15 +66,36 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.lg,
     paddingHorizontal: Spacing.md,
     alignItems: 'center',
+    overflow: 'hidden',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.08,
+    shadowRadius: 7,
+    elevation: 3,
   },
-  iconWrap: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
+  starWatermark: {
+    position: 'absolute',
+    top: -10,
+    left: 4,
+    fontSize: 42,
+    fontFamily: 'Amiri',
+    opacity: 0.12,
+  },
+  sealOuter: {
+    width: 58,
+    height: 58,
+    borderRadius: 29,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: Spacing.sm,
+  },
+  sealInner: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   label: {
     fontSize: Typography.ui.body,

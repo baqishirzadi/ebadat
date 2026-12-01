@@ -71,20 +71,11 @@ class MainApplication : Application(), ReactApplication {
       sharedI18nUtilInstance.allowRTL(this, true)
       sharedI18nUtilInstance.forceRTL(this, true)
     }
-    // @generated begin xml-fonts-init - expo prebuild (DO NOT MODIFY) sync-d1f94ccd9842f98ac34cfe7bdfd65093cbd57923
-    ReactFontManager.getInstance().addCustomFont(this, "ScheherazadeNew", R.font.xml_scheherazade_new)
-    ReactFontManager.getInstance().addCustomFont(this, "ScheherazadeNew-Bold", R.font.xml_scheherazade_new_bold)
-    ReactFontManager.getInstance().addCustomFont(this, "QPCHafs", R.font.xml_qpc_hafs)
-    ReactFontManager.getInstance().addCustomFont(this, "Amiri", R.font.xml_amiri)
-    ReactFontManager.getInstance().addCustomFont(this, "Amiri-Bold", R.font.xml_amiri_bold)
+    // @generated begin xml-fonts-init - expo prebuild (DO NOT MODIFY) sync-indopak-vazirmatn-only
     ReactFontManager.getInstance().addCustomFont(this, "Vazirmatn", R.font.xml_vazirmatn)
     ReactFontManager.getInstance().addCustomFont(this, "Vazirmatn-Bold", R.font.xml_vazirmatn_bold)
-    ReactFontManager.getInstance().addCustomFont(this, "NotoNastaliqUrdu", R.font.xml_noto_nastaliq_urdu)
-    ReactFontManager.getInstance().addCustomFont(this, "NotoNaskhArabic-Regular", R.font.xml_noto_naskh_arabic)
-    ReactFontManager.getInstance().addCustomFont(this, "NotoNaskhArabic-Bold", R.font.xml_noto_naskh_arabic_bold)
     ReactFontManager.getInstance().addCustomFont(this, "IndopakNastaleeqQUL", R.font.xml_indopak_nastaleeq_qul)
     // @generated end xml-fonts-init
-    ReactFontManager.getInstance().addCustomFont(this, "AmiriQuran", R.font.xml_amiri_quran)
     DefaultNewArchitectureEntryPoint.releaseLevel = try {
       ReleaseLevel.valueOf(BuildConfig.REACT_NATIVE_RELEASE_LEVEL.uppercase())
     } catch (e: IllegalArgumentException) {

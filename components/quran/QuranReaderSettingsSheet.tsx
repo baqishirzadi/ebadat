@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { LocalizedText } from '@/components/ui/LocalizedText';
-import { HifzFonts, QuranFonts, Typography, type HifzFontFamily, type QuranFontFamily } from '@/constants/theme';
+import { Typography } from '@/constants/theme';
 import { useApp } from '@/context/AppContext';
 import { getHifzFontFamily, getQuranFontFamily } from '@/hooks/useFonts';
 import { useQuranReaderSettings, type QuranLineSpacing, type QuranPageTone } from '@/hooks/useQuranReaderSettings';
@@ -30,11 +30,7 @@ const PAGE_TONES: { id: QuranPageTone; colors: string[] }[] = [
 ];
 const TRANSLATIONS = ['none', 'dari', 'pashto', 'turkish', 'english'] as const;
 const TAFSIR_SOURCES = ['anwar', 'mokhtasar-pashto'] as const;
-const HIFZ_FONT_LABELS: Record<HifzFontFamily, UiMessageKey> = {
-  indopak: 'quran.reader.hifzFont.indopak',
-};
 const BISMILLAH = 'بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ';
-const FONT_SAMPLE = 'بِسْمِ اللَّهِ';
 
 export function QuranReaderSettingsSheet({ visible, onClose, fixedMushaf = false }: QuranReaderSettingsSheetProps) {
   const insets = useSafeAreaInsets();
@@ -42,12 +38,10 @@ export function QuranReaderSettingsSheet({ visible, onClose, fixedMushaf = false
     theme,
     state,
     setArabicFontSize,
-    setHifzFont,
-    setQuranFont,
     setTranslationLanguage,
     setTafsirSourceId,
   } = useApp();
-  const { t, isLatin } = useI18n();
+  const { t } = useI18n();
   const { settings, update, tokens } = useQuranReaderSettings();
   const selectedSize = state.preferences.arabicFontSize;
   const sizeIndex = FONT_SIZES.indexOf(selectedSize);
@@ -61,9 +55,6 @@ export function QuranReaderSettingsSheet({ visible, onClose, fixedMushaf = false
     const next = Math.max(0, Math.min(FONT_SIZES.length - 1, sizeIndex + delta));
     setArabicFontSize(FONT_SIZES[next]);
   };
-
-  const fontOptions = Object.entries(QuranFonts) as [QuranFontFamily, (typeof QuranFonts)[QuranFontFamily]][];
-  const hifzFontOptions = Object.keys(HifzFonts) as HifzFontFamily[];
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
@@ -103,55 +94,26 @@ export function QuranReaderSettingsSheet({ visible, onClose, fixedMushaf = false
           </View>
 
           <ScrollView showsVerticalScrollIndicator={false}>
-            {fixedMushaf ? <>
-            <View style={[styles.preview, { backgroundColor: tokens.page, borderColor: tokens.border }]}>
-              <QuranText
-                allowFontScaling={false}
-                style={{
-                  color: tokens.arabic,
-                  fontFamily: getHifzFontFamily(state.preferences.hifzFont),
-                  fontSize: hifzPreviewPt,
-                  lineHeight: Math.round(hifzPreviewPt * 2.6),
-                  width: '100%',
-                  textAlign: 'center',
-                  writingDirection: 'rtl',
-                  includeFontPadding: true,
-                  paddingVertical: 8,
-                }}
-              >
-                {BISMILLAH}
-              </QuranText>
-            </View>
-            <SettingLabel>{t('quran.reader.font')}</SettingLabel>
-            <View style={styles.fontRow}>
-              {hifzFontOptions.map((font) => {
-                const selected = state.preferences.hifzFont === font;
-                return (
-                  <Pressable
-                    key={font}
-                    testID={`quran-reader-hifz-font-${font}`}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected }}
-                    onPress={() => setHifzFont(font)}
-                    style={[
-                      styles.fontOption,
-                      { borderColor: selected ? theme.tint : theme.cardBorder, backgroundColor: selected ? theme.backgroundSecondary : 'transparent' },
-                    ]}
-                  >
-                    <QuranText
-                      allowFontScaling={false}
-                      style={[styles.fontSample, { color: theme.text, fontFamily: getHifzFontFamily(font) }]}
-                    >
-                      {FONT_SAMPLE}
-                    </QuranText>
-                    <LocalizedText style={[styles.fontName, { color: selected ? theme.tint : theme.textSecondary }]}>
-                      {t(HIFZ_FONT_LABELS[font])}
-                    </LocalizedText>
-                  </Pressable>
-                );
-              })}
-            </View>
-            </> : null}
+            {fixedMushaf ? (
+              <View style={[styles.preview, { backgroundColor: tokens.page, borderColor: tokens.border }]}>
+                <QuranText
+                  allowFontScaling={false}
+                  style={{
+                    color: tokens.arabic,
+                    fontFamily: getHifzFontFamily(state.preferences.hifzFont),
+                    fontSize: hifzPreviewPt,
+                    lineHeight: Math.round(hifzPreviewPt * 2.6),
+                    width: '100%',
+                    textAlign: 'center',
+                    writingDirection: 'rtl',
+                    includeFontPadding: true,
+                    paddingVertical: 8,
+                  }}
+                >
+                  {BISMILLAH}
+                </QuranText>
+              </View>
+            ) : null}
             {!fixedMushaf ? <>
             <View style={[styles.preview, { backgroundColor: tokens.page, borderColor: tokens.border }]}>
               <QuranText
@@ -290,38 +252,6 @@ export function QuranReaderSettingsSheet({ visible, onClose, fixedMushaf = false
               })}
             </View>
 
-            {!fixedMushaf ? <>
-            <SettingLabel>{t('quran.reader.font')}</SettingLabel>
-            <View style={styles.fontRow}>
-              {fontOptions.map(([font, details]) => {
-                const selected = state.preferences.quranFont === font;
-                return (
-                  <Pressable
-                    key={font}
-                    testID={`quran-reader-font-${font}`}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected }}
-                    onPress={() => setQuranFont(font)}
-                    style={[
-                      styles.fontOption,
-                      { borderColor: selected ? theme.tint : theme.cardBorder, backgroundColor: selected ? theme.backgroundSecondary : 'transparent' },
-                    ]}
-                  >
-                    <QuranText
-                      allowFontScaling={false}
-                      style={[styles.fontSample, { color: theme.text, fontFamily: getQuranFontFamily(font) }]}
-                    >
-                      {FONT_SAMPLE}
-                    </QuranText>
-                    <LocalizedText style={[styles.fontName, { color: selected ? theme.tint : theme.textSecondary }]}>
-                      {isLatin ? details.displayName : details.displayNameDari}
-                    </LocalizedText>
-                  </Pressable>
-                );
-              })}
-            </View>
-            </> : null}
-
             {!fixedMushaf && isTranslationMode ? <>
             <SettingLabel>{t('quran.reader.translation')}</SettingLabel>
             <View style={styles.translationGrid}>
@@ -412,10 +342,6 @@ const styles = StyleSheet.create({
   swatch: { width: 34, height: 34, borderWidth: 1, borderRadius: 18, overflow: 'hidden', flexDirection: 'row' },
   swatchHalf: { flex: 1 },
   pageLabel: { fontSize: 11, textAlign: 'center' },
-  fontRow: { flexDirection: 'row', gap: 8 },
-  fontOption: { flex: 1, minHeight: 100, borderWidth: 1, borderRadius: 8, alignItems: 'center', justifyContent: 'center', gap: 2, overflow: 'visible', paddingVertical: 10 },
-  fontSample: { fontSize: 21, lineHeight: 48, writingDirection: 'rtl', includeFontPadding: true, paddingVertical: 4 },
-  fontName: { fontSize: 11, textAlign: 'center' },
   translationGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingBottom: 8 },
   translationOption: { width: '31%', minHeight: 42, borderWidth: 1, borderRadius: 8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
   tafsirOption: { width: '48%', minHeight: 42, borderWidth: 1, borderRadius: 8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },

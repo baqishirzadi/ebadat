@@ -300,7 +300,7 @@ WHERE title = 'دعا: د انسان او د خالق ترمنځ د زړه خب�
 UPDATE public.articles
 SET
   author_id = 'sayyid_abdul_ilah_shirzadi',
-  author_name = 'سیدعبدالاله شیرزادی',
+  author_name = 'سیدعبدالإله شیرزادی',
   category = 'tazkiyah',
   body = $BODY_11$<h2>مقدمه: تزکیه یعنی چه؟</h2>
 <p>تزکیه به معنای پالایش نفس و لطیف‌کردن روح است. این مسیر، صرفاً ترکِ گناه نیست؛ بلکه <strong>سلوکِ قلبی</strong> و رسیدن به صفای درون است. تزکیه انسان را از غبار خودخواهی می‌شوید تا دل آینهٔ نور شود.</p>
@@ -328,7 +328,7 @@ WHERE title = 'تزکیه؛ پالایش نفس و رشد روح' AND language =
 UPDATE public.articles
 SET
   author_id = 'sayyid_abdul_ilah_shirzadi',
-  author_name = 'سیدعبدالاله شیرزادی',
+  author_name = 'سیدعبدالإله شیرزادی',
   category = 'tazkiyah',
   body = $BODY_12$<h2>سریزه: تزکیه څه معنی لري؟</h2>
 <p>تزکیه د نفس پاکول او د روح وده ده. دا یوازې د ګناه پرېښودل نه دي؛ بلکې <strong>د زړه صفا کول</strong> دي. تزکیه انسان له غرور او حسد څخه پاکوي او زړه روښانه کوي.</p>

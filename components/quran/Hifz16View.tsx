@@ -33,7 +33,7 @@ import Svg, { Circle, Ellipse, G, Path, Rect } from 'react-native-svg';
 import { BorderRadius, Spacing, type HifzFontFamily } from '@/constants/theme';
 import { useApp, useAppLanguage, useBookmarks, useLocalizedFontPreferences, useReadingPosition } from '@/context/AppContext';
 import { getSurah, SURAH_NAMES } from '@/data/surahNames';
-import { getArabicBoldFontFamily, getArabicFontFamily, getDariFontFamily, getHifzFontFamily, getPashtoBoldFontFamily, getPashtoFontFamily } from '@/hooks/useFonts';
+import { getArabicBoldFontFamily, getArabicFontFamily, getDariFontFamily, getHifzFontFamily, getPashtoBoldFontFamily, getPashtoFontFamily, getUthmaniFont } from '@/hooks/useFonts';
 import { getPortraitWindowSize } from '@/hooks/usePortraitLock';
 import { useQuranReaderSettings } from '@/hooks/useQuranReaderSettings';
 import type { AppLanguage } from '@/types/quran';
@@ -79,9 +79,10 @@ import {
   normalizeEnglishForSearch,
   normalizePashtoForSearch,
 } from '@/utils/quranSearchNormalize';
+import { AyahNumberOrnament } from './AyahNumberOrnament';
 import { NativeHifz16Page } from './NativeHifz16Page';
 
-const HIFZ_FONT = Platform.OS === 'ios' ? 'Amiri Quran' : 'AmiriQuran';
+const HIFZ_FONT = getHifzFontFamily('indopak');
 
 type HifzMushafFontValue = {
   id: HifzFontFamily;
@@ -163,7 +164,7 @@ const HifzPageSlot = memo(function HifzPageSlot({
 });
 /** One body size for every mushaf page (stable across a surah). */
 const DEFAULT_BASE_FONT = 17;
-/** Tall enough for Scheherazade harakat and letter tails. */
+/** Tall enough for Indopak harakat and letter tails. */
 const LINE_HEIGHT_RATIO = 1.9;
 /** Extra tall for Bismillah so ی / م descenders are not clipped. */
 const BASMALLAH_LINE_HEIGHT_RATIO = 2.35;
@@ -176,7 +177,7 @@ const BISMILLAH = 'بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّ
 const AYAH_HIGHLIGHT = 'rgba(36, 140, 100, 0.28)';
 /**
  * Conjunction «وَ» before a hamza-alef word (وَاِذَا، وَاِذْ، وَاِیَّایَ، وَاَنِّیْ…)
- * must read as two words on a physical iPhone. Scheherazade swallows the
+ * must read as two words on a physical iPhone. Some Arabic faces swallow the
  * space after و there, so the break is a layout spacer Core Text cannot
  * collapse. The alef must carry a vowel sign: stems like والد and the
  * article وَال keep their bare alef and stay joined.
@@ -848,58 +849,6 @@ const OpeningMetaBand = memo(function OpeningMetaBand({
   );
 });
 
-/** Pakistani-style ayah end: circle + Arabic-Indic digits in a UI font. */
-const AyahNumberOrnament = memo(function AyahNumberOrnament({
-  digits,
-  fontSize,
-  color,
-  highlight,
-  onPress,
-}: {
-  digits: string;
-  fontSize: number;
-  color: string;
-  highlight?: boolean;
-  onPress?: () => void;
-}) {
-  const count = Math.max(1, Array.from(digits).length);
-  const diameter = Math.max(
-    16,
-    Math.min(30, fontSize * (count >= 3 ? 1.15 : count === 2 ? 1.05 : 0.95)),
-  );
-  const digitSize = diameter * (count >= 3 ? 0.44 : count === 2 ? 0.52 : 0.62);
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={!onPress}
-      style={[
-        styles.ayahOrnament,
-        {
-          width: diameter,
-          height: diameter,
-          borderRadius: diameter / 2,
-          borderColor: color,
-          borderWidth: 1.2,
-          backgroundColor: highlight ? 'rgba(184,230,204,0.55)' : 'rgba(255,255,255,0.92)',
-        },
-      ]}
-    >
-      <Text
-        style={{
-          color,
-          fontSize: digitSize,
-          fontWeight: '600',
-          lineHeight: digitSize + 1,
-          textAlign: 'center',
-          includeFontPadding: false,
-        }}
-      >
-        {digits}
-      </Text>
-    </Pressable>
-  );
-});
-
 function renderMarkerOrnaments(
   markers: string,
   fontSize: number,
@@ -1083,7 +1032,7 @@ const SurahFloralHeader = memo(function SurahFloralHeader({
           <View style={styles.openingPlaqueOuter}>
             <View style={styles.openingPlaqueInner}>
               <View style={styles.openingPlaqueSide}>
-                <Text style={[styles.openingPlaqueNote, { fontFamily: family }, androidFontPad]} numberOfLines={1}>
+                <Text style={[styles.openingPlaqueNote, { fontFamily: 'Vazirmatn' }, androidFontPad]} numberOfLines={1}>
                   {revelation}
                 </Text>
               </View>
@@ -1098,7 +1047,7 @@ const SurahFloralHeader = memo(function SurahFloralHeader({
                 <MiniFloral size={16} />
               </View>
               <View style={styles.openingPlaqueSide}>
-                <Text style={[styles.openingPlaqueNote, { fontFamily: family }, androidFontPad]} numberOfLines={1}>
+                <Text style={[styles.openingPlaqueNote, { fontFamily: 'Vazirmatn' }, androidFontPad]} numberOfLines={1}>
                   {info ? `آياتها ${toArabicNumerals(info.ayahCount)}` : ''}
                 </Text>
               </View>
@@ -1121,7 +1070,7 @@ const SurahFloralHeader = memo(function SurahFloralHeader({
         <View style={styles.surahHeaderTitleRow}>
           <Text
             numberOfLines={1}
-            style={[styles.surahHeaderSideNote, { fontFamily: family }, androidFontPad]}
+            style={[styles.surahHeaderSideNote, { fontFamily: 'Vazirmatn' }, androidFontPad]}
           >
             {ayahNote}
           </Text>
@@ -1146,7 +1095,7 @@ const SurahFloralHeader = memo(function SurahFloralHeader({
           <MiniFloral size={12} />
           <Text
             numberOfLines={1}
-            style={[styles.surahHeaderSideNote, { fontFamily: family }, androidFontPad]}
+            style={[styles.surahHeaderSideNote, { fontFamily: 'Vazirmatn' }, androidFontPad]}
           >
             {revelation}
           </Text>
@@ -1179,7 +1128,7 @@ const SurahFloralHeader = memo(function SurahFloralHeader({
   );
 });
 
-/** Full Bismillah line with room for Scheherazade descenders. */
+/** Full Bismillah line with room for Indopak descenders. */
 const BasmallahText = memo(function BasmallahText({
   text,
   fontSize,
@@ -1249,7 +1198,7 @@ type MeasurePhase = 'natural' | 'stretched' | 'done';
 
 /**
  * Conservative reserve for a trailing ﴿n﴾ until onLayout measures the real width.
- * Scheherazade ornament markers are much wider than digit count suggests.
+ * Ornament markers are much wider than digit count suggests.
  */
 function estimateMarkerWidth(markers: string, fontSize: number): number {
   if (!markers) return 0;
@@ -2144,7 +2093,7 @@ const DEDICATION_BY_LANGUAGE: Record<AppLanguage, DedicationCopy> = {
       'باشد که تلاوت آن سبب هدایت و آرامش دل‌ها گردد.',
     ],
     fromLabel: 'وقف و تقدیم از جانب',
-    donorName: 'سید عبدالاله شیرزادی',
+    donorName: 'سید عبدالإله شیرزادی',
   },
   pashto: {
     paras: [
@@ -2152,7 +2101,7 @@ const DEDICATION_BY_LANGUAGE: Record<AppLanguage, DedicationCopy> = {
       'هیله ده چې تلاوت یې د هدایت او د زړونو د سکون سبب شي.',
     ],
     fromLabel: 'وقف او وړاندې کول له خوا د',
-    donorName: 'سید عبدالاله شیرزادی',
+    donorName: 'سید عبدالإله شیرزادی',
   },
   english: {
     paras: [
@@ -2180,8 +2129,8 @@ const DEDICATION_BY_LANGUAGE: Record<AppLanguage, DedicationCopy> = {
   },
 };
 
-const NASTALIQ_FONT = 'NotoNastaliqUrdu';
-const NASTALIQ_LINE_RATIO = 2.4;
+const UI_PROSE_FONT = 'Vazirmatn';
+const UI_PROSE_LINE_RATIO = 1.55;
 const ARABIC_LINE_RATIO = 1.7;
 
 /**
@@ -2290,10 +2239,10 @@ const HifzDedicationPage = memo(function HifzDedicationPage({
   const language = useAppLanguage();
   const copy = DEDICATION_BY_LANGUAGE[language] ?? DEDICATION_BY_LANGUAGE.dari;
   const isLatin = isLatinLanguage(language);
-  /** Dari, Pashto and Arabic body in Nastaliq; Turkish and English use the platform UI face. */
-  const localFont = isLatin ? undefined : NASTALIQ_FONT;
+  /** Dari, Pashto and Arabic body in Vazirmatn; Turkish and English use the platform UI face. */
+  const localFont = isLatin ? undefined : UI_PROSE_FONT;
   const localSize = isLatin ? 14 : 15;
-  const localLine = Math.round(localSize * (isLatin ? 1.45 : NASTALIQ_LINE_RATIO));
+  const localLine = Math.round(localSize * (isLatin ? 1.45 : UI_PROSE_LINE_RATIO));
   const arabicSize = 16;
   const arabicLine = Math.round(arabicSize * ARABIC_LINE_RATIO);
   const bismillahSize = 18;
@@ -2413,7 +2362,7 @@ const HifzDedicationPage = memo(function HifzDedicationPage({
                     color: accent,
                     fontSize: isLatin ? 15 : 16,
                     lineHeight: Math.round(
-                      (isLatin ? 15 : 16) * (isLatin ? 1.35 : NASTALIQ_LINE_RATIO),
+                      (isLatin ? 15 : 16) * (isLatin ? 1.35 : UI_PROSE_LINE_RATIO),
                     ),
                     writingDirection,
                     paddingBottom: isLatin ? 2 : 6,
@@ -2617,12 +2566,12 @@ const HifzKhatmPage = memo(function HifzKhatmPage({
 
 /** Shared Arabic-script names — always drawn in the mushaf face on every locale. */
 const CREDITS_NAMES_AR = [
-  'سید عبدالاله شیرزادی',
+  'سید عبدالإله شیرزادی',
   'سید صفی‌الله شیرزادی',
   'سید عبدالباقی شیرزادی',
   'سید عبدالله شیرزادی',
   'مولوی سیدآصف چشتی',
-  'انجینر سیدمجیب الرحمن شیرازدی',
+  'انجینر سیدمجیب الرحمن شیرزادی',
 ] as const;
 
 type CreditsCopy = {
@@ -4230,7 +4179,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   navigatorSurahArabic: {
-    fontFamily: 'ScheherazadeNew',
+    fontFamily: getUthmaniFont(),
     fontSize: 19,
   },
   navigatorNoResults: {
@@ -4395,12 +4344,6 @@ const styles = StyleSheet.create({
     flex: 1,
     textAlign: 'center',
     marginHorizontal: 4,
-  },
-  ayahOrnament: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: StyleSheet.hairlineWidth,
-    marginHorizontal: 1,
   },
   ayahOrnamentRow: {
     flexDirection: 'row',

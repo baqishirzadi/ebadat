@@ -97,7 +97,7 @@ final class Hifz16PageView: UIView {
   private var topInset: CGFloat = 0
   private var bottomInset: CGFloat = 0
   private var lineCount: CGFloat = 15
-  private var fontFamily = "Amiri Quran"
+  private var fontFamily = "AlQuran IndoPak by QuranWBW"
   /// Row-height fraction for the body. Single size: small 0.46.
   private var bodyScale: CGFloat = 0.46
   private var highlightSurah = 0
@@ -202,7 +202,7 @@ final class Hifz16PageView: UIView {
   }
 
   @objc func setFontFamily(_ family: String?) {
-    fontFamily = family?.isEmpty == false ? family! : "Amiri Quran"
+    fontFamily = family?.isEmpty == false ? family! : "AlQuran IndoPak by QuranWBW"
     setNeedsDisplay()
   }
 
@@ -324,7 +324,7 @@ final class Hifz16PageView: UIView {
 
     let ayahLines = lines.filter { $0.type == "ayah" && !$0.text.isEmpty }
     let family = resolvedFontName()
-    // Amiri Quran's em box is much taller than its point size. A body at half
+    // Indopak's em box is much taller than its point size. A body at half
     // the row overlaps the next line, so final yeh is cut and the gaps look uneven.
     let fontSize = bodySize(rowHeight: rowHeight, textWidth: textWidth, family: family, samples: ayahLines.map(\.text))
     let bodyFont = UIFont(name: family, size: fontSize) ?? UIFont.systemFont(ofSize: fontSize)
@@ -899,7 +899,7 @@ final class Hifz16PageView: UIView {
   ) -> DrawnRun? {
     if text.isEmpty { return nil }
     // Tatweel fills the line. Core Text justification stretches final yeh into a dash.
-    // Ayah markers use a clear system-font slot so Amiri's decorative brackets do not hide the digits.
+    // Ayah markers use a clear system-font slot so Indopak's decorative brackets do not hide the digits.
     let drawLine = makeAyahLine(text, font: font, color: color)
     var ascent: CGFloat = 0
     var descent: CGFloat = 0
@@ -2136,7 +2136,7 @@ final class Hifz16PageView: UIView {
     return top + slack * 0.70 + ascent
   }
 
-  /// Tallest mark to deepest bowl. Amiri's em box is much larger than the ink and must not set the size.
+  /// Tallest mark to deepest bowl. Indopak's em box is much larger than the ink and must not set the size.
   private func inkSpan(_ font: UIFont) -> CGFloat {
     let bounds = inkBounds(font)
     return max(1, bounds.maxY - bounds.minY)
@@ -2169,8 +2169,7 @@ final class Hifz16PageView: UIView {
   private func resolvedFontName() -> String {
     if UIFont(name: fontFamily, size: 16) != nil { return fontFamily }
     if fontFamily.lowercased().contains("indopak") { return "AlQuran IndoPak by QuranWBW" }
-    if fontFamily.lowercased().contains("scheherazade") { return "Scheherazade New" }
-    return "Amiri Quran"
+    return "AlQuran IndoPak by QuranWBW"
   }
 
   private func arabicDigits(_ value: Int) -> String {

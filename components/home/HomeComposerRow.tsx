@@ -40,23 +40,14 @@ export function HomeComposerRow({
 }: HomeComposerRowProps) {
   const { theme, themeMode } = useApp();
   const sendColor = themeMode === 'night' ? theme.onTint : theme.tint;
-  const { fontFamily, isLatin } = useI18n();
+  const { isLatin } = useI18n();
   const isEnglish = isLatin;
   const isRtlHome = !isEnglish;
   const disabled = !value.trim() || isStreaming || !isConfigured;
-  const isNastaliq = fontFamily === 'NotoNastaliqUrdu';
-  const compactInputStyle = isRtlHome
-    ? isNastaliq
-      ? styles.pashtoNastaliqInput
-      : styles.pashtoInput
-    : null;
+  const compactInputStyle = isRtlHome ? styles.pashtoInput : null;
   // iOS pins multiline text to the top of the box; center the first line instead.
   const iosCenterStyle =
-    Platform.OS === 'ios' && isRtlHome
-      ? isNastaliq
-        ? styles.iosNastaliqCenter
-        : styles.iosCenter
-      : null;
+    Platform.OS === 'ios' && isRtlHome ? styles.iosCenter : null;
 
   const sendButton = (
     <Pressable
@@ -153,20 +144,9 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     includeFontPadding: false,
   },
-  pashtoNastaliqInput: {
-    fontSize: 14,
-    lineHeight: 30,
-    minHeight: 40,
-    paddingVertical: 2,
-    includeFontPadding: true,
-  },
   iosCenter: {
     paddingTop: 10,
     paddingBottom: 6,
-  },
-  iosNastaliqCenter: {
-    paddingTop: 6,
-    paddingBottom: 2,
   },
   sendButton: {
     width: 44,

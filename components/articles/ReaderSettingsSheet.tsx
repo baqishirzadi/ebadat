@@ -8,7 +8,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, View, type TextStyle } from '
 import { MaterialIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ArticleText, useArticleUsesNastaliq } from '@/components/articles/ArticleText';
+import { ArticleText } from '@/components/articles/ArticleText';
 import { withAlpha } from '@/components/articles/articleTheme';
 import { LocalizedText } from '@/components/ui/LocalizedText';
 import { useApp } from '@/context/AppContext';
@@ -58,10 +58,8 @@ export function ReaderSettingsSheet({ visible, onClose, articleLanguage, accent 
   const { theme } = useApp();
   const { t, language } = useI18n();
   const { settings, update, tokens } = useArticleReaderSettings();
-  const isNastaliq = useArticleUsesNastaliq(articleLanguage);
-
   const chromeText: TextStyle = { textAlign: 'auto', writingDirection: writingDirectionFor(language) };
-  const ratio = tokens.lineHeightRatio * (isNastaliq ? 1.25 : 1);
+  const ratio = tokens.lineHeightRatio;
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>

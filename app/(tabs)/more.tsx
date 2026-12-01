@@ -18,6 +18,7 @@ import {
   MoreHubTile,
   MoreSectionTitle,
 } from '@/components/more';
+import { NaatHeaderOrnament } from '@/components/naat/NaatHeaderOrnament';
 import { BorderRadius, NAAT_GRADIENT, Spacing, Typography } from '@/constants/theme';
 import { useApp } from '@/context/AppContext';
 import { useDiyanetHijriDate } from '@/hooks/useDiyanetHijri';
@@ -236,9 +237,9 @@ export default function MoreScreen() {
   ]);
 
   const heroMetrics = useMemo(() => ([
-    { value: n(dashboardSnapshot.heroMetrics.currentStreak), label: t('more.metric.streak'), color: theme.surahHeader },
-    { value: n(dashboardSnapshot.heroMetrics.totalQuranMinutes), label: t('more.metric.minutes'), color: theme.bookmark },
-    { value: n(dashboardSnapshot.heroMetrics.totalDhikrCount), label: t('more.metric.dhikr'), color: theme.tint },
+    { value: n(dashboardSnapshot.heroMetrics.currentStreak), label: t('more.metric.streak'), color: theme.surahHeader, icon: 'local-fire-department' as const },
+    { value: n(dashboardSnapshot.heroMetrics.totalQuranMinutes), label: t('more.metric.minutes'), color: theme.bookmark, icon: 'schedule' as const },
+    { value: n(dashboardSnapshot.heroMetrics.totalDhikrCount), label: t('more.metric.dhikr'), color: theme.tint, icon: 'auto-awesome' as const },
   ]), [
     n,
     t,
@@ -272,11 +273,20 @@ export default function MoreScreen() {
           style={[styles.header, { paddingTop: insets.top + 12 }]}
           pointerEvents="none"
         >
+          <NaatHeaderOrnament color={theme.bookmark} />
           <CenteredText style={styles.headerTitle}>{t('more.title')}</CenteredText>
           <CenteredText style={styles.headerSubtitle}>{t('more.subtitle')}</CenteredText>
+          <View style={styles.headerMotif}>
+            <View style={[styles.headerMotifDot, { backgroundColor: theme.bookmark }]} />
+            <View style={[styles.headerMotifLine, { backgroundColor: theme.bookmark }]} />
+            <MaterialIcons name="auto-awesome" size={16} color={theme.bookmark} />
+            <View style={[styles.headerMotifLine, { backgroundColor: theme.bookmark }]} />
+            <View style={[styles.headerMotifDot, { backgroundColor: theme.bookmark }]} />
+          </View>
         </LinearGradient>
 
-        <View style={[styles.heroCard, { backgroundColor: theme.card, borderColor: theme.cardBorder, shadowColor: theme.tint }]}>
+        <View style={[styles.heroCard, { backgroundColor: theme.card, borderColor: `${theme.bookmark}55`, shadowColor: theme.shadow }]}>
+          <View style={[styles.heroTopAccent, { backgroundColor: theme.bookmark }]} />
           <View style={styles.heroChipRow}>
             <View style={[styles.heroChip, directionalRow, { backgroundColor: theme.backgroundSecondary, borderColor: theme.cardBorder }]}>
               <MaterialIcons name="today" size={16} color={theme.tint} />
@@ -302,6 +312,7 @@ export default function MoreScreen() {
             </Pressable>
           </View>
 
+          <View style={[styles.heroDivider, { backgroundColor: `${theme.bookmark}40` }]} />
           <CenteredText style={[styles.heroLead, { color: theme.textSecondary }]}>{t('more.todayGlance')}</CenteredText>
           <CenteredText style={[styles.heroHijri, { color: theme.text }]}>
             {isTurkish
@@ -394,8 +405,11 @@ export default function MoreScreen() {
             {heroMetrics.map((metric) => (
               <View
                 key={metric.label}
-                style={[styles.heroMetric, { backgroundColor: theme.card, borderColor: theme.cardBorder }]}
+                style={[styles.heroMetric, { backgroundColor: theme.card, borderColor: `${theme.bookmark}40`, shadowColor: theme.shadow }]}
               >
+                <View style={[styles.heroMetricSeal, { backgroundColor: `${metric.color}16`, borderColor: `${metric.color}45` }]}>
+                  <MaterialIcons name={metric.icon} size={19} color={metric.color} />
+                </View>
                 <CenteredText style={[styles.heroMetricValue, { color: metric.color }]}>
                   {metric.value}
                 </CenteredText>
@@ -407,9 +421,9 @@ export default function MoreScreen() {
             {summaryCards.map((card) => (
               <View
                 key={card.label}
-                style={[styles.summaryCard, { backgroundColor: theme.card, borderColor: theme.cardBorder }]}
+                style={[styles.summaryCard, { backgroundColor: theme.card, borderColor: `${theme.bookmark}40`, shadowColor: theme.shadow }]}
               >
-                <View style={[styles.summaryIconWrap, { backgroundColor: `${theme.tint}18`, borderColor: `${theme.tint}30` }]}>
+                <View style={[styles.summaryIconWrap, { backgroundColor: `${theme.tint}14`, borderColor: `${theme.bookmark}60` }]}>
                   <MaterialIcons name={card.icon as any} size={22} color={theme.tint} />
                 </View>
                 <CenteredText style={[styles.summaryValue, { color: theme.text }]}>{n(card.value)}</CenteredText>
@@ -422,7 +436,9 @@ export default function MoreScreen() {
               <View key={row.label}>
                 {index > 0 && <View style={[styles.todayDivider, { backgroundColor: theme.divider }]} />}
                 <View style={styles.todayRow}>
-                  <CenteredText style={[styles.todayValue, { color: theme.tint }]}>{row.value}</CenteredText>
+                  <View style={[styles.todayValuePill, { backgroundColor: `${theme.tint}14` }]}>
+                    <CenteredText style={[styles.todayValue, { color: theme.tint }]}>{row.value}</CenteredText>
+                  </View>
                   <CenteredText style={[styles.todayLabel, { color: theme.text }]}>{row.label}</CenteredText>
                 </View>
               </View>
@@ -441,7 +457,7 @@ export default function MoreScreen() {
               return (
                 <View
                   key={day.key}
-                  style={[styles.upcomingCard, { backgroundColor: theme.card, borderColor: theme.cardBorder }]}
+                  style={[styles.upcomingCard, { backgroundColor: theme.card, borderColor: `${day.badgeColor}59`, shadowColor: theme.shadow }]}
                 >
                   <View style={styles.upcomingTextWrap}>
                     <CenteredText style={[styles.upcomingName, { color: theme.text }]}>{day.nameDari}</CenteredText>
@@ -454,11 +470,13 @@ export default function MoreScreen() {
                   </View>
                   <View style={styles.upcomingBadgeWrap}>
                     {(day.isFasting || day.isEid) && (
-                      <MaterialIcons
-                        name={day.isEid ? 'celebration' : 'restaurant'}
-                        size={18}
-                        color={day.isEid ? theme.bookmark : theme.tint}
-                      />
+                      <View style={[styles.upcomingIconSeal, { backgroundColor: `${theme.bookmark}16`, borderColor: `${theme.bookmark}50` }]}>
+                        <MaterialIcons
+                          name={day.isEid ? 'celebration' : 'restaurant'}
+                          size={16}
+                          color={day.isEid ? theme.bookmark : theme.tint}
+                        />
+                      </View>
                     )}
                     <View style={[styles.upcomingDateBadge, { backgroundColor: day.badgeColor }]}>
                       <CenteredText style={styles.upcomingDay} numberOfLines={1}>
@@ -567,6 +585,23 @@ const styles = StyleSheet.create({
     marginTop: Spacing.sm,
     lineHeight: 26,
   },
+  headerMotif: {
+    marginTop: Spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.sm,
+  },
+  headerMotifLine: {
+    height: 1,
+    width: 56,
+    opacity: 0.85,
+  },
+  headerMotifDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
   heroCard: {
     marginTop: -64,
     marginHorizontal: Spacing.md,
@@ -577,6 +612,19 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.12,
     shadowRadius: 18,
+    overflow: 'hidden',
+  },
+  heroTopAccent: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 3,
+  },
+  heroDivider: {
+    height: StyleSheet.hairlineWidth,
+    marginTop: Spacing.lg,
+    marginHorizontal: Spacing.md,
   },
   heroChipRow: {
     flexDirection: 'row',
@@ -625,6 +673,19 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.md,
     paddingHorizontal: Spacing.xs,
     alignItems: 'center',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.07,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  heroMetricSeal: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: Spacing.xs,
   },
   heroMetricValue: {
     fontSize: Typography.ui.heading,
@@ -660,6 +721,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: Spacing.md,
     alignItems: 'center',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.07,
+    shadowRadius: 6,
+    elevation: 2,
   },
   summaryIconWrap: {
     width: 46,
@@ -697,6 +762,13 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: Typography.ui.body,
   },
+  todayValuePill: {
+    borderRadius: 999,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 4,
+    minWidth: 52,
+    alignItems: 'center',
+  },
   todayValue: {
     fontSize: Typography.ui.subtitle,
     fontWeight: '700',
@@ -715,6 +787,18 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: Spacing.md,
     gap: Spacing.md,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.07,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  upcomingIconSeal: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   upcomingTextWrap: {
     flex: 1,

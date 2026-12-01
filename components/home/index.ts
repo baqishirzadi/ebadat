@@ -8,6 +8,7 @@ export { HomeHeader } from './HomeHeader';
 export { NextPrayerCard } from './NextPrayerCard';
 export { PrayerTimesRow } from './PrayerTimesRow';
 export { QiblaCard } from './QiblaCard';
+export { QuranGateway } from './QuranGateway';
 export { QuickActions } from './QuickActions';
 export { SectionHeader } from './SectionHeader';
 export { PrayerChip } from './PrayerChip';

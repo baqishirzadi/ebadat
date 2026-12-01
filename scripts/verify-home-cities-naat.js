@@ -62,7 +62,10 @@ assert.ok(naat.includes('RESUME_TAIL_RESET_MS'), 'Naat must reset a position sav
 assert.ok(naat.includes('PlaybackQueueEnded'), 'Naat must clear completed queue state');
 assert.ok(naat.includes('lastProgressEventAtRef'), 'Naat progress must track event freshness');
 assert.ok(naat.includes('progressGenerationRef'), 'Naat must discard stale asynchronous polls');
-assert.ok(naat.includes('TrackPlayer.setRate(1)'), 'Naat must stay at natural speed');
+assert.ok(naat.includes('naat_playback_rate'), 'Naat must persist its own playback rate');
+assert.ok(naat.includes('NAAT_PLAYBACK_RATES'), 'Naat must expose independent rate options');
+assert.ok(naat.includes('applyPlaybackRate(playbackRateRef.current)'), 'Naat must apply its own rate on play/resume');
+assert.ok(!naat.includes('await TrackPlayer.setRate(1)'), 'Naat must not hard-reset to 1x');
 assert.ok(naat.includes('initialPositionMillis'));
 assert.ok(naat.includes('const initialPositionMillis = 0'), 'Explicit Naat selection must always start at position zero');
 assert.ok(naat.includes('completedNaatIdRef'), 'Completed Naat replay must be protected from stale progress');
@@ -83,24 +86,21 @@ assert.ok(naatCard.includes('disabled={isDownloading}'), 'Naat card must block d
 assert.ok(naatCard.includes("justifyContent: 'center'"), 'Naat card metadata and actions must be centered');
 
 const settings = read('app/settings.tsx');
-const pashtoFontSettings = settings.match(/\{\/\* Pashto Font Settings \*\/\}([\s\S]*?)\{\/\* Arabic font size \*\/\}/)?.[1] ?? '';
-assert.ok(pashtoFontSettings.includes('preserveFontFamily'), 'Pashto font previews must use the font being previewed, not the current Dari UI font');
-assert.ok(pashtoFontSettings.includes('settings-pashto-font-option-${f.id}'), 'Pashto font options need stable testIDs');
-assert.ok(!pashtoFontSettings.includes("'nastaliq'") && !pashtoFontSettings.includes("'vazirmatn'"), 'Pashto font picker must only offer the Naskh faces');
+assert.ok(!settings.includes('Pashto Font Settings') && !settings.includes('setPashtoFont'), 'Settings must not keep retired Pashto font pickers');
 
 const dateCard = read('components/home/TodayDateCard.tsx');
 assert.ok(dateCard.includes('home-today-date-card'), 'Home date card needs a stable testID');
-assert.ok(dateCard.includes('pashtoDateMetrics.nastaliq') && dateCard.includes('pashtoDateMetrics.amiri'), 'Date card must fit both Pashto font choices independently');
+assert.ok(dateCard.includes('pashtoDateMetrics') && dateCard.includes('lineHeight: 20'), 'Date card must keep Vazirmatn compact metrics');
 assert.ok(dateCard.includes('width < 360'), 'Date card must use tighter spacing on narrow displays');
 assert.ok(dateCard.includes('numberOfLines={1} adjustsFontSizeToFit'), 'Compact date text must fit rather than clip');
 
 const greenSection = read('components/home/HomeGreenSection.tsx');
 assert.ok(greenSection.includes('home-green-section') && greenSection.includes('dividerPashto'), 'Green Home section needs compact Pashto spacing and a stable testID');
 const nextPrayer = read('components/home/NextPrayerCard.tsx');
-assert.ok(nextPrayer.includes('pashtoCompactMetrics.nastaliq') && nextPrayer.includes('pashtoCompactMetrics.amiri') && nextPrayer.includes('includeFontPadding: true'), 'Compact next-prayer display must fit both Pashto fonts without clipping Nastaliq');
+assert.ok(nextPrayer.includes('pashtoCompactMetrics') && nextPrayer.includes('includeFontPadding: true'), 'Compact next-prayer display must keep Vazirmatn metrics without clipping');
 for (const widgetFile of ['components/home/HanafiMuftiWidget.tsx', 'components/home/DreamInterpreterWidget.tsx']) {
   const widget = read(widgetFile);
-  assert.ok(widget.includes('containerPashto') && widget.includes('isNastaliq ? 36 : 19'), `${widgetFile} must use compact metrics for the selected Pashto font`);
+  assert.ok(widget.includes('containerPashto') && widget.includes('HomeComposerRow'), `${widgetFile} must keep compact Pashto layout with shared composer`);
 }
 assert.ok(homeComposer.includes('minHeight: 44'), 'Compact composers must preserve a usable minimum input target');
 assert.ok(homeComposer.includes('sendButtonPashto') && homeComposer.includes('width: 44'), 'Pashto send button must retain a 44dp touch target');

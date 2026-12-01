@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, AppState, InteractionManager, Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import NetInfo from '@react-native-community/netinfo';
 import * as FileSystem from 'expo-file-system/legacy';
 import TrackPlayer, { Event, State, type AddTrack } from 'react-native-track-player';
@@ -22,6 +23,14 @@ import { fetchNaatCatalog, getNaatCatalogLanguage } from '@/utils/naatCatalogApi
 import fallbackNaatsData from '@/data/naats.fallback.json';
 import { ensureSharedTrackPlayerReady } from '@/utils/sharedTrackPlayer';
 import { shouldAutoDownloadCompletedNaat } from '@/utils/naatCompletion';
+
+export type NaatPlaybackRate = 1 | 1.25 | 1.5 | 2;
+export const NAAT_PLAYBACK_RATES: NaatPlaybackRate[] = [1, 1.25, 1.5, 2];
+const NAAT_PLAYBACK_RATE_KEY = 'naat_playback_rate';
+
+function isNaatPlaybackRate(value: unknown): value is NaatPlaybackRate {
+  return typeof value === 'number' && NAAT_PLAYBACK_RATES.includes(value as NaatPlaybackRate);
+}
 
 type PlayerState = {
   current: Naat | null;
@@ -53,6 +62,8 @@ type NaatCatalogContextValue = {
 type NaatPlaybackContextValue = {
   player: PlayerState;
   session: NaatSessionState;
+  playbackRate: NaatPlaybackRate;
+  setPlaybackRate: (rate: NaatPlaybackRate) => Promise<void>;
   ensurePlayerReady: (reason?: string) => Promise<void>;
   play: (naat: Naat) => Promise<void>;
   playFromQueue: (items: Naat[], selectedId: string, source: NaatQueueSource) => Promise<void>;
@@ -326,11 +337,13 @@ export function NaatProvider({ children }: { children: React.ReactNode }) {
     durationMillis: 0,
   });
   const [session, setSession] = useState<NaatSessionState>(EMPTY_SESSION);
+  const [playbackRate, setPlaybackRateState] = useState<NaatPlaybackRate>(1);
   const activeTrackId = player.current?.id;
 
   const currentNaatRef = useRef<Naat | null>(null);
   const naatsRef = useRef<Naat[]>([]);
   const sessionRef = useRef<NaatSessionState>(EMPTY_SESSION);
+  const playbackRateRef = useRef<NaatPlaybackRate>(1);
   const lastSavedPosition = useRef<number>(0);
   const completedNaatIdRef = useRef<string | null>(null);
   const completionEligibleByNaatRef = useRef<Record<string, boolean>>({});
@@ -438,6 +451,48 @@ export function NaatProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     sessionRef.current = session;
   }, [session]);
+
+  useEffect(() => {
+    playbackRateRef.current = playbackRate;
+  }, [playbackRate]);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const savedRate = Number(await AsyncStorage.getItem(NAAT_PLAYBACK_RATE_KEY));
+        if (!cancelled && isNaatPlaybackRate(savedRate)) {
+          playbackRateRef.current = savedRate;
+          setPlaybackRateState(savedRate);
+        }
+      } catch {
+        // Ignore hydration failures; default 1x remains.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const applyPlaybackRate = useCallback(async (rate: NaatPlaybackRate = playbackRateRef.current) => {
+    try {
+      await TrackPlayer.setRate(rate);
+    } catch {
+      // Some platforms reject rate changes until a queue exists; the next play applies it again.
+    }
+  }, []);
+
+  const setPlaybackRate = useCallback(async (rate: NaatPlaybackRate) => {
+    if (!isNaatPlaybackRate(rate)) return;
+    playbackRateRef.current = rate;
+    setPlaybackRateState(rate);
+    try {
+      await AsyncStorage.setItem(NAAT_PLAYBACK_RATE_KEY, String(rate));
+    } catch {
+      // Ignore persistence failures; in-memory rate still applies.
+    }
+    await applyPlaybackRate(rate);
+  }, [applyPlaybackRate]);
 
   const findNaatByTrack = useCallback((track: unknown): Naat | null => {
     const trackId = getTrackId(track);
@@ -1050,10 +1105,9 @@ export function NaatProvider({ children }: { children: React.ReactNode }) {
         throw new Error('no-audio');
       }
 
-      // TrackPlayer owns one global rate. Quran changes it intentionally, but
-      // Naat must always play at natural speed and must not inherit Quran's
-      // persisted 1.25x/1.5x/2x setting.
-      await TrackPlayer.setRate(1);
+      // TrackPlayer owns one global rate. Apply Naat's own persisted rate so
+      // Quran's quran_playback_rate never leaks into Naat playback.
+      await applyPlaybackRate(playbackRateRef.current);
       ensureCurrent();
 
       // Selecting a Naat is an explicit replay action: always start at zero.
@@ -1185,7 +1239,7 @@ export function NaatProvider({ children }: { children: React.ReactNode }) {
         ),
       );
     }
-  }, [ensurePlayerReady, resolveAudioSource, cacheNaatForPlayback, buildQueueTracks, language]);
+  }, [ensurePlayerReady, resolveAudioSource, cacheNaatForPlayback, buildQueueTracks, language, applyPlaybackRate]);
 
   const play = useCallback(async (naat: Naat) => {
     const sourceList = naatsRef.current.length > 0 ? naatsRef.current : [naat];
@@ -1206,6 +1260,7 @@ export function NaatProvider({ children }: { children: React.ReactNode }) {
   const resume = useCallback(async () => {
     try {
       await ensurePlayerReady('resume');
+      await applyPlaybackRate(playbackRateRef.current);
       const progress = await TrackPlayer.getProgress();
       const duration = (currentNaatRef.current?.duration_seconds ?? 0) * 1000;
       const isCompleted = completedNaatIdRef.current === currentNaatRef.current?.id;
@@ -1222,7 +1277,7 @@ export function NaatProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // Ignore
     }
-  }, [ensurePlayerReady]);
+  }, [ensurePlayerReady, applyPlaybackRate]);
 
   const togglePlayPause = useCallback(async () => {
     if (player.isPlaying) {
@@ -1464,6 +1519,8 @@ export function NaatProvider({ children }: { children: React.ReactNode }) {
   const playbackValue = useMemo<NaatPlaybackContextValue>(() => ({
     player,
     session,
+    playbackRate,
+    setPlaybackRate,
     ensurePlayerReady,
     play,
     playFromQueue,
@@ -1474,7 +1531,7 @@ export function NaatProvider({ children }: { children: React.ReactNode }) {
     resume,
     stop,
     seek,
-  }), [player, session, ensurePlayerReady, play, playFromQueue, togglePlayPause, skipNext, skipPrevious, pause, resume, stop, seek]);
+  }), [player, session, playbackRate, setPlaybackRate, ensurePlayerReady, play, playFromQueue, togglePlayPause, skipNext, skipPrevious, pause, resume, stop, seek]);
 
   return (
     <NaatCatalogContext.Provider value={catalogValue}>

@@ -1184,6 +1184,7 @@ class QuranAudioManager {
         this.emitSnapshot();
         return;
       }
+      await this.applyPlaybackRate();
       await TrackPlayer.play();
       this.snapshot = { ...this.snapshot, isPlaying: true };
       this.emitSnapshot();

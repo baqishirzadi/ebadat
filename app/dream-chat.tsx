@@ -142,10 +142,9 @@ function StarterChips({ theme, disabled, copy, onSelect }: StarterChipsProps) {
 
 export default function DreamChatScreen() {
   const { theme, state } = useApp();
-  const { t, isPashto, fontFamily, language } = useI18n();
+  const { t, isPashto, language, fontFamily } = useI18n();
   const { copiedVisible, showCopied } = useCopiedNotice();
   const isEnglish = isLatinLanguage(language);
-  const isNastaliq = isPashto && fontFamily === 'NotoNastaliqUrdu';
   const insets = useSafeAreaInsets();
   const listRef = useRef<FlatList<ChatRow>>(null);
   const [input, setInput] = useState('');
@@ -466,11 +465,10 @@ export default function DreamChatScreen() {
               {
                 fontFamily,
                 fontSize: isPashto ? 13 : Typography.ui.body,
-                lineHeight: isNastaliq ? 29 : isPashto ? 21 : 20,
+                lineHeight: isPashto ? 21 : 20,
                 minHeight: 48,
                 maxHeight: 96,
-                paddingVertical: isNastaliq ? 4 : 7,
-                includeFontPadding: isNastaliq,
+                paddingVertical: 7,
               },
               {
                 color: theme.text,

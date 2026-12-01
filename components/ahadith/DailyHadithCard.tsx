@@ -53,7 +53,6 @@ export function DailyHadithCard({
 
   const gradient = useMemo(() => deriveDailyCardGradient(theme, themeMode), [theme, themeMode]);
   const translation = getHadithTranslation(selection.hadith, language);
-  const nastaliq = fontFamily === 'NotoNastaliqUrdu';
   const previousIcon = isRtl ? 'chevron-right' : 'chevron-left';
   const nextIcon = forwardChevronName(language);
 
@@ -158,7 +157,7 @@ export function DailyHadithCard({
                 {!isToday ? <MaterialIcons name="today" size={16} color={onPanel} /> : null}
                 <CenteredText
                   numberOfLines={1}
-                  style={[styles.todayText, { color: onPanel, lineHeight: nastaliq ? 30 : 20 }]}
+                  style={[styles.todayText, { color: onPanel, lineHeight: 20 }]}
                 >
                   {isToday ? getReasonLabel(selection.reason, language) : t('ahadith.day.backToToday')}
                 </CenteredText>
@@ -197,7 +196,6 @@ export function DailyHadithCard({
                   fontFamily,
                   writingDirection: isRtl ? 'rtl' : 'ltr',
                 },
-                nastaliq && styles.translationNastaliq,
               ]}
             >
               {translation || t('ahadith.translation.unavailable')}
@@ -220,7 +218,7 @@ export function DailyHadithCard({
               </Pressable>
 
               <View style={styles.sourceWrap}>
-                <CenteredText style={[styles.source, { color: theme.primary, lineHeight: nastaliq ? 30 : 20 }]}>
+                <CenteredText style={[styles.source, { color: theme.primary, lineHeight: 20 }]}>
                   {digits(formatSourceLabel(hadith.source_book, hadith.source_number, language))}
                 </CenteredText>
                 <View
@@ -235,7 +233,7 @@ export function DailyHadithCard({
                   <CenteredText
                     style={[
                       styles.gradeText,
-                      { color: theme.primary, lineHeight: nastaliq ? 26 : 16 },
+                      { color: theme.primary, lineHeight: 16 },
                     ]}
                   >
                     {gradeLabel}

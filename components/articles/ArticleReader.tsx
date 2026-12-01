@@ -9,7 +9,7 @@ import React, { useMemo } from 'react';
 import { Linking, StyleSheet, View, type TextStyle } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 
-import { ArticleText, useArticleUsesNastaliq } from '@/components/articles/ArticleText';
+import { ArticleText } from '@/components/articles/ArticleText';
 import {
   ARTICLE_DIRECTION,
   categoryIcon,
@@ -69,11 +69,10 @@ export function ArticleReader({ article, topInset = 12, footer }: ArticleReaderP
   const bodyAlign = settings.align;
   const language = article.language;
   const palette = categoryPalette(article.category);
-  const isNastaliq = useArticleUsesNastaliq(language);
   const isPashtoArticle = language === 'pashto';
 
   const fontSize = tokens.fontSize;
-  const ratio = tokens.lineHeightRatio * (isNastaliq ? 1.25 : 1);
+  const ratio = tokens.lineHeightRatio;
   const lineHeight = Math.round(fontSize * ratio);
   const headingColor = tokens.isDark ? palette.accent : palette.primary;
   const strongColor = tokens.isDark ? '#F4F8F6' : palette.deep;
@@ -170,7 +169,7 @@ export function ArticleReader({ article, topInset = 12, footer }: ArticleReaderP
           />
           <ArticleText
             language={language}
-            style={[styles.headingText, { fontSize: size, lineHeight: Math.round(size * (isNastaliq ? 2 : 1.6)), color: headingColor }]}
+            style={[styles.headingText, { fontSize: size, lineHeight: Math.round(size * 1.6), color: headingColor }]}
           >
             {block.text}
           </ArticleText>
@@ -261,7 +260,7 @@ export function ArticleReader({ article, topInset = 12, footer }: ArticleReaderP
             </ArticleText>
           </View>
 
-          <ArticleText language={language} style={[styles.title, { color: tokens.text }, isNastaliq && styles.titleNastaliq]}>
+          <ArticleText language={language} style={[styles.title, { color: tokens.text }]}>
             {article.title}
           </ArticleText>
 
@@ -372,9 +371,6 @@ const styles = StyleSheet.create({
     lineHeight: 44,
     fontWeight: '700',
     marginBottom: 18,
-  },
-  titleNastaliq: {
-    lineHeight: 60,
   },
   byline: {
     flexDirection: 'row',

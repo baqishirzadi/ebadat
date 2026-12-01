@@ -1,3 +1,4 @@
+import { MaterialIcons } from '@expo/vector-icons';
 import React, { useMemo } from 'react';
 import { Pressable, StyleSheet } from 'react-native';
 
@@ -34,9 +35,14 @@ export function FastingCard() {
   if (!reason) return null;
 
   return (
-    <RtlView style={[styles.card, { backgroundColor: theme.card, borderColor: theme.tint }]}>
-      <RtlText align="center" style={[styles.title, language === 'turkish' && styles.titleTurkish, { color: theme.tint }]}>{t('calendar.fasting.today')}</RtlText>
-      <RtlText align="center" style={[styles.reason, language === 'turkish' && styles.reasonTurkish, { color: theme.text }]}>{reason}</RtlText>
+    <RtlView style={[styles.card, { backgroundColor: `${theme.tint}0d`, borderColor: `${theme.bookmark}70` }]}>
+      <RtlView style={[styles.seal, { borderColor: `${theme.bookmark}70`, backgroundColor: `${theme.bookmark}16` }]}>
+        <MaterialIcons name="nightlight-round" size={20} color={theme.bookmark} />
+      </RtlView>
+      <RtlView style={styles.texts}>
+        <RtlText align="center" style={[styles.title, language === 'turkish' && styles.titleTurkish, { color: theme.tint }]}>{t('calendar.fasting.today')}</RtlText>
+        <RtlText align="center" style={[styles.reason, language === 'turkish' && styles.reasonTurkish, { color: theme.text }]}>{reason}</RtlText>
+      </RtlView>
     </RtlView>
   );
 }
@@ -48,7 +54,24 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: BorderRadius.lg,
     padding: Spacing.md,
-    gap: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.sm,
+  },
+  seal: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  texts: {
+    flexShrink: 1,
+    alignItems: 'center',
+    gap: 2,
   },
   title: {
     fontFamily: 'Vazirmatn-Bold',

@@ -69,11 +69,25 @@ export function CountdownChips() {
       {chips.map((chip) => (
         <View
           key={chip.key}
-          style={[styles.chip, { backgroundColor: theme.tint, borderColor: `${theme.tint}` }]}
+          style={[
+            styles.chip,
+            {
+              backgroundColor: theme.card,
+              borderColor: `${theme.bookmark}55`,
+              shadowColor: theme.shadow,
+            },
+          ]}
         >
-          <MaterialIcons name={chip.icon} size={20} color={theme.onTint} />
-          <RtlText align="center" style={[styles.days, { color: theme.onTint }]}>{formatNumber(chip.days, language)} {t('calendar.countdown.days')}</RtlText>
-          <RtlText align="center" style={[styles.label, { color: theme.onTint }]} numberOfLines={2}>
+          <View style={[styles.iconSeal, { backgroundColor: theme.tint }]}>
+            <MaterialIcons name={chip.icon} size={18} color={theme.onTint} />
+          </View>
+          <RtlText align="center" wrap={false} style={[styles.days, { color: theme.bookmark }]}>
+            {formatNumber(chip.days, language)}
+          </RtlText>
+          <RtlText align="center" wrap={false} style={[styles.daysUnit, { color: theme.textSecondary }]}>
+            {t('calendar.countdown.days')}
+          </RtlText>
+          <RtlText align="center" style={[styles.label, { color: theme.text }]} numberOfLines={2}>
             {chip.label}
           </RtlText>
         </View>
@@ -101,18 +115,36 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.md,
     paddingHorizontal: Spacing.md,
     alignItems: 'center',
-    gap: 4,
-    minWidth: 110,
-    maxWidth: 140,
+    justifyContent: 'center',
+    gap: 2,
+    minWidth: 116,
+    maxWidth: 148,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  iconSeal: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: Spacing.xs,
   },
   days: {
     fontFamily: 'Vazirmatn-Bold',
-    fontSize: Typography.ui.body,
-    color: '#fff',
+    fontSize: Typography.ui.title,
+    lineHeight: 26,
+  },
+  daysUnit: {
+    fontFamily: 'Vazirmatn',
+    fontSize: 11,
   },
   label: {
     fontFamily: 'Vazirmatn',
     fontSize: Typography.ui.caption,
-    color: 'rgba(255,255,255,0.9)',
+    lineHeight: 18,
+    marginTop: 2,
   },
 });

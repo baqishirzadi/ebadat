@@ -196,15 +196,15 @@ const styles = StyleSheet.create({
   },
   blockTitlePashto: {
     fontSize: Typography.ui.subtitle,
-    fontFamily: 'NotoNastaliqUrdu',
-    lineHeight: 44,
-    marginBottom: Spacing.md,
+    fontFamily: 'Vazirmatn',
+    lineHeight: 30,
+    marginBottom: Spacing.sm,
     includeFontPadding: false,
   },
   bodyPashto: {
     fontSize: Typography.ui.body,
-    fontFamily: 'NotoNastaliqUrdu',
-    lineHeight: 46,
+    fontFamily: 'Vazirmatn',
+    lineHeight: 28,
     textAlign: 'center',
     writingDirection: 'rtl',
     includeFontPadding: false,
@@ -212,21 +212,13 @@ const styles = StyleSheet.create({
   signaturePashto: {
     marginTop: Spacing.md,
     fontSize: Typography.ui.body,
-    fontFamily: 'NotoNastaliqUrdu',
-    lineHeight: 40,
+    fontFamily: 'Vazirmatn',
+    lineHeight: 26,
     textAlign: 'center',
     writingDirection: 'rtl',
     includeFontPadding: false,
   },
-  // In Pashto mode these blocks render in the Pashto Naskh face, not Nastaliq.
-  blockTitlePashtoNaskh: {
-    lineHeight: 30,
-    marginBottom: Spacing.sm,
-  },
-  bodyPashtoNaskh: {
-    lineHeight: 28,
-  },
-  signaturePashtoNaskh: {
-    lineHeight: 26,
-  },
+  blockTitlePashtoNaskh: {},
+  bodyPashtoNaskh: {},
+  signaturePashtoNaskh: {},
 });

@@ -246,6 +246,14 @@ const GridDayCell = memo(function GridDayCell({ cell, column, colWidth, theme, o
               {cell.secondary}
             </RtlText>
           ) : null}
+          {cell.eventType ? (
+            <View
+              style={[
+                styles.eventDot,
+                { backgroundColor: cell.isToday ? theme.bookmark : eventColor },
+              ]}
+            />
+          ) : null}
         </Pressable>
       ) : null}
     </View>
@@ -387,14 +395,14 @@ export function MonthGrid({ mode, onDayPress }: MonthGridProps) {
   const { year, month, monthTitle } = gridMeta;
 
   return (
-    <RtlView style={[styles.wrapper, { backgroundColor: theme.card, borderColor: theme.cardBorder }]}>
+    <RtlView style={[styles.wrapper, { backgroundColor: theme.card, borderColor: `${theme.bookmark}40`, shadowColor: theme.shadow }]}>
       <RtlView style={styles.navRow}>
         <Pressable
           onPress={() => setMonthOffset((o) => o - 1)}
           hitSlop={8}
-          style={[styles.navBtn, { backgroundColor: theme.backgroundSecondary }]}
+          style={[styles.navBtn, { backgroundColor: `${theme.tint}12`, borderColor: `${theme.bookmark}55` }]}
         >
-          <MaterialIcons name={mondayWeek ? 'chevron-left' : 'chevron-right'} size={22} color={theme.text} />
+          <MaterialIcons name={mondayWeek ? 'chevron-left' : 'chevron-right'} size={22} color={theme.tint} />
         </Pressable>
         <RtlText align="center" style={[styles.monthTitle, { color: theme.text }]}>
           {monthTitle}
@@ -402,9 +410,9 @@ export function MonthGrid({ mode, onDayPress }: MonthGridProps) {
         <Pressable
           onPress={() => setMonthOffset((o) => o + 1)}
           hitSlop={8}
-          style={[styles.navBtn, { backgroundColor: theme.backgroundSecondary }]}
+          style={[styles.navBtn, { backgroundColor: `${theme.tint}12`, borderColor: `${theme.bookmark}55` }]}
         >
-          <MaterialIcons name={mondayWeek ? 'chevron-right' : 'chevron-left'} size={22} color={theme.text} />
+          <MaterialIcons name={mondayWeek ? 'chevron-right' : 'chevron-left'} size={22} color={theme.tint} />
         </Pressable>
       </RtlView>
 
@@ -418,7 +426,7 @@ export function MonthGrid({ mode, onDayPress }: MonthGridProps) {
               <LocalizedText
                 style={[
                   styles.weekday,
-                  { color: i === fridayColumn ? theme.textSecondary : theme.textSecondary },
+                  { color: i === fridayColumn ? theme.bookmark : theme.textSecondary },
                 ]}
               >
                 {d}
@@ -483,6 +491,18 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: BorderRadius.xl,
     padding: Spacing.md,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.09,
+    shadowRadius: 8,
+    elevation: 3,
+  },
+  eventDot: {
+    position: 'absolute',
+    bottom: 4,
+    alignSelf: 'center',
+    width: 4,
+    height: 4,
+    borderRadius: 2,
   },
   navRow: {
     flexDirection: 'row',
@@ -494,13 +514,14 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 17,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   monthTitle: {
     flex: 1,
     fontFamily: 'Vazirmatn-Bold',
-    fontSize: Typography.ui.body,
+    fontSize: Typography.ui.subtitle,
   },
   legendRow: {
     flexDirection: 'row',

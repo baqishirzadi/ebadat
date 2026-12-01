@@ -6,6 +6,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialIcons } from '@expo/vector-icons';
 import { BorderRadius, Spacing, Typography } from '@/constants/theme';
 import { NaatDhikrTicker } from '@/components/naat/NaatDhikrTicker';
+import { getUthmaniFont } from '@/hooks/useFonts';
 
 type Props = {
   title: string;
@@ -86,7 +87,7 @@ const styles = StyleSheet.create({
   },
   star: {
     position: 'absolute',
-    fontFamily: 'Amiri',
+    fontFamily: getUthmaniFont(),
   },
   starTop: {
     top: 26,

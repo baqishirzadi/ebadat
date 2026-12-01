@@ -4,18 +4,19 @@ import { StyleSheet, View } from 'react-native';
 
 import { DreamInterpreterWidget } from '@/components/home/DreamInterpreterWidget';
 import { HanafiMuftiWidget } from '@/components/home/HanafiMuftiWidget';
-import { NextPrayerCard } from '@/components/home/NextPrayerCard';
 import { BorderRadius, NAAT_GRADIENT, Spacing } from '@/constants/theme';
 import { useApp } from '@/context/AppContext';
-import { PrayerTimes } from '@/utils/prayerTimes';
 import { useI18n } from '@/utils/i18n/useI18n';
 
 interface HomeGreenSectionProps {
-  prayerTimes: PrayerTimes | null;
   onMuftiInputFocus?: () => void;
 }
 
-function HomeGreenSectionInner({ prayerTimes, onMuftiInputFocus }: HomeGreenSectionProps) {
+/**
+ * The green card now belongs only to the two chatbots (Mufti + Dream).
+ * The next-prayer countdown lives in its own standalone card above it.
+ */
+function HomeGreenSectionInner({ onMuftiInputFocus }: HomeGreenSectionProps) {
   const { themeMode } = useApp();
   const { language } = useI18n();
   const gradient = NAAT_GRADIENT[themeMode] ?? NAAT_GRADIENT.light;
@@ -28,8 +29,6 @@ function HomeGreenSectionInner({ prayerTimes, onMuftiInputFocus }: HomeGreenSect
         end={{ x: 1, y: 1 }}
         style={styles.card}
       >
-        <NextPrayerCard prayerTimes={prayerTimes} variant="compact" embedded />
-        <View style={[styles.divider, language !== 'english' && styles.dividerPashto]} />
         <HanafiMuftiWidget onInputFocus={onMuftiInputFocus} />
         <View style={[styles.divider, language !== 'english' && styles.dividerPashto]} />
         <DreamInterpreterWidget onInputFocus={onMuftiInputFocus} />

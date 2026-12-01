@@ -39,3 +39,49 @@ export function stripPashtoAyahReference(
   }
   return text.slice(match[0].length);
 }
+
+/**
+ * Many surah JSON ayah-1 strings prepend بسم الله to the real ayah body.
+ * Fatiha (1) is only basmala; Tawbah (9) has none.
+ * Pattern: بِسْمِ + three word tokens + space, then the ayah body.
+ */
+const LEADING_BISMILLAH_REGEX = /^(بِسْمِ(?:\s+[^\s]+){3})\s+(.+)/s;
+
+export type SplitBismillahResult = {
+  bismillah: string | null;
+  body: string;
+};
+
+/**
+ * Split a leading basmala prefix from ayah text when present.
+ * Returns the original text as `body` (no split) for Fatiha, Tawbah, or non-ayah-1.
+ */
+export function splitLeadingBismillah(
+  text: string,
+  surahNumber: number,
+  ayahNumber: number,
+): SplitBismillahResult {
+  const normalized = String(text || '').replace(/^\uFEFF/, '');
+  if (ayahNumber !== 1 || surahNumber === 1 || surahNumber === 9) {
+    return { bismillah: null, body: normalized };
+  }
+  const match = normalized.match(LEADING_BISMILLAH_REGEX);
+  if (!match?.[1] || !match[2]) {
+    return { bismillah: null, body: normalized };
+  }
+  const bismillah = match[1].trim();
+  const body = match[2].trim();
+  if (!bismillah || !body) {
+    return { bismillah: null, body: normalized };
+  }
+  return { bismillah, body };
+}
+
+/** Translation/mushaf display: hide the leading basmala, keep only the ayah body. */
+export function stripBismillah(
+  text: string,
+  surahNumber: number,
+  ayahNumber: number,
+): string {
+  return splitLeadingBismillah(text, surahNumber, ayahNumber).body;
+}

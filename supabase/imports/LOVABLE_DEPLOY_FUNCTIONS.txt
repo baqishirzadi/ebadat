@@ -42,7 +42,7 @@ Paste the file contents from the repo path above into Lovable Build.
 ========================================================================
 FUNCTION: dua-admin
 PATH: supabase/functions/dua-admin/index.ts
-BYTES: 7391
+BYTES: 7357
 Paste the file contents from the repo path above into Lovable Build.
 
 ========================================================================

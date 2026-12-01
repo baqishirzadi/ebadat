@@ -1,10 +1,10 @@
 import SwiftUI
 import WidgetKit
 
-/// Every line of the medium widget is sized by this Dari Nastaliq reference,
+/// Every line of the medium widget is sized by this Vazirmatn reference,
 /// so Dari, Pashto and English share one frame and nothing moves when the
 /// app language changes.
-private let referenceFont = "NotoNastaliqUrdu"
+private let referenceFont = "Vazirmatn"
 private let referenceSample = "صبح ظهر"
 
 struct PrayerTimesWidgetView: View {
@@ -19,21 +19,8 @@ struct PrayerTimesWidgetView: View {
   private var isLatin: Bool { isEnglish || isTurkish }
   private var isDari: Bool { !isLatin && !isPashto && !isArabic }
   private var hijriPrimary: Bool { isEnglish || isTurkish || isArabic }
-  private var uiFontRegular: String {
-    if isLatin { return "Vazirmatn" }
-    if isArabic { return "NotoNaskhArabic-Regular" }
-    if isDari { return "NotoNastaliqUrdu" }
-    guard let snapshot, snapshot.version >= 7 else { return "NotoNaskhArabic-Regular" }
-    return snapshot.pashtoFont == "amiri" ? "Amiri" : "NotoNaskhArabic-Regular"
-  }
-  private var uiFontBold: String {
-    switch uiFontRegular {
-    case "Vazirmatn": return "Vazirmatn-Bold"
-    case "Amiri": return "Amiri-Bold"
-    case "NotoNastaliqUrdu": return "NotoNastaliqUrdu"
-    default: return "NotoNaskhArabic-Bold"
-    }
-  }
+  private var uiFontRegular: String { "Vazirmatn" }
+  private var uiFontBold: String { "Vazirmatn-Bold" }
   /// Pashto uses the same line box as Dari so the prayer times stay inside the chip.
   private var pashtoGlyphScale: CGFloat { 1 }
 
@@ -204,11 +191,9 @@ struct PrayerTimesWidgetView: View {
     return time.isEmpty ? sunriseCaption : "\(sunriseCaption) \(time)"
   }
 
-  /// Compact Naskh fonts fit the lock-screen accessory bounds; Nastaliq is not
-  /// in the widget bundle and its line height overflows ~72pt rectangles.
-  private var accessoryFontBold: String {
-    isLatin ? "Vazirmatn-Bold" : "NotoNaskhArabic-Bold"
-  }
+  /// Vazirmatn is heavier than Naskh, so the same point size reads larger
+  /// inside the fixed lock-screen slot.
+  private var accessoryFontBold: String { "Vazirmatn-Bold" }
 
   private var isAccessoryFamily: Bool {
     if #available(iOSApplicationExtension 16.0, *) {
@@ -218,7 +203,7 @@ struct PrayerTimesWidgetView: View {
   }
 
   /// Thin black edge so lock-screen text stays readable on busy wallpapers.
-  private var accessoryTextShadow: Color { Color.black.opacity(0.65) }
+  private var accessoryTextShadow: Color { Color.black.opacity(0.9) }
 
   private func hijriCell(_ value: WidgetSnapshot) -> String {
     if isTurkish {
@@ -327,79 +312,80 @@ struct PrayerTimesWidgetView: View {
   @ViewBuilder
   private var accessoryRectangular: some View {
     if let snapshot {
-      let title = accessoryCityTitle(from: snapshot)
-      let rows = accessoryBodyRows(from: snapshot)
-      VStack(alignment: .leading, spacing: 2) {
-        if !title.isEmpty {
-          Text(title)
-            .font(.custom(accessoryFontBold, size: 12))
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
-            .allowsTightening(true)
-            .shadow(color: accessoryTextShadow, radius: 0.6, x: 0, y: 0.5)
-            .frame(maxWidth: .infinity, alignment: .leading)
+      let cells = accessoryCells(from: snapshot)
+      GeometryReader { geo in
+        // Two rows fill the fixed Apple slot, so each clock is as large as the
+        // rectangle allows. A city title here would shrink every time again.
+        let rowH = max(1, geo.size.height / 2)
+        let timeSize = min(26, max(18, rowH * 0.62))
+        let nameSize = min(12, max(9, rowH * 0.28))
+        VStack(spacing: 0) {
+          accessoryTimeRow(cells: [cells[0], cells[1], cells[2]], nameSize: nameSize, timeSize: timeSize)
+          accessoryTimeRow(cells: [cells[3], cells[4], cells[5]], nameSize: nameSize, timeSize: timeSize)
         }
-        ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-          Text(row)
-            .font(.custom(accessoryFontBold, size: 13))
-            .lineLimit(1)
-            .minimumScaleFactor(0.55)
-            .allowsTightening(true)
-            .shadow(color: accessoryTextShadow, radius: 0.6, x: 0, y: 0.5)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
+        .padding(.horizontal, 1)
+        .frame(width: geo.size.width, height: geo.size.height, alignment: .center)
       }
-      .padding(.horizontal, 4)
-      .padding(.vertical, 3)
-      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
       .environment(\.layoutDirection, isLatin ? .leftToRight : .rightToLeft)
     } else {
       Text("عبادت")
-        .font(.custom(accessoryFontBold, size: 14))
-        .shadow(color: accessoryTextShadow, radius: 0.6, x: 0, y: 0.5)
+        .font(.custom(accessoryFontBold, size: 18))
+        .shadow(color: accessoryTextShadow, radius: 1, x: 0, y: 0.8)
         .padding(4)
     }
   }
 
-  /// Short city header for the lock-screen rectangle: "افق کابل" in RTL languages.
-  private func accessoryCityTitle(from snapshot: WidgetSnapshot) -> String {
-    let city = snapshot.cityName.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !city.isEmpty else { return "" }
-    if isLatin { return city }
-    return "افق \(city)"
-  }
-
-  private func prayerLine(_ prayer: WidgetPrayerEntry) -> String {
-    "\(label(prayer)) \(prayerTime(prayer))"
+  @ViewBuilder
+  private func accessoryTimeRow(
+    cells: [(name: String, time: String)],
+    nameSize: CGFloat,
+    timeSize: CGFloat
+  ) -> some View {
+    HStack(alignment: .center, spacing: 2) {
+      ForEach(Array(cells.enumerated()), id: \.offset) { _, cell in
+        VStack(alignment: .center, spacing: -2) {
+          Text(cell.name)
+            .font(.custom(accessoryFontBold, size: nameSize))
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            .shadow(color: accessoryTextShadow, radius: 0.8, x: 0, y: 0.5)
+          Text(cell.time.isEmpty ? "—" : cell.time)
+            .font(.custom(accessoryFontBold, size: timeSize))
+            .foregroundStyle(.primary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .shadow(color: accessoryTextShadow, radius: 1.4, x: 0, y: 0.9)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+      }
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
   }
 
   private func prayer(from snapshot: WidgetSnapshot, key: String) -> WidgetPrayerEntry? {
     snapshot.prayers.first(where: { $0.key == key })
   }
 
-  /// One visual block: three paired rows (Fajr·Sunrise, Dhuhr·Asr, Maghrib·Isha).
-  private func accessoryBodyRows(from snapshot: WidgetSnapshot) -> [String] {
-    let sep = " · "
-    func pair(_ left: String?, _ right: String?) -> String? {
-      let parts = [left, right].compactMap { value -> String? in
-        guard let value, !value.isEmpty else { return nil }
-        return value
+  /// Six cells, reading order: Fajr, Sunrise, Dhuhr, Asr, Maghrib, Isha.
+  /// Names stay small so the clock itself can fill the lock-screen slot.
+  private func accessoryCells(from snapshot: WidgetSnapshot) -> [(name: String, time: String)] {
+    func named(_ key: String) -> (name: String, time: String) {
+      guard let entry = prayer(from: snapshot, key: key) else {
+        return (name: "", time: "")
       }
-      return parts.isEmpty ? nil : parts.joined(separator: sep)
+      return (name: label(entry), time: prayerTime(entry))
     }
-
-    let fajr = prayer(from: snapshot, key: "fajr").map(prayerLine)
-    let sunrise = sunriseCell(snapshot)
-    let dhuhr = prayer(from: snapshot, key: "dhuhr").map(prayerLine)
-    let asr = prayer(from: snapshot, key: "asr").map(prayerLine)
-    let maghrib = prayer(from: snapshot, key: "maghrib").map(prayerLine)
-    let isha = prayer(from: snapshot, key: "isha").map(prayerLine)
-
+    let sunriseName = sunriseCaption
+    let sunrise = sunriseTime(snapshot)
     return [
-      pair(fajr, sunrise.isEmpty ? nil : sunrise),
-      pair(dhuhr, asr),
-      pair(maghrib, isha),
-    ].compactMap { $0 }
+      named("fajr"),
+      (name: sunriseName, time: sunrise),
+      named("dhuhr"),
+      named("asr"),
+      named("maghrib"),
+      named("isha"),
+    ]
   }
 
   private var emptyState: some View {

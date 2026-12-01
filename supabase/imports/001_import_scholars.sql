@@ -49,7 +49,7 @@ ON CONFLICT (id) DO UPDATE SET
   verified = EXCLUDED.verified,
   updated_at = NOW();
 INSERT INTO public.scholars (id, email, full_name, bio, photo_url, verified, role)
-VALUES ('sayyid_abdul_ilah_shirzadi', 'sayyid.abdulilah@example.com', 'سیدعبدالاله شیرزادی', 'سیدعبدالاله شیرزادی از علمای محترم و متخصص در تزکیه نفس و پالایش روح می‌باشند.', NULL, TRUE, 'scholar')
+VALUES ('sayyid_abdul_ilah_shirzadi', 'sayyid.abdulilah@example.com', 'سیدعبدالإله شیرزادی', 'سیدعبدالإله شیرزادی از علمای محترم و متخصص در تزکیه نفس و پالایش روح می‌باشند.', NULL, TRUE, 'scholar')
 ON CONFLICT (id) DO UPDATE SET
   full_name = EXCLUDED.full_name,
   bio = EXCLUDED.bio,

@@ -24,6 +24,7 @@ import {
   getDariFontFamily,
   getPashtoBoldFontFamily,
   getPashtoFontFamily,
+  getQuranFontFamily,
 } from '@/hooks/useFonts';
 import { translateUi } from '@/utils/i18n/catalog';
 import { isLatinLanguage, readPersistedAppLanguage } from '@/utils/i18n/languages';
@@ -403,7 +404,7 @@ const styles = StyleSheet.create({
   arabicText: {
     fontSize: 24,
     color: '#fff',
-    fontFamily: 'Amiri-Bold',
+    fontFamily: getQuranFontFamily('indopak'),
     textAlign: 'center',
     lineHeight: 48,
     writingDirection: 'rtl',
@@ -450,7 +451,7 @@ const styles = StyleSheet.create({
   appName: {
     fontSize: 36,
     color: '#fff',
-    fontFamily: 'Amiri-Bold',
+    fontFamily: 'Vazirmatn-Bold',
     textAlign: 'center',
     letterSpacing: 1,
     writingDirection: 'rtl',

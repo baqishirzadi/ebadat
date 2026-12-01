@@ -10,13 +10,27 @@ import Animated, {
   withSequence,
   withTiming,
 } from 'react-native-reanimated';
+import { getQuranFontFamily } from '@/hooks/useFonts';
 import { Typography } from '@/constants/theme';
 
+/**
+ * Dhikrs heard in Afghan naat gatherings and Sunni mehfil dhikr: the kalima,
+ * "Allah Hu", salawat, and the well-known tasbih phrases. They rotate only
+ * while a naat is playing, so listening feels like sitting in the mehfil.
+ */
 const PHRASES = [
-  'هو هو هو هو',
+  'لا إله إلا الله',
+  'الله هو الله هو',
+  'يا نبي سلام عليك',
+  'صلّى الله على محمد',
+  'اللهم صلّ على سيدنا محمد',
+  'سبحان الله وبحمده',
+  'أستغفر الله العظيم',
+  'لا حول ولا قوة إلا بالله',
+  'حسبنا الله ونعم الوكيل',
+  'يا حي يا قيوم',
   'الله الله الله الله',
-  'صلو علی النبی',
-  'یا حبیب الله',
+  'هو هو هو هو',
 ];
 
 type Props = {
@@ -76,7 +90,12 @@ export function NaatDhikrTicker({ playing, color }: Props) {
 
   return (
     <Animated.View style={[styles.container, animatedStyle]}>
-      <LocalizedText style={[styles.text, { color }]} numberOfLines={1}>
+      <LocalizedText
+        style={[styles.text, { color }]}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.7}
+      >
         {PHRASES[phraseIndex]}
       </LocalizedText>
     </Animated.View>
@@ -90,7 +109,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   text: {
-    fontFamily: 'Amiri',
+    fontFamily: getQuranFontFamily('indopak'),
     fontSize: Typography.ui.subtitle,
     textAlign: 'center',
     writingDirection: 'rtl',
