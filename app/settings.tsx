@@ -395,7 +395,7 @@ export default function SettingsScreen() {
           >
             <MaterialIcons name="text-fields" size={24} color={theme.tint} />
             <View style={styles.sectionInfo}>
-              <LocalizedText numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78} style={[styles.sectionTitle, { color: theme.text }]}>{tUi('اندازه متن ترجمه', uiLanguage)}</LocalizedText>
+              <LocalizedText numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78} style={[styles.sectionTitle, { color: theme.text }]}>{tUi('اندازه متن ترجمه و تفسیر', uiLanguage)}</LocalizedText>
               <LocalizedText numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78} style={[styles.sectionValue, { color: theme.textSecondary }]}>
                 {tUi(fontSizes.find((s) => s.id === state.preferences.translationFontSize)?.name ?? '', uiLanguage)}
               </LocalizedText>
@@ -494,7 +494,7 @@ export default function SettingsScreen() {
           )}
 
           <LocalizedText style={[styles.scopeNote, { color: theme.textSecondary }]}>
-            {translateUi('settings.translationOnly.scope', uiLanguage)}
+            {translateUi('settings.arabicSize.scope', uiLanguage)}
           </LocalizedText>
 
           <LocalizedText style={[styles.groupTitle, { color: theme.textSecondary }]}>

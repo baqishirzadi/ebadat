@@ -500,11 +500,18 @@ export const miscMessages = {
   'settings.hijriOffset.plus1': { dari: '۱ روز پیش', pashto: 'یوه ورځ مخکې', english: '1 day later', turkish: '1 gün ileri', arabic: 'يوم إلى الأمام' },
   'settings.hijriOffset.plus2': { dari: '۲ روز پیش', pashto: 'دوه ورځې مخکې', english: '2 days later', turkish: '2 gün ileri', arabic: 'يومان إلى الأمام' },
   'settings.translationOnly.scope': {
-    dari: 'فقط در حالت ترجمهٔ قرآن اعمال می‌شود، نه در صفحهٔ ۱۵ خط.',
-    pashto: 'یوازې د قرآن د ژباړې په حالت کې پلی کېږي، نه د ۱۵ کرښو په پاڼه کې.',
-    english: 'Applies in translation mode, not on the 15-line page.',
-    turkish: 'Yalnızca meal modunda uygulanır, 16 satırlık sayfada değil.',
-    arabic: 'يُطبَّق في وضع الترجمة فقط، لا في صفحة الستة عشر سطرًا.',
+    dari: 'روی متن ترجمه و تفسیر در همه زبان‌ها (دری، پشتو و غیره) اعمال می‌شود، نه صفحهٔ ۱۵ خط.',
+    pashto: 'د ژباړې او تفسیر په متن کې د ټولو ژبو لپاره پلی کېږي (دري، پښتو او نور)، نه د ۱۵ کرښو پاڼه.',
+    english: 'Applies to translation and tafsir text in every language (Dari, Pashto, and others), not the 15-line page.',
+    turkish: 'Meal ve tefsir metnine tüm dillerde uygulanır (Darice, Peştuca vb.), 15 satırlık sayfaya değil.',
+    arabic: 'يُطبَّق على نص الترجمة والتفسير بكل اللغات (الدرية والبشتو وغيرهما)، لا على صفحة الخمسة عشر سطرًا.',
+  },
+  'settings.arabicSize.scope': {
+    dari: 'متن عربی آیه‌ها را در صفحهٔ مصحف، مطالعه، ترجمه و تفسیر تغییر می‌دهد؛ صفحهٔ ۱۵ خط اندازهٔ جدا دارد.',
+    pashto: 'د آیتونو عربي متن د مصحف، لوستنې، ژباړې او تفسیر پاڼو کې بدلوي؛ د ۱۵ کرښو پاڼه جلا اندازه لري.',
+    english: 'Changes the Arabic ayah text on the mushaf, reading, translation and tafsir pages; the 15-line page has its own size.',
+    turkish: 'Mushaf, okuma, meal ve tefsir sayfalarındaki Arapça ayet metnini değiştirir; 15 satırlık sayfanın ayrı boyutu vardır.',
+    arabic: 'يغيّر نص الآيات العربي في صفحات المصحف والمطالعة والترجمة والتفسير؛ لصفحة الخمسة عشر سطرًا حجم منفصل.',
   },
   'settings.method.karachi': { dari: 'کراچی (حنفی)', pashto: 'کراچۍ (حنفي)', english: 'Karachi (Hanafi)', turkish: 'Karaçi (Hanefi)', arabic: 'كراتشي (حنفي)' },
   'settings.method.mwl': {

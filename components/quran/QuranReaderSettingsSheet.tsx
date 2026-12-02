@@ -38,6 +38,7 @@ export function QuranReaderSettingsSheet({ visible, onClose, fixedMushaf = false
     theme,
     state,
     setArabicFontSize,
+    setTranslationFontSize,
     setTranslationLanguage,
     setTafsirSourceId,
   } = useApp();
@@ -54,6 +55,14 @@ export function QuranReaderSettingsSheet({ visible, onClose, fixedMushaf = false
   const changeFontSize = (delta: number) => {
     const next = Math.max(0, Math.min(FONT_SIZES.length - 1, sizeIndex + delta));
     setArabicFontSize(FONT_SIZES[next]);
+  };
+
+  // Shared body size for translation (all languages) and tafsir commentary.
+  const bodySize = state.preferences.translationFontSize;
+  const bodySizeIndex = FONT_SIZES.indexOf(bodySize);
+  const changeBodyFontSize = (delta: number) => {
+    const next = Math.max(0, Math.min(FONT_SIZES.length - 1, bodySizeIndex + delta));
+    setTranslationFontSize(FONT_SIZES[next]);
   };
 
   return (
@@ -198,6 +207,38 @@ export function QuranReaderSettingsSheet({ visible, onClose, fixedMushaf = false
                   </Pressable>
                 );
               })}
+            </View>
+
+            <SettingLabel>{t('quran.reader.bodyTextSize')}</SettingLabel>
+            <View style={[styles.sizeControl, { backgroundColor: theme.backgroundSecondary }]}>
+              <Pressable
+                testID="quran-reader-body-size-decrease"
+                accessibilityRole="button"
+                accessibilityLabel={t('quran.reader.decrease')}
+                disabled={bodySizeIndex === 0}
+                onPress={() => changeBodyFontSize(-1)}
+                style={styles.sizeButton}
+              >
+                <MaterialIcons name="text-decrease" size={23} color={bodySizeIndex === 0 ? theme.divider : theme.tint} />
+              </Pressable>
+              <View style={styles.sizeValue}>
+                <LocalizedText style={[styles.sizeName, { color: theme.text }]}>
+                  {t(`quran.reader.size.${bodySize}`)}
+                </LocalizedText>
+                <LocalizedText style={[styles.sizePixels, { color: theme.textSecondary }]}>
+                  {`${Typography.translation[bodySize]}px`}
+                </LocalizedText>
+              </View>
+              <Pressable
+                testID="quran-reader-body-size-increase"
+                accessibilityRole="button"
+                accessibilityLabel={t('quran.reader.increase')}
+                disabled={bodySizeIndex === FONT_SIZES.length - 1}
+                onPress={() => changeBodyFontSize(1)}
+                style={styles.sizeButton}
+              >
+                <MaterialIcons name="text-increase" size={23} color={bodySizeIndex === FONT_SIZES.length - 1 ? theme.divider : theme.tint} />
+              </Pressable>
             </View>
 
             <SettingLabel>{t('quran.reader.lineSpacing')}</SettingLabel>

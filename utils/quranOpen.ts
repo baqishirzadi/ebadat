@@ -14,7 +14,7 @@ type PositionLike = Pick<ReadingPosition, 'surahNumber' | 'ayahNumber'> | {
   ayahNumber?: number;
 };
 
-export type QuranLastReadParams = Record<string, string>;
+export type QuranLastReadParams = { surah: string } & Record<string, string>;
 
 /** Normalize a saved/default reading place (Al-Fatiha 1:1 when missing). */
 export function resolveResumeAyah(position?: PositionLike | null): { surah: number; ayah: number } {
