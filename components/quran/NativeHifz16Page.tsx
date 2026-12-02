@@ -1,1 +1,1 @@
-export { NativeHifz16Page } from './NativeHifz16Page.android';
+export { NativeHifz15Page as NativeHifz16Page } from './NativeHifz15Page';

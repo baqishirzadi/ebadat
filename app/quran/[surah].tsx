@@ -16,7 +16,7 @@ import { useApp } from '@/context/AppContext';
 import { useQuranData } from '@/hooks/useQuranData';
 import { pinSurahInCache } from '@/hooks/useSurahData';
 import { getQuranFontFamily } from '@/hooks/useFonts';
-import { MushafView, AudioPlayer, Hifz16View, QuranDownloadCard, TafsirView } from '@/components/quran';
+import { MushafView, AudioPlayer, Hifz15View, QuranDownloadCard, TafsirView } from '@/components/quran';
 import type { QuranReadingMode } from '@/types/quran';
 import audioManager, { getQuranPlaybackErrorMessage } from '@/utils/quranAudio';
 import {
@@ -48,6 +48,12 @@ const QURAN_FONT_SIZES = ['small', 'medium', 'large', 'xlarge'] as const;
 
 type ForcedHifzTarget = {
   page: number;
+  surah: number;
+  ayah: number;
+};
+
+/** Immediate scroll target while router.setParams is still settling after a mode chip switch. */
+type ForcedScrollTarget = {
   surah: number;
   ayah: number;
 };
@@ -140,6 +146,7 @@ export default function QuranReaderScreen() {
   const [hifzOnKhatm, setHifzOnKhatm] = useState(false);
   const [hifzOnCredits, setHifzOnCredits] = useState(false);
   const [forcedHifz, setForcedHifz] = useState<ForcedHifzTarget | null>(null);
+  const [forcedScrollTarget, setForcedScrollTarget] = useState<ForcedScrollTarget | null>(null);
   // Surah whose recitation this screen started. Playback of that surah keeps
   // the highlight and the player even after a swipe leaves the route surah.
   const followedPlaybackSurahRef = useRef<number | null>(null);
@@ -265,6 +272,17 @@ export default function QuranReaderScreen() {
     };
   }, [surahNumber]);
 
+  // Drop the override once the route catches up to the mode-switch target.
+  useEffect(() => {
+    if (!forcedScrollTarget) return;
+    if (
+      surahNumber === forcedScrollTarget.surah
+      && initialAyah === forcedScrollTarget.ayah
+    ) {
+      setForcedScrollTarget(null);
+    }
+  }, [forcedScrollTarget, initialAyah, surahNumber]);
+
   const [showAudioPlayer, setShowAudioPlayer] = useState(false);
   const [playerHeight, setPlayerHeight] = useState(QURAN_AUDIO_PLAYER_RESERVED_HEIGHT);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -363,12 +381,18 @@ export default function QuranReaderScreen() {
   }, [hifz16Line, isFollowedSurah, isTafsirMode, isTranslationMode, surahNumber]);
 
   const handleTranslationPositionChange = useCallback((nextSurah: number, nextAyah: number) => {
-    if (nextSurah === surahNumber && nextAyah > 0) setTranslationVisibleAyah(nextAyah);
-  }, [surahNumber]);
+    if (nextAyah <= 0) return;
+    if (nextSurah === surahNumber || nextSurah === forcedScrollTarget?.surah) {
+      setTranslationVisibleAyah(nextAyah);
+    }
+  }, [forcedScrollTarget?.surah, surahNumber]);
 
   const handleTafsirPositionChange = useCallback((nextSurah: number, nextAyah: number) => {
-    if (nextSurah === surahNumber && nextAyah > 0) setTafsirVisibleAyah(nextAyah);
-  }, [surahNumber]);
+    if (nextAyah <= 0) return;
+    if (nextSurah === surahNumber || nextSurah === forcedScrollTarget?.surah) {
+      setTafsirVisibleAyah(nextAyah);
+    }
+  }, [forcedScrollTarget?.surah, surahNumber]);
 
   useEffect(() => {
     if (hifz16Line || surah || shouldGoBack) return;
@@ -578,7 +602,11 @@ export default function QuranReaderScreen() {
     handleStop();
   }, [handleStop]);
 
-  const activeAyahNumber = currentlyPlaying?.surah === surahNumber ? currentlyPlaying.ayah : null;
+  const scrollSurahNumber = forcedScrollTarget?.surah ?? surahNumber;
+  const scrollInitialAyah = forcedScrollTarget?.ayah ?? initialAyah;
+  const activeAyahNumber = currentlyPlaying?.surah === scrollSurahNumber
+    ? currentlyPlaying.ayah
+    : null;
 
   const goToNextSurah = useCallback(async () => {
     if (surahNumber < 114) {
@@ -675,6 +703,8 @@ export default function QuranReaderScreen() {
     setIsPlaying(target.audioFollowed && target.isPlaying);
     setShowAudioPlayer(target.audioFollowed);
     setForcedHifz(null);
+    setForcedScrollTarget({ surah: target.surah, ayah: target.ayah });
+    setTranslationVisibleAyah(target.ayah);
     setQuranReadingMode('translation');
     applyScrollModeRoute(target);
   }, [applyScrollModeRoute, isTranslationMode, resolveModeSwitchTarget, setQuranReadingMode]);
@@ -686,6 +716,7 @@ export default function QuranReaderScreen() {
     setIsPlaying(target.audioFollowed && target.isPlaying);
     setShowAudioPlayer(target.audioFollowed);
     setForcedHifz(null);
+    setForcedScrollTarget({ surah: target.surah, ayah: target.ayah });
     setTafsirVisibleAyah(target.ayah);
     setQuranReadingMode('tafsir');
     applyScrollModeRoute(target);
@@ -695,14 +726,20 @@ export default function QuranReaderScreen() {
   const openTafsirForAyah = useCallback((targetSurah: number, targetAyah: number) => {
     const ayah = Math.max(1, targetAyah);
     const snapshot = audioManager.getPlaybackSnapshot();
-    const audioFollowed = snapshot.isActive
+    // Keep the player/highlight alive for any active ayah in this surah so
+    // playback follow continues after the bridge; initial scroll still lands
+    // on the tapped ayah via forcedScrollTarget.
+    const audioOnSurah = snapshot.isActive
       && snapshot.scopeType != null
       && snapshot.surah === targetSurah
-      && snapshot.ayah === ayah;
-    setCurrentlyPlaying(audioFollowed ? { surah: targetSurah, ayah } : null);
-    setIsPlaying(audioFollowed && snapshot.isPlaying);
-    setShowAudioPlayer(audioFollowed);
+      && snapshot.ayah > 0;
+    setCurrentlyPlaying(
+      audioOnSurah ? { surah: snapshot.surah, ayah: snapshot.ayah } : null,
+    );
+    setIsPlaying(audioOnSurah && snapshot.isPlaying);
+    setShowAudioPlayer(audioOnSurah);
     setForcedHifz(null);
+    setForcedScrollTarget({ surah: targetSurah, ayah });
     setTafsirVisibleAyah(ayah);
     setQuranReadingMode('tafsir');
     applyScrollModeRoute({ surah: targetSurah, ayah });
@@ -718,6 +755,7 @@ export default function QuranReaderScreen() {
       ?? getHifzSurahStartPage(target.surah);
     // Set the page before flipping the view so Hifz16 never mounts on a stale
     // URL hifzPage (index 0 used to be mushaf page 548).
+    setForcedScrollTarget(null);
     setForcedHifz({ page: targetPage, surah: target.surah, ayah: target.ayah });
     setQuranReadingMode('hifz15');
     router.setParams({
@@ -810,6 +848,7 @@ export default function QuranReaderScreen() {
           <View
             style={[
               styles.modeSwitch,
+              directionStyle(language),
               { borderColor: readerTokens.border, backgroundColor: readerTokens.surface },
             ]}
           >
@@ -904,7 +943,7 @@ export default function QuranReaderScreen() {
       </View>
 
       {hifz16Line ? (
-        <Hifz16View
+        <Hifz15View
           key={`hifz16-${forcedHifz?.surah ?? surahNumber}-${forcedHifz?.ayah ?? initialAyah}-${forcedHifz?.page ?? requestedHifzPage ?? 'ayah'}`}
           surahNumber={forcedHifz?.surah ?? surahNumber}
           initialAyah={forcedHifz?.ayah ?? initialAyah}
@@ -919,9 +958,9 @@ export default function QuranReaderScreen() {
         />
       ) : isTafsirMode ? (
         <TafsirView
-          key={`tafsir-${surahNumber}-${initialAyah}-${normalizedJumpToken ?? 'default'}`}
-          surahNumber={surahNumber}
-          initialAyah={initialAyah}
+          key={`tafsir-${scrollSurahNumber}-${scrollInitialAyah}-${normalizedJumpToken ?? 'default'}`}
+          surahNumber={scrollSurahNumber}
+          initialAyah={scrollInitialAyah}
           jumpToken={normalizedJumpToken}
           onPlayAyah={handlePlayAyah}
           onAyahChange={handleTafsirPositionChange}
@@ -935,9 +974,9 @@ export default function QuranReaderScreen() {
         />
       ) : (
         <MushafView
-          key={`mushaf-${surahNumber}-${initialAyah}-${normalizedJumpToken ?? 'default'}`}
-          surahNumber={surahNumber}
-          initialAyah={initialAyah}
+          key={`mushaf-${scrollSurahNumber}-${scrollInitialAyah}-${normalizedJumpToken ?? 'default'}`}
+          surahNumber={scrollSurahNumber}
+          initialAyah={scrollInitialAyah}
           jumpMode={jumpMode}
           jumpToken={normalizedJumpToken}
           resumeSource={normalizedResumeSource === 'notification' ? 'notification' : undefined}
@@ -1061,10 +1100,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   modeSwitch: {
-    // Isolate from parent RTL so list + reader share left→right:
-    // قرآنکریم | ترجمه | تفسیر
+    // Language direction (via directionStyle) matches home QuranGateway:
+    // RTL reading-start = قرآنکریم | ترجمه | تفسیر
     flexDirection: 'row',
-    direction: 'ltr',
     alignItems: 'center',
     borderRadius: 12,
     borderWidth: StyleSheet.hairlineWidth,

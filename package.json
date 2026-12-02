@@ -40,6 +40,8 @@
     "build:hifz15-structure": "node scripts/build-hifz15-structure.js",
     "verify:hifz15-reader": "node scripts/verify-hifz15-reader.js",
     "verify:hifz16-reader": "npm run verify:hifz15-reader",
+    "audit:hifz15-margins": "node scripts/audit-hifz15-margins.js && npx tsx scripts/audit-hifz15-display.ts",
+    "audit:hifz15-display": "npx tsx scripts/audit-hifz15-display.ts",
     "build:anwar-tafsir": "node scripts/build-anwar-tafsir.js",
     "polish:anwar-tafsir": "node scripts/polish-anwar-tafsir.js",
     "verify:anwar-tafsir": "node scripts/verify-anwar-tafsir.js",

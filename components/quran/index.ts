@@ -15,6 +15,6 @@ export { SurahList } from './SurahList';
 export { JuzList } from './JuzList';
 export { SearchButton } from './SearchButton';
 export { SurahDecoratedCard } from './SurahDecoratedCard';
-export { Hifz16View } from './Hifz16View';
+export { Hifz15View, Hifz16View } from './Hifz15View';
 export { HifzIdleDock } from './HifzIdleDock';
 export { TafsirView } from './TafsirView';

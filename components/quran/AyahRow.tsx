@@ -155,6 +155,8 @@ export const AyahRow = memo(function AyahRow({
           fontSize={arabicSize}
           lineHeight={arabicLineHeight}
           color={arabicColor}
+          numberColor={theme.ayahNumber}
+          numberFillColor={readerTokens?.surface ?? theme.surface}
         />
       </View>
 

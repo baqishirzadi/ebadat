@@ -84,6 +84,11 @@ appId: com.afghandev.ebadat
     visible:
       id: "quran-tafsir-list"
     timeout: 25000
+# Playing ayah must stay synced when switching translation → tafsir.
+- assertVisible:
+    id: "quran-audio-current-ayah"
+- assertVisible:
+    id: "quran-tafsir-passage-2-1"
 
 # Deep link mode=tafsir must open tafsir (not translation)
 - openLink: "ebadat://quran/2?ayah=1&mode=tafsir&jump=exact&jumpToken=mode-tafsir-1"

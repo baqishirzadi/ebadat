@@ -10,7 +10,7 @@ import type { QuranFontFamily } from '@/constants/theme';
 import { splitPausePieces, type MushafPiece } from '@/utils/hifzKashida';
 import { toArabicNumerals } from '@/utils/numbers';
 import {
-  AyahNumberOrnamentSlot,
+  AyahNumberOrnament,
   ayahNumberDigits,
   extractAyahDigitString,
 } from './AyahNumberOrnament';
@@ -185,6 +185,8 @@ export function QuranAyahArabic({
   fontSize,
   lineHeight,
   color,
+  numberColor,
+  numberFillColor,
 }: {
   text: string;
   /** @deprecated Prefer ayahNumber — kept for callers that still pass digit/bracket strings. */
@@ -195,20 +197,16 @@ export function QuranAyahArabic({
   fontSize: number;
   lineHeight: number;
   color: string;
+  /** End-ornament stroke/digit color; defaults to Arabic body color. */
+  numberColor?: string;
+  /** End-ornament fill; pass surface on dark pages. */
+  numberFillColor?: string;
 }) {
   const cleanedText = stripEmbeddedAyahMarkers(text);
   const rawPieces = splitPausePieces(cleanedText);
   const pieces = Platform.OS === 'ios' ? tightenPauseGaps(rawPieces) : rawPieces;
   const lift = PAUSE_LIFT[fontKey] ?? PAUSE_LIFT.indopak;
   const iosHeadroom = Platform.OS === 'ios' ? Math.round(fontSize * 0.18) : 0;
-  const textStyle: TextStyle = {
-    fontFamily,
-    color,
-    fontSize,
-    lineHeight,
-    paddingTop: iosHeadroom,
-    paddingBottom: Math.round(fontSize * 0.15),
-  };
 
   const digitsFromText = (() => {
     EMBEDDED_AYAH_MARKER_RE.lastIndex = 0;
@@ -224,6 +222,17 @@ export function QuranAyahArabic({
         ? extractAyahDigitString(marker)
         : digitsFromText;
 
+  const textStyle: TextStyle = {
+    fontFamily,
+    color,
+    fontSize,
+    lineHeight,
+    paddingTop: iosHeadroom,
+    paddingBottom: Math.round(fontSize * 0.15),
+  };
+
+  // Keep the circle outside <Text>: View-in-Text clips/misaligns on iOS.
+  // Sit it under the ayah on the reading-end side (visual left).
   return (
     <View style={{ width: '100%', alignSelf: 'stretch' }}>
       <QuranText
@@ -249,14 +258,26 @@ export function QuranAyahArabic({
             />
           ),
         )}
-        {digits ? (
-          <AyahNumberOrnamentSlot
+      </QuranText>
+      {digits ? (
+        <View
+          style={{
+            marginTop: Math.max(6, Math.round(fontSize * 0.14)),
+            marginBottom: Math.max(4, Math.round(fontSize * 0.08)),
+            width: '100%',
+            direction: 'ltr',
+            alignItems: 'flex-start',
+            paddingLeft: 2,
+          }}
+        >
+          <AyahNumberOrnament
             digits={digits}
             fontSize={fontSize}
-            color={color}
+            color={numberColor ?? color}
+            fillColor={numberFillColor}
           />
-        ) : null}
-      </QuranText>
+        </View>
+      ) : null}
     </View>
   );
 }

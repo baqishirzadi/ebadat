@@ -2,23 +2,23 @@
  * QuranGateway — three sacred doors under the date card.
  *
  * قرآنکریم | ترجمه | تفسیر, each behind an eight-point star medallion with a
- * hand-drawn Islamic glyph. Tapping a door sets the same reading mode the
- * Quran tab's glass segment uses, then opens that tab, so the surah list
- * lands already in the chosen mode.
+ * hand-drawn Islamic glyph. Tapping a door sets that reading mode and opens
+ * the shared last-read ayah in the reader (not the surah list).
  */
 
 import { router } from 'expo-router';
-import React, { memo } from 'react';
+import React, { memo, useCallback, useMemo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
 
 import { RtlText } from '@/components/ui/RtlText';
 import { RtlView } from '@/components/ui/RtlView';
 import { BorderRadius, Spacing, Typography } from '@/constants/theme';
-import { useApp } from '@/context/AppContext';
+import { useApp, useReadingPosition } from '@/context/AppContext';
 import type { QuranReadingMode } from '@/types/quran';
 import type { UiMessageKey } from '@/utils/i18n/catalog';
 import { useI18n } from '@/utils/i18n/useI18n';
+import { openQuranInMode, resolveResumeAyah } from '@/utils/quranOpen';
 
 const GOLD = '#d4af37';
 
@@ -152,79 +152,103 @@ const DOORS: {
 
 function QuranGatewayInner() {
   const { theme, state, setQuranReadingMode } = useApp();
-  const { t, isLatin } = useI18n();
+  const { position } = useReadingPosition();
+  const { t, n, isLatin } = useI18n();
   const activeMode: QuranReadingMode =
     state.preferences.quranReadingMode ?? (state.preferences.hifz16Line === false ? 'translation' : 'hifz15');
+  const resume = useMemo(() => resolveResumeAyah(position), [position]);
+  const resumeCaption = useMemo(
+    () => `${t('quran.search.surahLabel', { number: n(resume.surah) })} • ${t('quran.ayahLabel', { number: n(resume.ayah) })}`,
+    [n, resume.ayah, resume.surah, t],
+  );
 
-  const openDoor = (mode: QuranReadingMode) => {
-    setQuranReadingMode(mode);
-    router.push('/(tabs)/quran-tab' as never);
-  };
+  const openDoor = useCallback((mode: QuranReadingMode) => {
+    openQuranInMode({
+      router,
+      setQuranReadingMode,
+      mode,
+      position,
+    });
+  }, [position, setQuranReadingMode]);
 
   return (
-    <RtlView
-      testID="home-quran-gateway"
-      style={[
-        styles.card,
-        styles.shadow,
-        { backgroundColor: theme.card, borderColor: `${theme.bookmark}59`, shadowColor: theme.shadow },
-      ]}
-    >
-      {DOORS.map((door, index) => {
-        const active = activeMode === door.mode;
-        const { Glyph } = door;
-        return (
-          <React.Fragment key={door.mode}>
-            {index > 0 ? (
-              <View style={[styles.divider, { backgroundColor: `${theme.bookmark}38` }]} />
-            ) : null}
-            <Pressable
-              testID={door.testID}
-              accessibilityRole="button"
-              accessibilityLabel={t(door.labelKey)}
-              accessibilityState={{ selected: active }}
-              onPress={() => openDoor(door.mode)}
-              style={({ pressed }) => [styles.door, pressed && styles.doorPressed]}
-            >
-              <StarMedallion active={active} tint={theme.tint}>
-                <Glyph stroke={theme.tint} accent={theme.bookmark} />
-              </StarMedallion>
-              <RtlText
-                align="center"
-                wrap={false}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.8}
-                style={[
-                  styles.label,
-                  isLatin && styles.labelLatin,
-                  { color: active ? theme.tint : theme.text },
-                ]}
+    <View style={styles.wrap}>
+      <RtlView
+        testID="home-quran-gateway"
+        style={[
+          styles.card,
+          styles.shadow,
+          { backgroundColor: theme.card, borderColor: `${theme.bookmark}59`, shadowColor: theme.shadow },
+        ]}
+      >
+        {DOORS.map((door, index) => {
+          const active = activeMode === door.mode;
+          const { Glyph } = door;
+          return (
+            <React.Fragment key={door.mode}>
+              {index > 0 ? (
+                <View style={[styles.divider, { backgroundColor: `${theme.bookmark}38` }]} />
+              ) : null}
+              <Pressable
+                testID={door.testID}
+                accessibilityRole="button"
+                accessibilityLabel={`${t(door.labelKey)} — ${resumeCaption}`}
+                accessibilityState={{ selected: active }}
+                onPress={() => openDoor(door.mode)}
+                style={({ pressed }) => [styles.door, pressed && styles.doorPressed]}
               >
-                {t(door.labelKey)}
-              </RtlText>
-              <View
-                style={[
-                  styles.activeDot,
-                  { backgroundColor: active ? theme.bookmark : 'transparent' },
-                ]}
-              />
-            </Pressable>
-          </React.Fragment>
-        );
-      })}
-    </RtlView>
+                <StarMedallion active={active} tint={theme.tint}>
+                  <Glyph stroke={theme.tint} accent={theme.bookmark} />
+                </StarMedallion>
+                <RtlText
+                  align="center"
+                  wrap={false}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.8}
+                  style={[
+                    styles.label,
+                    isLatin && styles.labelLatin,
+                    { color: active ? theme.tint : theme.text },
+                  ]}
+                >
+                  {t(door.labelKey)}
+                </RtlText>
+                <View
+                  style={[
+                    styles.activeDot,
+                    { backgroundColor: active ? theme.bookmark : 'transparent' },
+                  ]}
+                />
+              </Pressable>
+            </React.Fragment>
+          );
+        })}
+      </RtlView>
+      <RtlText
+        testID="home-quran-gateway-resume"
+        align="center"
+        wrap={false}
+        numberOfLines={1}
+        style={[styles.resumeCaption, { color: theme.textSecondary }]}
+      >
+        {resumeCaption}
+      </RtlText>
+    </View>
   );
 }
 
 export const QuranGateway = memo(QuranGatewayInner);
 
 const styles = StyleSheet.create({
+  wrap: {
+    marginHorizontal: Spacing.md,
+    marginBottom: Spacing.sm,
+    gap: Spacing.xs,
+  },
   card: {
     flexDirection: 'row',
     alignItems: 'stretch',
-    marginHorizontal: Spacing.md,
-    marginBottom: Spacing.sm,
     borderWidth: 1,
     borderRadius: BorderRadius.xl,
     paddingVertical: Spacing.md,
@@ -267,5 +291,11 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
+  },
+  resumeCaption: {
+    fontFamily: 'Vazirmatn',
+    fontSize: Typography.ui.caption,
+    lineHeight: 18,
+    paddingHorizontal: Spacing.xs,
   },
 });

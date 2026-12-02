@@ -24,10 +24,14 @@ import { QuranNumberBadge } from './QuranNumberBadge';
 import { getUthmaniFont } from '@/hooks/useFonts';
 import { RtlView } from '@/components/ui/RtlView';
 import { normalizeArabicForSearch, normalizeDariForSearch, normalizePashtoForSearch } from '@/utils/quranSearchNormalize';
-import { findHifzJuzStartAyah, getHifzJuzPageRange, getHifzSurahStartPage } from '@/utils/hifz16';
+import {
+  findHifzJuzStartAyah,
+  getHifzJuzPageRange,
+  getHifzSurahStartPage,
+} from '@/utils/hifz16';
 import { SearchButton } from './SearchButton';
 import { JuzList } from './JuzList';
-import { forwardChevronName, rowStyle } from '@/utils/i18n/direction';
+import { directionStyle, forwardChevronName, rowStyle } from '@/utils/i18n/direction';
 import { useI18n } from '@/utils/i18n/useI18n';
 import {
   defaultTafsirSourceForLanguage,
@@ -35,6 +39,8 @@ import {
   isTafsirSourceId,
 } from '@/utils/tafsirCatalog';
 import type { UiMessageKey } from '@/utils/i18n/catalog';
+import type { AppLanguage, QuranReadingMode } from '@/types/quran';
+import { openQuranInMode } from '@/utils/quranOpen';
 
 const ITEM_HEIGHT = 108;
 const SEPARATOR_HEIGHT = Spacing.md;
@@ -155,17 +161,28 @@ function GlassSegment({
   tint,
   onTint,
   accent,
+  language,
+  matchLanguageDirection = false,
 }: {
   options: GlassOption[];
   tint: string;
   onTint: string;
   accent: string;
+  language: AppLanguage;
+  /** When true, chip order follows language direction like the home gateway. */
+  matchLanguageDirection?: boolean;
 }) {
   const activeFill = themeGlassFill(tint);
   return (
-    // Force LTR so chip order matches the reader (قرآنکریم | ترجمه | تفسیر)
-    // and I18nManager.forceRTL cannot reverse press targets vs labels.
-    <View style={styles.glassToggle} accessibilityRole="tablist">
+    // Reading-mode chips match QuranGateway (RTL → قرآنکریم on the start edge).
+    // Browse chips stay LTR so سوره | جزء stay stable under forceRTL.
+    <View
+      style={[
+        styles.glassToggle,
+        matchLanguageDirection ? directionStyle(language) : styles.glassToggleLtr,
+      ]}
+      accessibilityRole="tablist"
+    >
       {options.map((option) => (
         <View
           key={option.key}
@@ -338,23 +355,18 @@ export function SurahList() {
     router.push(`/quran/juz/${juzNumber}?mode=${readingMode}`);
   }, [hifz16Line, readingMode, router]);
 
-  const handleContinueReading = useCallback(() => {
-    if (position.surahNumber <= 0 || position.ayahNumber <= 0) {
-      return;
-    }
-
-    const jumpToken = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-    router.push({
-      pathname: '/quran/[surah]',
-      params: {
-        surah: String(position.surahNumber),
-        ayah: String(position.ayahNumber),
-        jump: 'continue',
-        jumpToken,
-        mode: readingMode,
-      },
+  /**
+   * Mode chips and the continue card share one resume path with the home
+   * gateway: set the reading mode, then open the last ayah in that mode.
+   */
+  const openLastRead = useCallback((mode: QuranReadingMode) => {
+    openQuranInMode({
+      router,
+      setQuranReadingMode,
+      mode,
+      position,
     });
-  }, [router, position.ayahNumber, position.surahNumber, readingMode]);
+  }, [position, router, setQuranReadingMode]);
 
   const handleBrowseModeChange = useCallback((mode: 'surah' | 'juz') => {
     setBrowseMode(mode);
@@ -395,7 +407,7 @@ export function SurahList() {
 
       {position.surahNumber > 0 && (
         <Pressable
-          onPress={handleContinueReading}
+          onPress={() => openLastRead(readingMode)}
           testID="quran-continue-reading"
           accessibilityRole="button"
           style={({ pressed }) => [
@@ -437,6 +449,8 @@ export function SurahList() {
         tint={theme.tint}
         onTint={theme.onTint}
         accent={theme.bookmark}
+        language={language}
+        matchLanguageDirection
         options={[
           {
             key: 'hifz16',
@@ -445,7 +459,7 @@ export function SurahList() {
             label: t('quran.reading.hifz16.chip'),
             a11y: t('quran.hifz16.hint'),
             testID: 'quran-reading-hifz16',
-            onPress: () => setQuranReadingMode('hifz15'),
+            onPress: () => openLastRead('hifz15'),
           },
           {
             key: 'translation',
@@ -454,7 +468,7 @@ export function SurahList() {
             label: t('quran.reading.translation'),
             a11y: t('quran.reading.translation'),
             testID: 'quran-reading-translation',
-            onPress: () => setQuranReadingMode('translation'),
+            onPress: () => openLastRead('translation'),
           },
           {
             key: 'tafsir',
@@ -465,7 +479,7 @@ export function SurahList() {
               ? `${tafsirSource.title} — ${tafsirSource.author}`
               : t(tafsirSubtitleKey),
             testID: 'quran-reading-tafsir',
-            onPress: () => setQuranReadingMode('tafsir'),
+            onPress: () => openLastRead('tafsir'),
           },
         ]}
       />
@@ -474,6 +488,7 @@ export function SurahList() {
         tint={theme.tint}
         onTint={theme.onTint}
         accent={theme.bookmark}
+        language={language}
         options={[
           {
             key: 'surah',
@@ -514,7 +529,6 @@ export function SurahList() {
       </View>
 
       <View testID="quran-list-heading" style={styles.listHeading} pointerEvents="none">
-        <View style={[styles.listHeadingDot, { backgroundColor: theme.bookmark }]} />
         <View style={[styles.listHeadingLine, { backgroundColor: `${theme.bookmark}66` }]} />
         <CenteredText style={styles.listHeadingText}>
           {browseMode === 'surah'
@@ -522,7 +536,6 @@ export function SurahList() {
             : `${t('quran.mode.juz')} • ${n(displayedJuzs.length)}`}
         </CenteredText>
         <View style={[styles.listHeadingLine, { backgroundColor: `${theme.bookmark}66` }]} />
-        <View style={[styles.listHeadingDot, { backgroundColor: theme.bookmark }]} />
       </View>
     </LinearGradient>
   );
@@ -624,23 +637,6 @@ const styles = StyleSheet.create({
     color: 'rgba(255,255,255,0.8)',
     marginTop: Spacing.xs,
     fontFamily: 'Vazirmatn',
-  },
-  headerMotif: {
-    marginTop: Spacing.sm,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.sm,
-  },
-  headerMotifLine: {
-    height: 1,
-    width: 56,
-    opacity: 0.8,
-  },
-  headerMotifDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
   },
   listHeading: {
     flexDirection: 'row',
@@ -756,7 +752,6 @@ const styles = StyleSheet.create({
   },
   glassToggle: {
     flexDirection: 'row',
-    direction: 'ltr',
     alignItems: 'center',
     marginHorizontal: Spacing.md,
     marginBottom: Spacing.sm,
@@ -766,6 +761,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.28)',
     backgroundColor: 'rgba(255,255,255,0.10)',
+  },
+  glassToggleLtr: {
+    direction: 'ltr',
   },
   glassButton: {
     flex: 1,

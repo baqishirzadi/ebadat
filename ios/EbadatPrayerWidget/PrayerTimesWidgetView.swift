@@ -261,46 +261,71 @@ struct PrayerTimesWidgetView: View {
     .widgetURL(URL(string: "ebadat:///(tabs)/jantari"))
   }
 
-  /// Keep the complete three-row layout inside WidgetKit's rounded medium
-  /// widget bounds, including the extra line height of the prayer chips.
-  private func homeScale(for height: CGFloat) -> CGFloat {
-    min(0.88, max(0.72, height / 194))
-  }
-
   @ViewBuilder
   private var homeMedium: some View {
     if let snapshot {
       GeometryReader { geo in
-        let s = homeScale(for: geo.size.height)
-        VStack(alignment: .center, spacing: 3 * s) {
-          LockedLine(text: headerTitle(snapshot), font: uiFontBold, size: 20 * s, color: accent, minimumScale: 0.6, glyphScale: pashtoGlyphScale)
+        // Title + date stay compact; the prayer row expands with maxHeight
+        // infinity so Vazirmatn still packs the old Nastaliq-sized green frame.
+        let padH: CGFloat = 8
+        let padV: CGFloat = 6
+        let bandGap: CGFloat = 4
+        let titleSize = min(20, max(15, geo.size.height * 0.12))
+        let dateSize = min(16, max(12, geo.size.height * 0.09))
 
-          HStack(spacing: 4) {
-            LockedLine(text: gregorianCell(snapshot), font: uiFontBold, size: 15 * s, color: .white.opacity(0.85), glyphScale: pashtoGlyphScale)
-            LockedLine(text: sunriseCell(snapshot), font: uiFontBold, size: 15 * s, color: accent, glyphScale: pashtoGlyphScale)
-            LockedLine(text: hijriPrimary ? solarCell(snapshot) : hijriCell(snapshot), font: uiFontBold, size: 15 * s, color: .white, glyphScale: pashtoGlyphScale)
+        VStack(alignment: .center, spacing: bandGap) {
+          LockedLine(
+            text: headerTitle(snapshot),
+            font: uiFontBold,
+            size: titleSize,
+            color: accent,
+            minimumScale: 0.6,
+            glyphScale: pashtoGlyphScale
+          )
+          .frame(maxWidth: .infinity)
+
+          HStack(alignment: .center, spacing: 4) {
+            LockedLine(
+              text: gregorianCell(snapshot),
+              font: uiFontBold,
+              size: dateSize,
+              color: .white.opacity(0.85),
+              glyphScale: pashtoGlyphScale
+            )
+            LockedLine(
+              text: sunriseCell(snapshot),
+              font: uiFontBold,
+              size: dateSize,
+              color: accent,
+              glyphScale: pashtoGlyphScale
+            )
+            LockedLine(
+              text: hijriPrimary ? solarCell(snapshot) : hijriCell(snapshot),
+              font: uiFontBold,
+              size: dateSize,
+              color: .white,
+              glyphScale: pashtoGlyphScale
+            )
           }
           .frame(maxWidth: .infinity)
 
-          HStack(spacing: 3 * s) {
+          HStack(alignment: .center, spacing: 3) {
             ForEach(snapshot.prayers, id: \.key) { prayer in
               PrayerChipView(
                 label: label(prayer),
                 time: prayerTime(prayer),
                 active: snapshot.currentPrayer == prayer.key,
                 boldFont: uiFontBold,
-                chipText: palette.chipText,
-                scale: s,
-                glyphScale: pashtoGlyphScale,
-                timeGlyphScale: 1.18
+                chipText: palette.chipText
               )
             }
           }
-          .padding(.horizontal, 7 * s)
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .padding(.horizontal, 2)
         }
-        .padding(.horizontal, 6 * s)
-        .padding(.vertical, 5 * s)
-        .frame(width: geo.size.width, height: geo.size.height, alignment: .center)
+        .padding(.horizontal, padH)
+        .padding(.vertical, padV)
+        .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
       }
       // Fajr, Gregorian and the title stay on the same edge in every language.
       .environment(\.layoutDirection, isLatin ? .leftToRight : .rightToLeft)
@@ -399,32 +424,35 @@ struct PrayerTimesWidgetView: View {
 
 }
 
-/// One text line whose box is always the height of the Dari Nastaliq
-/// reference at the same size; other fonts shrink to fit inside it.
+/// One text line whose box is always the height of the Vazirmatn
+/// reference at the same size; other glyphs shrink to fit inside it.
+/// The visible string is forced to the full cell width so short and long
+/// labels stay horizontally centered on the same baseline.
 private struct LockedLine: View {
   let text: String
   let font: String
   let size: CGFloat
   let color: Color
   var minimumScale: CGFloat = 0.6
-  /// Draws the glyphs larger inside the unchanged Nastaliq line box.
+  /// Draws the glyphs larger inside the unchanged reference line box.
   var glyphScale: CGFloat = 1
 
   var body: some View {
-    Text(referenceSample)
-      .font(.custom(referenceFont, size: size))
-      .lineLimit(1)
-      .hidden()
-      .frame(maxWidth: .infinity)
-      .overlay(
-        Text(text)
-          .font(.custom(font, size: size * glyphScale))
-          .foregroundColor(color)
-          .lineLimit(1)
-          .minimumScaleFactor(minimumScale)
-          .allowsTightening(true)
-          .multilineTextAlignment(.center)
-      )
+    ZStack {
+      Text(referenceSample)
+        .font(.custom(referenceFont, size: size))
+        .lineLimit(1)
+        .hidden()
+      Text(text)
+        .font(.custom(font, size: size * glyphScale))
+        .foregroundColor(color)
+        .lineLimit(1)
+        .minimumScaleFactor(minimumScale)
+        .allowsTightening(true)
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity, alignment: .center)
+    }
+    .frame(maxWidth: .infinity, alignment: .center)
   }
 }
 
@@ -474,35 +502,38 @@ private struct PrayerChipView: View {
   let active: Bool
   let boldFont: String
   let chipText: Color
-  var scale: CGFloat = 1
-  var glyphScale: CGFloat = 1
-  /// Draws the clock larger inside the same line box. Width overflow shrinks back.
-  var timeGlyphScale: CGFloat = 1
 
   private var tint: Color { chipText }
 
   var body: some View {
-    VStack(spacing: 0) {
-      LockedLine(
-        text: label,
-        font: boldFont,
-        size: 13 * scale,
-        color: active ? tint : .white,
-        minimumScale: 0.62,
-        glyphScale: glyphScale
-      )
-      LockedLine(
-        text: time,
-        font: boldFont,
-        size: 16 * scale,
-        color: active ? tint.opacity(0.85) : .white.opacity(0.85),
-        minimumScale: 0.7,
-        glyphScale: timeGlyphScale
-      )
+    GeometryReader { geo in
+      let labelSize = min(16, max(11, geo.size.height * 0.28))
+      let timeSize = min(20, max(13, geo.size.height * 0.34))
+      VStack(alignment: .center, spacing: 0) {
+        Text(label)
+          .font(.custom(boldFont, size: labelSize))
+          .foregroundColor(active ? tint : .white)
+          .lineLimit(1)
+          .minimumScaleFactor(0.62)
+          .allowsTightening(true)
+          .multilineTextAlignment(.center)
+          .frame(maxWidth: .infinity, alignment: .center)
+          .padding(.top, 5)
+        Spacer(minLength: 2)
+        Text(time)
+          .font(.custom(boldFont, size: timeSize))
+          .foregroundColor(active ? tint.opacity(0.85) : .white.opacity(0.85))
+          .lineLimit(1)
+          .minimumScaleFactor(0.7)
+          .allowsTightening(true)
+          .multilineTextAlignment(.center)
+          .frame(maxWidth: .infinity, alignment: .center)
+          .padding(.bottom, 5)
+      }
+      .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
     }
-    .frame(maxWidth: .infinity)
-    .padding(.horizontal, 2 * scale)
-    .padding(.vertical, 2 * scale)
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .padding(.horizontal, 1)
     .background(active ? Color.white : Color.white.opacity(0.12))
     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
   }

@@ -1,11 +1,10 @@
-import { MaterialIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import React, { useMemo } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { NaatHeaderOrnament } from '@/components/naat/NaatHeaderOrnament';
+import { TabHeaderMotif, TabHeaderOrnament } from '@/components/ui/TabHeaderDecor';
 import { RtlText } from '@/components/ui/RtlText';
 import { RtlView } from '@/components/ui/RtlView';
 import { BorderRadius, NAAT_GRADIENT, Spacing, Typography } from '@/constants/theme';
@@ -48,17 +47,11 @@ export function JantariHeader() {
           end={{ x: 1, y: 1 }}
           style={styles.gradient}
         >
-          <NaatHeaderOrnament color={theme.bookmark} />
-          <RtlView style={styles.titleRow}>
-            <View style={[styles.seal, { borderColor: `${theme.bookmark}80`, backgroundColor: `${theme.bookmark}1f` }]}>
-              <MaterialIcons name="calendar-month" size={22} color={theme.bookmark} />
-            </View>
-            <RtlText align="center" style={styles.title}>
-              {t('jantari.title')}
-            </RtlText>
-            <View style={styles.sealSpacer} />
-          </RtlView>
-          <View style={[styles.hadithDivider, { backgroundColor: `${theme.bookmark}55` }]} />
+          <TabHeaderOrnament color={theme.bookmark} />
+          <RtlText align="center" style={styles.title}>
+            {t('jantari.title')}
+          </RtlText>
+          <TabHeaderMotif color={theme.bookmark} icon="calendar-month" />
           <RtlView style={styles.hadithBlock}>
             <RtlText align="center" style={[styles.hadithLabel, { color: theme.bookmark }]}>
               {hadithLabel}
@@ -90,31 +83,10 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
     overflow: 'hidden',
   },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.sm,
-  },
-  seal: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sealSpacer: {
-    width: 40,
-  },
   title: {
     fontFamily: 'Vazirmatn-Bold',
     fontSize: Typography.ui.heading,
     color: '#fff',
-  },
-  hadithDivider: {
-    height: StyleSheet.hairlineWidth,
-    marginHorizontal: Spacing.lg,
   },
   hadithBlock: {
     justifyContent: 'center',

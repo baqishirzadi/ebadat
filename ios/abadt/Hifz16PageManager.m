@@ -1,6 +1,6 @@
 #import <React/RCTViewManager.h>
 
-@interface RCT_EXTERN_REMAP_MODULE(Hifz16PageView, Hifz16PageManager, RCTViewManager)
+@interface RCT_EXTERN_REMAP_MODULE(Hifz15PageView, Hifz16PageManager, RCTViewManager)
 RCT_EXPORT_VIEW_PROPERTY(pageJson, NSString)
 RCT_EXPORT_VIEW_PROPERTY(fontFamily, NSString)
 RCT_EXPORT_VIEW_PROPERTY(bodyScale, NSNumber)

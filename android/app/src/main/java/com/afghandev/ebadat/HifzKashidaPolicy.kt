@@ -32,25 +32,33 @@ internal object HifzKashidaPolicy {
     '\u06CC', // farsi yeh used by the Indo-Pak source
   )
 
+  /**
+   * Letters that never join to the letter after them and that no carrier may
+   * stretch toward (iOS `cannotJoinScalars`): alefs, dal/thal, reh/zain, waw, hamza, teh marbuta.
+   */
+  private val cannotJoin = setOf(
+    '\u0627', '\u0623', '\u0625', '\u0622', '\u0671',
+    '\u062F', '\u0630', '\u0631', '\u0632', '\u0648',
+    '\u0624', '\u0621', '\u0629',
+  )
+
   /** Arabic letters that can receive a connection from the preceding logical letter. */
   private val joinsFromPrevious = setOf(
-    '\u0622', '\u0623', '\u0624', '\u0625', '\u0627', '\u0629',
     '\u0628', '\u062A', '\u062B', '\u062C', '\u062D', '\u062E',
-    '\u0626', '\u062F', '\u0630', '\u0631', '\u0632', '\u0633',
-    '\u0634', '\u0635', '\u0636', '\u0637', '\u0638', '\u0639',
-    '\u063A', '\u0641', '\u0642', '\u0643', '\u0644', '\u0645',
-    '\u0646', '\u0647', '\u0648', '\u0649', '\u064A', '\u06CC',
-    '\u0671',
-  )
+    '\u0626', '\u0633', '\u0634', '\u0635', '\u0636', '\u0637',
+    '\u0638', '\u0639', '\u063A', '\u0641', '\u0642', '\u0643',
+    '\u0644', '\u0645', '\u0646', '\u0647', '\u0649', '\u064A',
+    '\u06CC',
+  ).filterNot { it in cannotJoin }.toSet()
 
   private val alefs = setOf('\u0622', '\u0623', '\u0625', '\u0627', '\u0671')
 
   internal data class Slot(val insertAt: Int, val wordStart: Int, val score: Float)
 
   /** One join per word, the most central eligible carrier. */
-  fun slots(text: String): List<Slot> {
+  fun slots(text: String, pauseAnchors: List<Int> = emptyList()): List<Slot> {
     val bestByWord = linkedMapOf<Int, Slot>()
-    for (slot in allJoins(text)) {
+    for (slot in allJoins(text, pauseAnchors)) {
       val current = bestByWord[slot.wordStart]
       if (current == null || slot.score > current.score) bestByWord[slot.wordStart] = slot
     }
@@ -62,11 +70,16 @@ internal object HifzKashidaPolicy {
    * the others. A madda that would meet a later shadda or madda keeps one
    * tatweel on the join between them even when count is 0.
    */
-  fun apply(text: String, count: Int, maxPerWord: Int = MAX_PER_WORD): String {
+  fun apply(
+    text: String,
+    count: Int,
+    maxPerWord: Int = MAX_PER_WORD,
+    pauseAnchors: List<Int> = emptyList(),
+  ): String {
     if (text.isEmpty()) return text
     val cap = maxPerWord.coerceIn(1, 12)
-    val wordSlots = slots(text)
-    val required = requiredInserts(text)
+    val wordSlots = slots(text, pauseAnchors)
+    val required = requiredInserts(text, pauseAnchors)
     if (wordSlots.isEmpty() && required.isEmpty()) return text
 
     val selected = linkedMapOf<Int, Slot>()
@@ -112,14 +125,14 @@ internal object HifzKashidaPolicy {
   }
 
   /** Every valid join, including more than one inside a single word. */
-  private fun allJoins(text: String): List<Slot> {
+  private fun allJoins(text: String, pauseAnchors: List<Int> = emptyList()): List<Slot> {
     if (text.length < 2) return emptyList()
     val joins = mutableListOf<Slot>()
     var index = 0
     while (index < text.length) {
       val codePoint = text.codePointAt(index)
       val charCount = Character.charCount(codePoint)
-      if (codePoint.toChar() !in carriers || isAllahWord(text, index)) {
+      if (codePoint.toChar() !in carriers || codePoint.toChar() in cannotJoin || isAllahWord(text, index)) {
         index += charCount
         continue
       }
@@ -133,8 +146,11 @@ internal object HifzKashidaPolicy {
       val nextChar = nextCodePoint.toChar()
       if (
         nextCodePoint != TATWEEL.code &&
+        nextChar !in cannotJoin &&
         nextChar in joinsFromPrevious &&
-        !(codePoint.toChar() == '\u0644' && nextChar in alefs)
+        !(codePoint.toChar() == '\u0644' && nextChar in alefs) &&
+        // A lifted pause sits between these two letters: no tatweel may split them.
+        pauseAnchors.none { it > index && it <= nextOffset }
       ) {
         val wordStart = findWordStart(text, index)
         if (!isAllahWord(text, wordStart)) {
@@ -155,10 +171,10 @@ internal object HifzKashidaPolicy {
    * One tatweel on the first join between a madda and a shadda or madda on
    * one of the next two letters. That is what separates الف from م in الم.
    */
-  private fun requiredInserts(text: String): Map<Int, Int> {
+  private fun requiredInserts(text: String, pauseAnchors: List<Int> = emptyList()): Map<Int, Int> {
     val bases = letterBases(text)
     if (bases.size < 2) return emptyMap()
-    val joins = allJoins(text)
+    val joins = allJoins(text, pauseAnchors)
     if (joins.isEmpty()) return emptyMap()
     val result = linkedMapOf<Int, Int>()
     for (index in bases.indices) {

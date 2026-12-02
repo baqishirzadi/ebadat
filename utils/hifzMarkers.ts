@@ -114,13 +114,17 @@ function isTerminalMarker(
   return last.page === page && last.line === line && last.occurrenceOnLine === occurrenceOnLine;
 }
 
-/** Walk back from `index` over spaces/tatweel and collect a trailing pause cluster. */
+function isDecorativeStopMark(cp: number): boolean {
+  return cp >= 0x06ea && cp <= 0x06ed;
+}
+
+/** Walk back from `index` over spaces/tatweel/decorative dots and collect a trailing pause cluster. */
 function takeTrailingPauseCluster(text: string, index: number): { marks: number[]; cut: number } {
   let i = index;
   while (i > 0) {
     const cp = text.codePointAt(i - 1)!;
     const len = cp > 0xffff ? 2 : 1;
-    if (cp === 0x20 || cp === 0xa0 || cp === 0x0640) {
+    if (cp === 0x20 || cp === 0xa0 || cp === 0x0640 || isDecorativeStopMark(cp)) {
       i -= len;
       continue;
     }
@@ -130,6 +134,10 @@ function takeTrailingPauseCluster(text: string, index: number): { marks: number[
   while (i > 0) {
     const cp = text.codePointAt(i - 1)!;
     const len = cp > 0xffff ? 2 : 1;
+    if (isDecorativeStopMark(cp)) {
+      i -= len;
+      continue;
+    }
     if (!PAUSE_CODEPOINTS.has(cp)) break;
     marks.unshift(cp);
     i -= len;

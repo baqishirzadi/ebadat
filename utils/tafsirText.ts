@@ -2,6 +2,47 @@
  * Presentation helpers for tafsir commentary paragraphs.
  */
 
+/** ﷺ ﷻ and Unicode 14 honorific ligatures (FD40–FD4F); legacy ticks kept for safety. */
+const HONORIFIC_CHAR_RE = /[\uFDFA\uFDFB\uFD40-\uFD4F\u0610-\u0613]/u;
+
+const LEGACY_HONORIFIC_TO_LIGATURE: Record<string, string> = {
+  '\u0610': '\uFDFA', // sallallah annotation → ﷺ
+  '\u0611': '\uFD47', // alayhis annotation → FD47
+  '\u0612': '\uFD40', // rahimah annotation → FD40
+  '\u0613': '\uFD41', // radi annotation → FD41
+};
+
+export type TafsirHonorificPiece = {
+  kind: 'text' | 'honorific';
+  value: string;
+};
+
+/** Split commentary into plain text and honorific ligature runs. */
+export function splitTafsirHonorifics(text: string): TafsirHonorificPiece[] {
+  const raw = String(text ?? '');
+  if (!raw) return [{ kind: 'text', value: '' }];
+
+  const pieces: TafsirHonorificPiece[] = [];
+  let last = 0;
+  HONORIFIC_CHAR_RE.lastIndex = 0;
+  for (const match of raw.matchAll(new RegExp(HONORIFIC_CHAR_RE.source, 'gu'))) {
+    const index = match.index ?? 0;
+    if (index > last) {
+      pieces.push({ kind: 'text', value: raw.slice(last, index) });
+    }
+    const glyph = match[0];
+    pieces.push({
+      kind: 'honorific',
+      value: LEGACY_HONORIFIC_TO_LIGATURE[glyph] ?? glyph,
+    });
+    last = index + glyph.length;
+  }
+  if (last < raw.length) {
+    pieces.push({ kind: 'text', value: raw.slice(last) });
+  }
+  return pieces.length > 0 ? pieces : [{ kind: 'text', value: raw }];
+}
+
 /**
  * Structural Anwar labels that should render bold before the colon.
  * Optional «آن» covers forms like «وجه تسمیه آن:» / «فضیلت آن:».

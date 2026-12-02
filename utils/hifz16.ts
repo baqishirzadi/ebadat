@@ -7,7 +7,7 @@ import hifzMeta from '@/data/hifz15-meta.json';
 import hifzPages from '@/data/hifz15-pages.json';
 import hifzStructure from '@/data/hifz15-structure.json';
 import { getSurah } from '@/data/surahNames';
-import { splitAyahSpans, visibleLength } from '@/utils/hifzKashida';
+import { parseAyahMarkerDigits, splitAyahSpans, visibleLength } from '@/utils/hifzKashida';
 import {
   indexHifzMarkerEnds,
   prepareHifzAyahLineForDraw,
@@ -69,7 +69,43 @@ export type HifzMarginMark =
       line: number;
       label: string;
       meaning: 'quarter' | 'half' | 'three-quarters';
+    }
+  | {
+      kind: 'sajdah';
+      line: number;
+      /** Sequential Indo-Pak sajdah index 1…15. */
+      index: number;
+      label: string;
+    }
+  | {
+      kind: 'muanaqa';
+      line: number;
+      label: string;
     };
+
+/** Canonical 15 sajdah loci (Indo-Pak / both Hajj sajdahs). */
+export const HIFZ_SAJDAH_LOCI: ReadonlyArray<{ surah: number; ayah: number; index: number }> = [
+  { surah: 7, ayah: 206, index: 1 },
+  { surah: 13, ayah: 15, index: 2 },
+  { surah: 16, ayah: 50, index: 3 },
+  { surah: 17, ayah: 109, index: 4 },
+  { surah: 19, ayah: 58, index: 5 },
+  { surah: 22, ayah: 18, index: 6 },
+  { surah: 22, ayah: 77, index: 7 },
+  { surah: 25, ayah: 60, index: 8 },
+  { surah: 27, ayah: 26, index: 9 },
+  { surah: 32, ayah: 15, index: 10 },
+  { surah: 38, ayah: 24, index: 11 },
+  { surah: 41, ayah: 38, index: 12 },
+  { surah: 53, ayah: 62, index: 13 },
+  { surah: 84, ayah: 21, index: 14 },
+  { surah: 96, ayah: 19, index: 15 },
+];
+
+const SAJDAH_MARK = '\u06E9';
+/** Decorative empty-centre / stop dots that must not remain in the body run. */
+const DECORATIVE_STOP_RE = /[\u06EA-\u06ED]/g;
+const AYAH_MARKER_INJECT_RE = /﴿([٠-٩۰-۹0-9]+)﴾/gu;
 
 /** Surah-start notes drawn inside the heading band (native + RN). */
 export type HifzSurahHeadingMeta = {
@@ -133,6 +169,45 @@ const juzPageRanges = new Map<number, { start: number; end: number }>();
 
 function ayahKey(surahNumber: number, ayahNumber: number): string {
   return `${surahNumber}:${ayahNumber}`;
+}
+
+const SAJDAH_BY_AYAH = new Map(
+  HIFZ_SAJDAH_LOCI.map((locus) => [ayahKey(locus.surah, locus.ayah), locus]),
+);
+
+/** Inject U+06E9 before the terminal ﴿n﴾ of a sajdah ayah; strip decorative 06EA–06ED. */
+function injectSajdahAndStripDecorative(
+  text: string,
+  surah: number | undefined,
+  page: number,
+  lineNumber: number,
+): string {
+  let out = text.replace(DECORATIVE_STOP_RE, '');
+  if (surah == null || !out.includes('﴿')) return out;
+  AYAH_MARKER_INJECT_RE.lastIndex = 0;
+  const matches = [...out.matchAll(AYAH_MARKER_INJECT_RE)];
+  if (matches.length === 0) return out;
+  // Work right-to-left so earlier splice offsets stay valid.
+  for (let i = matches.length - 1; i >= 0; i -= 1) {
+    const match = matches[i];
+    const ayah = parseAyahMarkerDigits(match[1]);
+    if (ayah < 1) continue;
+    const locus = SAJDAH_BY_AYAH.get(ayahKey(surah, ayah));
+    if (!locus) continue;
+    // Only the last page that carries this ayah gets the mark.
+    const pages = pagesByAyah.get(ayahKey(surah, ayah)) ?? [];
+    if (pages.at(-1) !== page) continue;
+    const start = match.index ?? 0;
+    if (out.slice(Math.max(0, start - 2), start).includes(SAJDAH_MARK)) continue;
+    // Last marker for this ayah on the line (terminal after wrap stripping).
+    const laterSame = matches
+      .slice(i + 1)
+      .some((m) => parseAyahMarkerDigits(m[1]) === ayah);
+    if (laterSame) continue;
+    void lineNumber;
+    out = `${out.slice(0, start)}${SAJDAH_MARK}${out.slice(start)}`;
+  }
+  return out;
 }
 
 for (const page of payload.pages) {
@@ -389,10 +464,17 @@ export function marginMarksForPage(page: HifzPage): HifzMarginMark[] {
   const marks: HifzMarginMark[] = [];
   const seenRuku = new Set<number>();
   const seenRub = new Set<number>();
+  const seenSajdah = new Set<number>();
+  const seenMuanaqaLines = new Set<number>();
 
   for (const line of page.lines) {
     if (line.type !== 'ayah' || line.surahNumber == null || line.ayahStart == null || line.ayahEnd == null) {
       continue;
+    }
+    // Muʿānaqa margin note once per line that carries U+06DB.
+    if (line.text?.includes('\u06DB') && !seenMuanaqaLines.has(line.line)) {
+      seenMuanaqaLines.add(line.line);
+      marks.push({ kind: 'muanaqa', line: line.line, label: 'معانقة' });
     }
     for (let ayah = line.ayahStart; ayah <= line.ayahEnd; ayah += 1) {
       const key = ayahKey(line.surahNumber, ayah);
@@ -424,10 +506,40 @@ export function marginMarksForPage(page: HifzPage): HifzMarginMark[] {
           });
         }
       }
+      const sajdah = SAJDAH_BY_AYAH.get(key);
+      if (sajdah && !seenSajdah.has(sajdah.index)) {
+        const pages = listHifzPagesForAyah(sajdah.surah, sajdah.ayah);
+        if (pages.at(-1) === page.page) {
+          const anchor = lastLineForAyah(page, sajdah.surah, sajdah.ayah);
+          if (anchor) {
+            seenSajdah.add(sajdah.index);
+            marks.push({
+              kind: 'sajdah',
+              line: anchor.line,
+              index: sajdah.index,
+              label: 'سجدة',
+            });
+          }
+        }
+      }
     }
   }
 
-  return marks.sort((a, b) => a.line - b.line || (a.kind === 'ruku' ? -1 : 1));
+  const kindRank = (kind: HifzMarginMark['kind']): number => {
+    switch (kind) {
+      case 'ruku':
+        return 0;
+      case 'sajdah':
+        return 1;
+      case 'muanaqa':
+        return 2;
+      case 'rub':
+        return 3;
+      default:
+        return 4;
+    }
+  };
+  return marks.sort((a, b) => a.line - b.line || kindRank(a.kind) - kindRank(b.kind));
 }
 
 function surahHeadingMeta(surah: number): HifzSurahHeadingMeta {
@@ -469,7 +581,13 @@ export function toHifzDisplayPage(page: HifzPage): HifzDisplayPage {
     if (line.type !== 'ayah' || !line.text) return line;
     const prepared = prepareHifzAyahLineForDraw(line, page.page);
     deferred.push(...prepared.deferredCircleWaqf);
-    return { ...line, text: prepared.text };
+    const text = injectSajdahAndStripDecorative(
+      prepared.text,
+      line.surahNumber,
+      page.page,
+      line.line,
+    );
+    return { ...line, text };
   });
   return {
     ...page,

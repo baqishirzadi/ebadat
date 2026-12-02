@@ -139,14 +139,18 @@ if (!iosView.includes('opening && line.type == "ayah"')) {
   fail('iOS opening pages must justify ayahs edge-to-edge');
 }
 const androidView = fs.readFileSync(
-  path.join(ROOT, 'android', 'app', 'src', 'main', 'java', 'com', 'afghandev', 'ebadat', 'Hifz16PageView.kt'),
+  path.join(ROOT, 'android', 'app', 'src', 'main', 'java', 'com', 'afghandev', 'ebadat', 'Hifz15PageView.kt'),
   'utf8',
 );
 if (!iosView.includes('marksGutter: CGFloat = 26')) {
   fail('iOS Hifz16PageView missing outer marksGutter=26 (wider Quran frame)');
 }
-if (!iosView.includes('onCircle ? 0.50 : 0.52') || !iosView.includes('let gap: CGFloat = 2.2')) {
-  fail('iOS pause columns should use measured ≥2.2pt gaps and compact scales');
+if (
+  !iosView.includes('hasWaqfStack ? 2.4 : 2.2')
+  || !iosView.includes('midAyahPreferredScale')
+  || !iosView.includes('circleWaqfPreferredScale')
+) {
+  fail('iOS pause columns should use ≥2.2pt gaps and preferred pause scales');
 }
 if (!iosView.includes('func orderedPauseLabels') || !iosView.includes('func placePauseColumns')) {
   fail('iOS must order short then long pause labels and place before draw');
@@ -181,7 +185,7 @@ if (!iosView.includes('func placeRukuAinAboveCircles') || !iosView.includes('end
 if (!iosView.includes('func paintedOrnamentTop') || !iosView.includes('paintedOrnamentTop(run:')) {
   fail('iOS waqf/circle ع must use paintedOrnamentTop matching drawAyahOrnaments');
 }
-if (!iosView.includes('let scale: CGFloat = 0.28') || !iosView.includes('if inkBottom - height < rowTop + 1 { continue }')) {
+if (!iosView.includes('let scale: CGFloat = 0.28') || !iosView.includes('if inkBottom - height < rowTop - 6 { continue }')) {
   fail('iOS circle ع should be ~0.28×body and skip when there is no room');
 }
 if (!fs.readFileSync(path.join(ROOT, 'utils', 'hifz16.ts'), 'utf8').includes('endAyah: ruku.endAyah')) {
@@ -189,6 +193,12 @@ if (!fs.readFileSync(path.join(ROOT, 'utils', 'hifz16.ts'), 'utf8').includes('en
 }
 if (!iosView.includes('case 0x06D9: return "لا"') || !iosView.includes('case 0x06E9: return "سجدة"')) {
   fail('iOS missing pause labels for لا / سجدة');
+}
+if (!iosView.includes('Single-row header: الجزء left | page center | surah right') || !iosView.includes('forceFillCap')) {
+  fail('iOS header must be juz|page|surah and ayah forceFill must use forceFillCap');
+}
+if (!iosView.includes('drawSajdahMarginMark') || !iosView.includes('isDecorativeStopMark')) {
+  fail('iOS must draw sajdah margin notes and skip decorative stop marks');
 }
 if (!iosView.includes('surahHeadings')) {
   fail('iOS must parse surahHeadings for Makki/Madani');
@@ -198,6 +208,12 @@ if (!iosView.includes('drawOpeningPlaque(line:') || !iosView.includes('آيات�
 }
 if (!iosView.includes('func spanInkBounds') || !iosView.includes('alpha: 0.55')) {
   fail('iOS playback highlight must use span ink bounds (not a full-row band)');
+}
+if (!iosView.includes('highlights.append(visual)') || !iosView.includes('previous.union(visual)')) {
+  fail('iOS playback highlight must merge adjacent same-row spans');
+}
+if (!iosView.includes('ink.insetBy(dx: -7, dy: -4.5)') || !iosView.includes('rowH * 0.20')) {
+  fail('iOS playback highlight must keep taller/side pad so ayah ends are not flush');
 }
 if (!iosView.includes('func surahSideSlots') || !iosView.includes('func drawSurahCenterContent')) {
   fail('iOS surah banner must use measured side slots and a clipped center');
@@ -238,14 +254,45 @@ if (!iosView.includes('leftOuterPad: CGFloat = 2') || !iosView.includes('rightOu
   }
   console.log(`[verify:hifz15] pause→ayah glue cases: ${glueCases}`);
 }
-if (!androidView.includes('marksGutterDp = 36f') || !androidView.includes('val preferred = 0.85f')) {
-  fail('Android Hifz16PageView missing marksGutterDp=36 or pause preferred=0.85');
+if (!androidView.includes('marksGutterDp = 26f') || !androidView.includes('midAyahPreferredScale')) {
+  fail('Android Hifz15PageView missing marksGutterDp=26 or iOS-scale midAyahPreferredScale');
 }
-if (!androidView.includes('val floor = 0.60f')) {
-  fail('Android pause scale floor should be 0.60');
+if (!androidView.includes('circleWaqf') || !androidView.includes('placeDeferredCircleWaqf') || !androidView.includes('placeRukuAinAboveCircles')) {
+  fail('Android must parse/draw circleWaqf and ruku ع on circles');
+}
+if (!androidView.includes('المنزل') || !androidView.includes('fun manzilNumber') || !androidView.includes('headerSurah')) {
+  fail('Android must draw المنزل via headerSurah / manzilNumber');
+}
+if (!androidView.includes('stretchPrepared') || !androidView.includes('prepareAyahLine(line.text)')) {
+  fail('Android must lift pauses before stretch (prepare then stretchPrepared)');
+}
+if (
+  !androidView.includes('drawBaseline: Float')
+  || !androidView.includes('drawBaseline + ink.top')
+  || !androidView.includes('drawBaseline + ink.bottom')
+) {
+  fail('Android playback highlight must align Y to drawBaseline + ink bounds');
+}
+if (androidView.includes('top + drop,\n') && androidView.includes('visualBottom,')) {
+  fail('Android playback highlight must not use row top+opticalDrop for Y');
+}
+if (
+  !androidView.includes('val side = 7f * density')
+  || !androidView.includes('val vPad = 4.5f * density')
+) {
+  fail('Android playback highlight must keep taller/side pad so ayah ends are not flush');
+}
+if (!androidView.includes('fun pauseFloorScale') || !androidView.includes('0.28f')) {
+  fail('Android pause floor should follow iOS (~0.24–0.28)');
 }
 if (!androidView.includes('0x06D9 -> "لا"') || !androidView.includes('0x06E9 -> "سجدة"')) {
   fail('Android missing pause labels for لا / سجدة');
+}
+if (!androidView.includes('Header: الجزء left | page center | surah right')) {
+  fail('Android header must be juz|page|surah');
+}
+if (!androidView.includes('drawMuanaqaDots') || !androidView.includes('drawSideNoteMark')) {
+  fail('Android must paint muanaqa dots and sajdah/muanaqa side notes');
 }
 if (!androidView.includes('surahHeadings')) {
   fail('Android must parse surahHeadings for Makki/Madani');
@@ -262,6 +309,13 @@ if (!rnView.includes('fontSize * 0.85') || !rnView.includes('fontSize * 0.6')) {
 }
 if (!rnView.includes("return 'لا'") || !rnView.includes("return 'سجدة'")) {
   fail('RN missing pause labels for لا / سجدة');
+}
+if (!rnView.includes('metaSurahRight') || !rnView.includes('MuanaqaDots') || !rnView.includes("mark.kind === 'sajdah'")) {
+  fail('RN must use surah-right header thirds, MuanaqaDots, and sajdah margin notes');
+}
+const hifz16 = fs.readFileSync(path.join(ROOT, 'utils', 'hifz16.ts'), 'utf8');
+if (!hifz16.includes('HIFZ_SAJDAH_LOCI') || !hifz16.includes("kind: 'muanaqa'")) {
+  fail('hifz16 must define sajdah loci and muanaqa margin marks');
 }
 if (!rnView.includes('surahHeaderSideNote')) {
   fail('RN surah header should show Makki/Madani side notes');

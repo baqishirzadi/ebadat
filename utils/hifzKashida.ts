@@ -60,8 +60,8 @@ const PREFERRED_STRETCH = new Set([
 
 /** Spread stretch across many joins so a full line does not become one long bar. */
 export const MAX_STRETCH_LETTERS = 40;
-/** Up to four short tatweels on a join. Spread evenly, never a hairline bar. */
-export const MAX_TATWEEL_PER_LETTER = 4;
+/** Up to six short tatweels on a join so non-final lines meet the right edge. */
+export const MAX_TATWEEL_PER_LETTER = 6;
 
 export type HifzFaceMetrics = {
   /** Tatweels allowed on the one chosen join of a word. */
@@ -85,7 +85,7 @@ export type HifzFaceMetrics = {
  */
 export const HIFZ_FACE_METRICS: Record<'indopak', HifzFaceMetrics> = {
   indopak: {
-    maxTatweelPerLetter: 4,
+    maxTatweelPerLetter: 6,
     kashidaAdvanceRatio: 0.185,
     charWidthRatio: 0.52,
     pageCharWidthRatio: 0.59,
@@ -357,19 +357,21 @@ export type MushafPiece =
  */
 export function splitPausePieces(text: string): MushafPiece[] {
   if (!text) return [];
+  // Drop empty-centre companions so ط / pause labels are not crowded (e.g. ؕ۫).
+  const cleaned = text.replace(/[\u06EA-\u06ED]/g, '');
   const pieces: MushafPiece[] = [];
   const cluster = /[\u0614\u0615\u06D6-\u06DC\u06E9]+/g;
   let last = 0;
   let match: RegExpExecArray | null;
-  while ((match = cluster.exec(text)) != null) {
+  while ((match = cluster.exec(cleaned)) != null) {
     if (match.index > last) {
-      pieces.push({ kind: 'text', text: text.slice(last, match.index) });
+      pieces.push({ kind: 'text', text: cleaned.slice(last, match.index) });
     }
     pieces.push({ kind: 'pause', marks: match[0] });
     last = match.index + match[0].length;
   }
-  if (last < text.length) pieces.push({ kind: 'text', text: text.slice(last) });
-  if (pieces.length === 0) pieces.push({ kind: 'text', text });
+  if (last < cleaned.length) pieces.push({ kind: 'text', text: cleaned.slice(last) });
+  if (pieces.length === 0) pieces.push({ kind: 'text', text: cleaned });
   return pieces;
 }
 

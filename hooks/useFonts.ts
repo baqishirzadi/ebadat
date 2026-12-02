@@ -45,6 +45,15 @@ export function getArabicFontFamily(): string {
   return DariFonts.vazirmatn.name;
 }
 
+/**
+ * Presentation-form honorific ligatures (ﷺ ﷻ U+FD40–FD4F).
+ * Scheherazade New covers the full set; Vazirmatn does not.
+ * Loaded via expo-font under these aliases in TafsirView.
+ */
+export function getHonorificFontFamily(): string {
+  return Platform.OS === 'ios' ? 'Scheherazade New' : 'ScheherazadeNew';
+}
+
 export function getArabicBoldFontFamily(): string {
   return DariFonts.vazirmatn.boldName;
 }

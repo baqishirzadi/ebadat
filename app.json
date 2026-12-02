@@ -190,7 +190,8 @@
           "fonts": [
             "./assets/fonts/IndopakNastaleeq-QUL.ttf",
             "./assets/fonts/Vazirmatn-Regular.ttf",
-            "./assets/fonts/Vazirmatn-Bold.ttf"
+            "./assets/fonts/Vazirmatn-Bold.ttf",
+            "./assets/fonts/ScheherazadeNew-Regular.ttf"
           ],
           "android": {
             "fonts": [
@@ -218,6 +219,15 @@
                   {
                     "path": "./assets/fonts/Vazirmatn-Bold.ttf",
                     "weight": 700
+                  }
+                ]
+              },
+              {
+                "fontFamily": "ScheherazadeNew",
+                "fontDefinitions": [
+                  {
+                    "path": "./assets/fonts/ScheherazadeNew-Regular.ttf",
+                    "weight": 400
                   }
                 ]
               }

@@ -176,8 +176,19 @@ for (const relative of wiringFiles) {
   const full = path.join(ROOT, relative);
   if (!fs.existsSync(full)) fail(`missing ${relative}`);
   const source = fs.readFileSync(full, 'utf8');
-  if (relative.endsWith('[surah].tsx') && !source.includes('TafsirView')) {
-    fail('reader screen does not mount TafsirView');
+  if (relative.endsWith('[surah].tsx')) {
+    if (!source.includes('TafsirView')) {
+      fail('reader screen does not mount TafsirView');
+    }
+    if (!source.includes('forcedScrollTarget') || !source.includes('setForcedScrollTarget')) {
+      fail('reader must keep forcedScrollTarget for tafsir/translation mode switches');
+    }
+    if (!source.includes('scrollSurahNumber') || !source.includes('scrollInitialAyah')) {
+      fail('reader must mount tafsir/translation from forced scroll target while params settle');
+    }
+    if (!source.includes('audioOnSurah')) {
+      fail('openTafsirForAyah must preserve playback UI for any active ayah in the surah');
+    }
   }
   if (relative.endsWith('AppContext.tsx') && !source.includes('quranReadingMode')) {
     fail('AppContext missing quranReadingMode');
@@ -188,6 +199,9 @@ for (const relative of wiringFiles) {
   if (relative.endsWith('TafsirView.tsx')) {
     if (source.includes('tafsirDownloadService') || source.includes('downloadTafsirSurah')) {
       fail('TafsirView must not depend on remote tafsir downloads');
+    }
+    if (!source.includes('openSeedPlayingRef') || !source.includes('requestFollowAyah')) {
+      fail('TafsirView must seed open-target vs playing ayah and retry follow scrolls');
     }
   }
   if (relative.endsWith('tafsirCatalog.ts')) {

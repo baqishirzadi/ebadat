@@ -18,7 +18,7 @@ import {
   MoreHubTile,
   MoreSectionTitle,
 } from '@/components/more';
-import { NaatHeaderOrnament } from '@/components/naat/NaatHeaderOrnament';
+import { TabHeaderMotif, TabHeaderOrnament } from '@/components/ui/TabHeaderDecor';
 import { BorderRadius, NAAT_GRADIENT, Spacing, Typography } from '@/constants/theme';
 import { useApp } from '@/context/AppContext';
 import { useDiyanetHijriDate } from '@/hooks/useDiyanetHijri';
@@ -273,16 +273,10 @@ export default function MoreScreen() {
           style={[styles.header, { paddingTop: insets.top + 12 }]}
           pointerEvents="none"
         >
-          <NaatHeaderOrnament color={theme.bookmark} />
+          <TabHeaderOrnament color={theme.bookmark} />
           <CenteredText style={styles.headerTitle}>{t('more.title')}</CenteredText>
           <CenteredText style={styles.headerSubtitle}>{t('more.subtitle')}</CenteredText>
-          <View style={styles.headerMotif}>
-            <View style={[styles.headerMotifDot, { backgroundColor: theme.bookmark }]} />
-            <View style={[styles.headerMotifLine, { backgroundColor: theme.bookmark }]} />
-            <MaterialIcons name="auto-awesome" size={16} color={theme.bookmark} />
-            <View style={[styles.headerMotifLine, { backgroundColor: theme.bookmark }]} />
-            <View style={[styles.headerMotifDot, { backgroundColor: theme.bookmark }]} />
-          </View>
+          <TabHeaderMotif color={theme.bookmark} icon="apps" />
         </LinearGradient>
 
         <View style={[styles.heroCard, { backgroundColor: theme.card, borderColor: `${theme.bookmark}55`, shadowColor: theme.shadow }]}>
@@ -584,23 +578,6 @@ const styles = StyleSheet.create({
     color: 'rgba(255,255,255,0.88)',
     marginTop: Spacing.sm,
     lineHeight: 26,
-  },
-  headerMotif: {
-    marginTop: Spacing.md,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.sm,
-  },
-  headerMotifLine: {
-    height: 1,
-    width: 56,
-    opacity: 0.85,
-  },
-  headerMotifDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
   },
   heroCard: {
     marginTop: -64,

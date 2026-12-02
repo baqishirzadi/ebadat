@@ -71,3 +71,9 @@ scripts/.tmp/
 # Local agent screenshots and task notes
 /.cursor-*.png
 /CURSOR_*.md
+
+# Local build output and agent debug artifacts (never commit)
+ios/build-device/
+.cursor-hifz-*/
+/*-*.png
+/ios-quran-modes-smoke.png

@@ -26,7 +26,7 @@ import type { AppLanguage } from '@/types/quran';
 import { isLatinLanguage } from '@/utils/i18n/languages';
 import { NaatCard } from '@/components/naat/NaatCard';
 import { NaatDhikrTicker } from '@/components/naat/NaatDhikrTicker';
-import { NaatHeaderOrnament } from '@/components/naat/NaatHeaderOrnament';
+import { TabHeaderMotif, TabHeaderOrnament } from '@/components/ui/TabHeaderDecor';
 import { NaatProgressBar } from '@/components/naat/NaatProgressBar';
 import { NaatQueueSheet } from '@/components/naat/NaatQueueSheet';
 import { RtlText } from '@/components/ui/RtlText';
@@ -233,7 +233,7 @@ export default function NaatScreen() {
                 colors={headerGradient}
                 style={[styles.header, { paddingTop: Spacing.xl + insets.top }]}
               >
-                <NaatHeaderOrnament color={theme.bookmark} />
+                <TabHeaderOrnament color={theme.bookmark} />
                 <View style={styles.headerContent}>
                   <View style={[styles.headerTopRow, isEnglish && styles.headerTopRowEnglish]}>
                     <Pressable
@@ -283,13 +283,7 @@ export default function NaatScreen() {
                     >
                       {headerDescription}
                     </RtlText>
-                    <View style={styles.motifRow}>
-                      <View style={[styles.motifDot, { backgroundColor: theme.bookmark }]} />
-                      <View style={[styles.motifLine, { backgroundColor: theme.bookmark }]} />
-                      <MaterialIcons name="auto-awesome" size={18} color={theme.bookmark} />
-                      <View style={[styles.motifLine, { backgroundColor: theme.bookmark }]} />
-                      <View style={[styles.motifDot, { backgroundColor: theme.bookmark }]} />
-                    </View>
+                    <TabHeaderMotif color={theme.bookmark} icon="music-note" />
                     <View testID="naat-header-dhikr" style={styles.dhikrWrap}>
                       <NaatDhikrTicker playing={player.isPlaying} color={theme.bookmark} />
                     </View>
@@ -360,7 +354,7 @@ export default function NaatScreen() {
                 </ScrollView>
 
                 <View testID="naat-list-heading" style={styles.listHeading}>
-                  <MaterialIcons name="queue-music" size={18} color={theme.bookmark} />
+                  <View style={[styles.listHeadingLine, { backgroundColor: `${theme.bookmark}55` }]} />
                   <RtlText align="center" wrap={false} style={[styles.listHeadingText, { color: theme.text }]}>
                     {tUi('نعت', language)} • {String(filtered.length)}
                   </RtlText>
@@ -703,22 +697,6 @@ const styles = StyleSheet.create({
     writingDirection: 'ltr',
     opacity: 0.9,
   },
-  motifRow: {
-    marginTop: Spacing.sm,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.sm,
-  },
-  motifLine: {
-    height: 1,
-    width: 64,
-  },
-  motifDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
   dhikrWrap: {
     marginTop: Spacing.xs,
     alignItems: 'center',
@@ -729,7 +707,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: Spacing.sm,
+    gap: Spacing.md,
     marginBottom: Spacing.md,
   },
   listHeadingText: {
@@ -738,7 +716,7 @@ const styles = StyleSheet.create({
     fontSize: Typography.ui.body,
   },
   listHeadingLine: {
-    height: 1,
+    height: StyleSheet.hairlineWidth,
     width: 56,
   },
   listContent: {

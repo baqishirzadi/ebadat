@@ -1,6 +1,10 @@
 /**
  * Pakistani-style ayah end: circle + Arabic-Indic digits.
  * Digits must never use Indopak — that face maps U+0661–9 to empty glyphs.
+ *
+ * Inline use (translation/tafsir) MUST be Text-in-Text, not View-in-Text —
+ * nested Views inside <Text> clip/misalign on iOS and look “broken”.
+ * Standalone AyahNumberOrnament (Hifz mid-line) stays a View for press targets.
  */
 
 import React, { memo } from 'react';
@@ -9,6 +13,8 @@ import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { toArabicNumerals } from '@/utils/numbers';
 
 const DIGIT_FONT = 'Vazirmatn-Bold';
+const DEFAULT_FILL = 'rgba(255,255,255,0.96)';
+const HIGHLIGHT_FILL = 'rgba(184,230,204,0.55)';
 
 export function ayahNumberDigits(ayahNumber: number): string {
   return toArabicNumerals(ayahNumber);
@@ -23,9 +29,16 @@ export function extractAyahDigitString(raw: string): string {
 /** Diameter of the circle for a given body font size and digit count. */
 export function ayahOrnamentDiameter(fontSize: number, digitCount: number): number {
   const count = Math.max(1, digitCount);
+  const target = fontSize * (count >= 3 ? 0.92 : count === 2 ? 0.86 : 0.80);
+  // Standalone (not nested in Text) can be a touch larger than the body size.
+  return Math.max(20, Math.min(Math.round(fontSize * 1.05), Math.round(target)));
+}
+
+function digitFontSize(diameter: number, count: number): number {
+  // Keep comfortable padding inside the disc so glyphs are not clipped.
   return Math.max(
-    18,
-    Math.min(30, fontSize * (count >= 3 ? 0.98 : count === 2 ? 0.90 : 0.82)),
+    11,
+    Math.round(diameter * (count >= 3 ? 0.34 : count === 2 ? 0.40 : 0.46)),
   );
 }
 
@@ -33,6 +46,7 @@ export const AyahNumberOrnament = memo(function AyahNumberOrnament({
   digits,
   fontSize,
   color,
+  fillColor,
   highlight,
   onPress,
   style,
@@ -40,94 +54,93 @@ export const AyahNumberOrnament = memo(function AyahNumberOrnament({
   digits: string;
   fontSize: number;
   color: string;
+  /** Circle fill; defaults to near-white. Pass surface color on dark pages. */
+  fillColor?: string;
   highlight?: boolean;
   onPress?: () => void;
   style?: object;
 }) {
   const count = Math.max(1, Array.from(digits).length);
   const diameter = ayahOrnamentDiameter(fontSize, count);
-  const digitSize = Math.max(
-    10,
-    Math.round(diameter * (count >= 3 ? 0.42 : count === 2 ? 0.50 : 0.56)),
-  );
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={!onPress}
-      accessibilityRole={onPress ? 'button' : undefined}
-      style={[
-        styles.ayahOrnament,
-        {
-          width: diameter,
-          height: diameter,
-          borderRadius: diameter / 2,
-          borderColor: color,
-          borderWidth: StyleSheet.hairlineWidth * 2,
-          backgroundColor: highlight ? 'rgba(184,230,204,0.55)' : 'rgba(255,255,255,0.96)',
-        },
-        style,
-      ]}
+  const borderWidth = Math.max(1.25, StyleSheet.hairlineWidth * 2.5);
+  const digitSize = digitFontSize(diameter, count);
+
+  const circleStyle = [
+    styles.ayahOrnament,
+    {
+      width: diameter,
+      height: diameter,
+      borderRadius: diameter / 2,
+      borderColor: color,
+      borderWidth,
+      backgroundColor: highlight ? HIGHLIGHT_FILL : (fillColor ?? DEFAULT_FILL),
+    },
+    style,
+  ];
+
+  const digitNode = (
+    <Text
+      allowFontScaling={false}
+      numberOfLines={1}
+      style={{
+        width: diameter,
+        height: diameter,
+        fontFamily: DIGIT_FONT,
+        color,
+        fontSize: digitSize,
+        // Don't set fontWeight with *-Bold faces — iOS synthesizes a second
+        // weight and throws the glyph metrics off-center.
+        // Matching lineHeight to the disc height centers a single line on iOS.
+        lineHeight: diameter,
+        textAlign: 'center',
+        includeFontPadding: false,
+        writingDirection: 'ltr',
+        ...(Platform.OS === 'android' ? { textAlignVertical: 'center' as const } : null),
+      }}
     >
-      <Text
-        allowFontScaling={false}
-        numberOfLines={1}
-        style={{
-          fontFamily: DIGIT_FONT,
-          color,
-          fontSize: digitSize,
-          fontWeight: '700',
-          lineHeight: digitSize + (Platform.OS === 'android' ? 1 : 0),
-          textAlign: 'center',
-          includeFontPadding: false,
-          // Optical center inside the circle (Vazirmatn sits slightly high).
-          ...(Platform.OS === 'ios' ? { marginTop: 0.5 } : null),
-        }}
-      >
-        {digits}
-      </Text>
-    </Pressable>
+      {digits}
+    </Text>
   );
+
+  if (onPress) {
+    return (
+      <Pressable onPress={onPress} accessibilityRole="button" style={circleStyle}>
+        {digitNode}
+      </Pressable>
+    );
+  }
+
+  return <View style={circleStyle}>{digitNode}</View>;
 });
 
 /**
- * Inline slot so the circle sits on the letter band of Indopak text
- * (not the tall pause line-box). Nest this inside Quran Text.
+ * Standalone slot wrapper (not for nesting inside <Text>).
+ * Translation/tafsir place AyahNumberOrnament via onTextLayout instead.
  */
 export function AyahNumberOrnamentSlot({
   digits,
   fontSize,
   color,
+  fillColor,
   highlight,
   onPress,
 }: {
   digits: string;
   fontSize: number;
   color: string;
+  fillColor?: string;
   highlight?: boolean;
   onPress?: () => void;
 }) {
-  const count = Math.max(1, Array.from(digits).length);
-  const diameter = ayahOrnamentDiameter(fontSize, count);
   return (
-    <View
-      style={{
-        height: fontSize,
-        width: diameter + 4,
-        marginLeft: Math.round(fontSize * 0.1),
-        justifyContent: 'center',
-        alignItems: 'center',
-        // Lift into letter bodies; Indopak line box is taller for pause marks.
-        transform: [{ translateY: Platform.OS === 'ios' ? -1 : 0 }],
-      }}
-    >
-      <AyahNumberOrnament
-        digits={digits}
-        fontSize={fontSize}
-        color={color}
-        highlight={highlight}
-        onPress={onPress}
-      />
-    </View>
+    <AyahNumberOrnament
+      digits={digits}
+      fontSize={fontSize}
+      color={color}
+      fillColor={fillColor}
+      highlight={highlight}
+      onPress={onPress}
+    />
   );
 }
 

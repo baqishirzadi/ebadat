@@ -80,7 +80,7 @@ import {
   normalizePashtoForSearch,
 } from '@/utils/quranSearchNormalize';
 import { AyahNumberOrnament } from './AyahNumberOrnament';
-import { NativeHifz16Page } from './NativeHifz16Page';
+import { NativeHifz15Page } from './NativeHifz15Page';
 
 const HIFZ_FONT = getHifzFontFamily('indopak');
 
@@ -829,22 +829,26 @@ const OpeningMetaBand = memo(function OpeningMetaBand({
 }) {
   return (
     <View style={[styles.openingMetaBand, onDarkPage && styles.illumPlaque]}>
-      <Text style={[styles.openingMetaText, androidFontPad]}>
-        {toArabicNumerals(pageNumber)}
-      </Text>
-      {surahName ? (
-        <Text
-          style={[styles.openingMetaText, androidFontPad, styles.metaSurahName]}
-          numberOfLines={1}
-        >
-          {surahName}
+      <View style={styles.metaThird}>
+        <Text style={[styles.openingMetaText, androidFontPad, styles.metaJuzLeft]}>
+          الجزء {toArabicNumerals(juz)}
         </Text>
-      ) : (
-        <View />
-      )}
-      <Text style={[styles.openingMetaText, androidFontPad]}>
-        الجزء {toArabicNumerals(juz)}
-      </Text>
+      </View>
+      <View style={styles.metaThird}>
+        <Text style={[styles.openingMetaText, androidFontPad, styles.metaCenter]}>
+          {toArabicNumerals(pageNumber)}
+        </Text>
+      </View>
+      <View style={styles.metaThird}>
+        {surahName ? (
+          <Text
+            style={[styles.openingMetaText, androidFontPad, styles.metaSurahRight]}
+            numberOfLines={1}
+          >
+            {surahName}
+          </Text>
+        ) : null}
+      </View>
     </View>
   );
 });
@@ -1211,6 +1215,50 @@ const MARKER_RTL_MARK = '\u200F';
 /** Width reserved so a pause column does not push the justified line past the slot. */
 const PAUSE_COLUMN_WIDTH_RATIO = 0.88;
 
+function MuanaqaDots({ size, color }: { size: number; color: string }) {
+  const radius = Math.max(1.2, size * 0.125);
+  const spread = size * 0.30;
+  const top = radius;
+  const bottom = size * 0.72;
+  return (
+    <View style={{ width: size * 1.1, height: size * 0.85 }}>
+      <View
+        style={{
+          position: 'absolute',
+          left: size * 0.55 - spread - radius,
+          top,
+          width: radius * 2,
+          height: radius * 2,
+          borderRadius: radius,
+          backgroundColor: color,
+        }}
+      />
+      <View
+        style={{
+          position: 'absolute',
+          left: size * 0.55 + spread - radius,
+          top,
+          width: radius * 2,
+          height: radius * 2,
+          borderRadius: radius,
+          backgroundColor: color,
+        }}
+      />
+      <View
+        style={{
+          position: 'absolute',
+          left: size * 0.55 - radius,
+          top: bottom,
+          width: radius * 2,
+          height: radius * 2,
+          borderRadius: radius,
+          backgroundColor: color,
+        }}
+      />
+    </View>
+  );
+}
+
 function PauseColumn({
   marks,
   fontSize,
@@ -1239,21 +1287,25 @@ function PauseColumn({
         justifyContent: 'flex-start',
       }}
     >
-      {labels.map((label, index) => (
-        <Text
-          key={`${index}-${label}`}
-          style={{
-            color,
-            fontSize: markSize * (label.length > 2 ? 0.85 : 1),
-            fontWeight: '600',
-            lineHeight: markSize,
-            textAlign: 'center',
-            includeFontPadding: false,
-          }}
-        >
-          {label}
-        </Text>
-      ))}
+      {labels.map((label, index) =>
+        label === 'ۛ' ? (
+          <MuanaqaDots key={`${index}-muanaqa`} size={markSize} color={color} />
+        ) : (
+          <Text
+            key={`${index}-${label}`}
+            style={{
+              color,
+              fontSize: markSize * (label.length > 2 ? 0.85 : 1),
+              fontWeight: '600',
+              lineHeight: markSize,
+              textAlign: 'center',
+              includeFontPadding: false,
+            }}
+          >
+            {label}
+          </Text>
+        ),
+      )}
     </View>
   );
 }
@@ -3352,7 +3404,7 @@ export const Hifz16View = memo(function Hifz16View({
       return (
         <View testID={`hifz16-page-${page.page}`} collapsable={false} style={{ flex: 1, backgroundColor: readerTokens.page }}>
           {Platform.OS === 'android' || Platform.OS === 'ios' ? (
-            <NativeHifz16Page
+            <NativeHifz15Page
               page={page}
               paperColor={readerTokens.page}
               inkColor={readerTokens.arabic}
@@ -3749,20 +3801,37 @@ const HifzPageCard = memo(function HifzPageCard({
               const marks = marginMarks.filter((mark) => mark.line === lineNumber);
               return (
                 <View key={`margin-${lineNumber}`} style={styles.marginMarkSlot}>
-                  {marks.map((mark, markIndex) =>
-                    mark.kind === 'ruku' ? (
-                      <View key={`ruku-${markIndex}`} style={styles.rukuMark}>
-                        <Text style={styles.rukuMarkDigit}>{toArabicNumerals(mark.rukuInSurah)}</Text>
-                        <Text style={styles.rukuMarkAin}>ع</Text>
-                        <Text style={styles.rukuMarkDigit}>{toArabicNumerals(mark.ayahCount)}</Text>
-                        <Text style={styles.rukuMarkDigit}>{toArabicNumerals(mark.rukuInJuz)}</Text>
-                      </View>
-                    ) : (
+                  {marks.map((mark, markIndex) => {
+                    if (mark.kind === 'ruku') {
+                      return (
+                        <View key={`ruku-${markIndex}`} style={styles.rukuMark}>
+                          <Text style={styles.rukuMarkDigit}>{toArabicNumerals(mark.rukuInSurah)}</Text>
+                          <Text style={styles.rukuMarkAin}>ع</Text>
+                          <Text style={styles.rukuMarkDigit}>{toArabicNumerals(mark.ayahCount)}</Text>
+                          <Text style={styles.rukuMarkDigit}>{toArabicNumerals(mark.rukuInJuz)}</Text>
+                        </View>
+                      );
+                    }
+                    if (mark.kind === 'sajdah') {
+                      return (
+                        <Text key={`sajdah-${markIndex}`} style={styles.rubMark}>
+                          {`سجدة ${toArabicNumerals(mark.index)}`}
+                        </Text>
+                      );
+                    }
+                    if (mark.kind === 'muanaqa') {
+                      return (
+                        <Text key={`muanaqa-${markIndex}`} style={styles.rubMark}>
+                          {mark.label}
+                        </Text>
+                      );
+                    }
+                    return (
                       <Text key={`rub-${markIndex}`} style={styles.rubMark}>
                         {mark.label}
                       </Text>
-                    ),
-                  )}
+                    );
+                  })}
                 </View>
               );
             })}
@@ -3836,15 +3905,21 @@ const HifzPageCard = memo(function HifzPageCard({
             <FloralOpeningBorder width={frameSize.width} height={frameSize.height} slim />
             <View style={styles.slimInner}>
               <View style={styles.slimMetaBand}>
-                <Text style={[styles.slimMetaText, androidFontPad]}>
-                  {toArabicNumerals(page.page)}
-                </Text>
-                <Text style={[styles.slimMetaText, styles.metaSurahName, androidFontPad]} numberOfLines={1}>
-                  {headerName}
-                </Text>
-                <Text style={[styles.slimMetaText, androidFontPad]}>
-                  الجزء {toArabicNumerals(page.juz)}
-                </Text>
+                <View style={styles.metaThird}>
+                  <Text style={[styles.slimMetaText, styles.metaJuzLeft, androidFontPad]}>
+                    الجزء {toArabicNumerals(page.juz)}
+                  </Text>
+                </View>
+                <View style={styles.metaThird}>
+                  <Text style={[styles.slimMetaText, styles.metaCenter, androidFontPad]}>
+                    {toArabicNumerals(page.page)}
+                  </Text>
+                </View>
+                <View style={styles.metaThird}>
+                  <Text style={[styles.slimMetaText, styles.metaSurahRight, androidFontPad]} numberOfLines={1}>
+                    {headerName}
+                  </Text>
+                </View>
               </View>
               <View style={styles.slimTextColumn}>
                 {regularLines.map((line, index) => {
@@ -4339,6 +4414,21 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     maxWidth: 56,
     textAlign: 'center',
+  },
+  metaThird: {
+    flex: 1,
+    minWidth: 0,
+  },
+  metaJuzLeft: {
+    textAlign: 'left',
+    writingDirection: 'rtl',
+  },
+  metaCenter: {
+    textAlign: 'center',
+  },
+  metaSurahRight: {
+    textAlign: 'right',
+    writingDirection: 'rtl',
   },
   metaSurahName: {
     flex: 1,

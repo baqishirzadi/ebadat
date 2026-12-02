@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB51A68108700A75B9A /* Images.xcassets */; };
+		1D0F15000000000000000001 /* IndopakNastaleeq-QUL.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 1D0F15000000000000000002 /* IndopakNastaleeq-QUL.ttf */; };
 		3E461D99554A48A4959DE609 /* SplashScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = AA286B85B6C04FC6940260E9 /* SplashScreen.storyboard */; };
 		3FB206E69276448F8222B277 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 1D5F85730D754E9A9C3DF240 /* InfoPlist.strings */; };
 		57682C6BB19DC4865F46625F /* libPods-abadt.a in Frameworks */ = {isa = PBXBuildFile; fileRef = B526AFC308BE3B53D0D36606 /* libPods-abadt.a */; };
@@ -15,7 +16,6 @@
 		A1B2C3D4E5F60718293A4B5C /* barakatullah_salim_18sec.caf in Resources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F60718293A4B5C6D /* barakatullah_salim_18sec.caf */; };
 		A1C0N160X60RES001 /* AppIcon60x60@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = A1C0N160X60FIL001 /* AppIcon60x60@2x.png */; };
 		A1C0N176X76RES001 /* AppIcon76x76@2x~ipad.png in Resources */ = {isa = PBXBuildFile; fileRef = A1C0N176X76FIL001 /* AppIcon76x76@2x~ipad.png */; };
-		1D0F15000000000000000001 /* IndopakNastaleeq-QUL.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 1D0F15000000000000000002 /* IndopakNastaleeq-QUL.ttf */; };
 		B37A6A0FC4628FFA7ACA03C4 /* ExpoModulesProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 005447E1C111337BBF55F6D8 /* ExpoModulesProvider.swift */; };
 		BB2F792D24A3F905000567C9 /* Expo.plist in Resources */ = {isa = PBXBuildFile; fileRef = BB2F792C24A3F905000567C9 /* Expo.plist */; };
 		BDEA7F426C230A2FCEAEC264 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 24618AC3ED0BFBE7DEFCD0CE /* PrivacyInfo.xcprivacy */; };
@@ -25,6 +25,7 @@
 		F4E774B4891047A89D9DC004 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 9035DA2D9AF546ECB81744CF /* InfoPlist.strings */; };
 		HIFZ16BF0000000000000001 /* Hifz16PageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = HIFZ16FR0000000000000001 /* Hifz16PageView.swift */; };
 		HIFZ16BF0000000000000002 /* Hifz16PageManager.m in Sources */ = {isa = PBXBuildFile; fileRef = HIFZ16FR0000000000000002 /* Hifz16PageManager.m */; };
+		SCHRZBF00000000000000001 /* ScheherazadeNew-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = SCHRZFR00000000000000001 /* ScheherazadeNew-Regular.ttf */; };
 		W1D2G3E4XT001 /* EbadatPrayerWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = W1D2G3E4XFR001 /* EbadatPrayerWidget.swift */; };
 		W1D2G3E4XT002 /* PrayerTimesWidgetProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = W1D2G3E4XFR002 /* PrayerTimesWidgetProvider.swift */; };
 		W1D2G3E4XT003 /* PrayerTimesWidgetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = W1D2G3E4XFR003 /* PrayerTimesWidgetView.swift */; };
@@ -67,6 +68,7 @@
 		13B07F961A680F5B00A75B9A /* abadt.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = abadt.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		13B07FB51A68108700A75B9A /* Images.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Images.xcassets; path = abadt/Images.xcassets; sourceTree = "<group>"; };
 		13B07FB61A68108700A75B9A /* Info.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = Info.plist; path = abadt/Info.plist; sourceTree = "<group>"; };
+		1D0F15000000000000000002 /* IndopakNastaleeq-QUL.ttf */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = undefined; includeInIndex = 0; lastKnownFileType = unknown; name = "IndopakNastaleeq-QUL.ttf"; path = "../assets/fonts/IndopakNastaleeq-QUL.ttf"; sourceTree = "<group>"; };
 		1D5F85730D754E9A9C3DF240 /* InfoPlist.strings */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = text.plist.strings; name = InfoPlist.strings; path = ps.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		24618AC3ED0BFBE7DEFCD0CE /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; name = PrivacyInfo.xcprivacy; path = abadt/PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		36FD6C85C92A47DABA7ACD38 /* barakatullah_salim_18sec.mp3 */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = undefined; includeInIndex = 0; lastKnownFileType = unknown; name = barakatullah_salim_18sec.mp3; path = abadt/barakatullah_salim_18sec.mp3; sourceTree = "<group>"; };
@@ -75,7 +77,6 @@
 		A1C0N176X76FIL001 /* AppIcon76x76@2x~ipad.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = "AppIcon76x76@2x~ipad.png"; path = "abadt/AppIcon76x76@2x~ipad.png"; sourceTree = "<group>"; };
 		A49739E0C47249188274C1F8 /* Vazirmatn-Bold.ttf */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = undefined; includeInIndex = 0; lastKnownFileType = unknown; name = "Vazirmatn-Bold.ttf"; path = "../assets/fonts/Vazirmatn-Bold.ttf"; sourceTree = "<group>"; };
 		AA286B85B6C04FC6940260E9 /* SplashScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; name = SplashScreen.storyboard; path = abadt/SplashScreen.storyboard; sourceTree = "<group>"; };
-		1D0F15000000000000000002 /* IndopakNastaleeq-QUL.ttf */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = undefined; includeInIndex = 0; lastKnownFileType = unknown; name = "IndopakNastaleeq-QUL.ttf"; path = "../assets/fonts/IndopakNastaleeq-QUL.ttf"; sourceTree = "<group>"; };
 		B2C3D4E5F60718293A4B5C6D /* barakatullah_salim_18sec.caf */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = undefined; includeInIndex = 0; lastKnownFileType = unknown; name = barakatullah_salim_18sec.caf; path = abadt/barakatullah_salim_18sec.caf; sourceTree = "<group>"; };
 		B526AFC308BE3B53D0D36606 /* libPods-abadt.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-abadt.a"; sourceTree = BUILT_PRODUCTS_DIR; };
 		BB2F792C24A3F905000567C9 /* Expo.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; path = Expo.plist; sourceTree = "<group>"; };
@@ -87,6 +88,7 @@
 		F11748442D0722820044C1D9 /* abadt-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "abadt-Bridging-Header.h"; path = "abadt/abadt-Bridging-Header.h"; sourceTree = "<group>"; };
 		HIFZ16FR0000000000000001 /* Hifz16PageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Hifz16PageView.swift; path = abadt/Hifz16PageView.swift; sourceTree = "<group>"; };
 		HIFZ16FR0000000000000002 /* Hifz16PageManager.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; name = Hifz16PageManager.m; path = abadt/Hifz16PageManager.m; sourceTree = "<group>"; };
+		SCHRZFR00000000000000001 /* ScheherazadeNew-Regular.ttf */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = undefined; includeInIndex = 0; lastKnownFileType = unknown; name = "ScheherazadeNew-Regular.ttf"; path = "../assets/fonts/ScheherazadeNew-Regular.ttf"; sourceTree = "<group>"; };
 		W1D2G3E4XFR001 /* EbadatPrayerWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EbadatPrayerWidget.swift; sourceTree = "<group>"; };
 		W1D2G3E4XFR002 /* PrayerTimesWidgetProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrayerTimesWidgetProvider.swift; sourceTree = "<group>"; };
 		W1D2G3E4XFR003 /* PrayerTimesWidgetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrayerTimesWidgetView.swift; sourceTree = "<group>"; };
@@ -172,6 +174,7 @@
 				1D0F15000000000000000002 /* IndopakNastaleeq-QUL.ttf */,
 				C7AAF416978A422FB6AE300F /* Vazirmatn-Regular.ttf */,
 				A49739E0C47249188274C1F8 /* Vazirmatn-Bold.ttf */,
+				SCHRZFR00000000000000001 /* ScheherazadeNew-Regular.ttf */,
 			);
 			name = Resources;
 			path = "";
@@ -358,6 +361,7 @@
 				1D0F15000000000000000001 /* IndopakNastaleeq-QUL.ttf in Resources */,
 				C79F30A048B943ECB519CB63 /* Vazirmatn-Regular.ttf in Resources */,
 				E6DCE0B9CA9B468389137939 /* Vazirmatn-Bold.ttf in Resources */,
+				SCHRZBF00000000000000001 /* ScheherazadeNew-Regular.ttf in Resources */,
 				67110609A39B4AA5B5632CDB /* barakatullah_salim_18sec.mp3 in Resources */,
 				A1B2C3D4E5F60718293A4B5C /* barakatullah_salim_18sec.caf in Resources */,
 				BDEA7F426C230A2FCEAEC264 /* PrivacyInfo.xcprivacy in Resources */,

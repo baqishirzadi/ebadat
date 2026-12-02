@@ -1,15 +1,18 @@
 /**
  * Expand Word-font honorific letter stubs in Anwar Dari tafsir to compact Unicode marks.
  *
- * Source Word files used a symbol face where single letters stood for:
- *   ص → ﷺ (Prophet Muhammad)
- *   ب / س / ش → ؓ (companions; one Unicode radi mark for male/female/plural)
- *   ÷ → ؑ (other prophets / angels)
+ * All honorifics use Arabic Presentation Forms ligatures (same family as ﷺ / ﷻ):
+ *   ص → ﷺ U+FDFA (Prophet Muhammad)
+ *   ب / س → U+FD41 radi (male) / U+FD42 (female names)
+ *   ش → U+FD43 radi plural (companions)
+ *   ÷ / ‡ → U+FD47 alayhi as-salaam (other prophets / angels)
  *
- * Long spelled-out phrases already in the corpus are collapsed to the same marks:
- *   رضی الله تعالی عنه/ها/هم → ؓ
- *   علیه‌السلام → ؑ
+ * Long spelled-out phrases collapse to the same ligatures:
+ *   رضی الله تعالی عنه/ها/هم → FD41 / FD42 / FD43
+ *   علیه‌السلام → FD47
  *   جل جلاله → ﷻ
+ *
+ * Legacy annotation signs U+0611 / U+0613 are migrated to FD47 / FD41.
  *
  * IMPORTANT: stub letters must be separated by real whitespace (`\s+`),
  * never optional `\s*`, or the final letter of names like عباس/کتاب is eaten.
@@ -20,15 +23,25 @@ const BOUNDARY = '(?=[\\s،.؛:;!?؟۔»"\'\\)\\]\\}/]|$)';
 const AFTER_SAD = '(?=[\\s،.؛:;!?؟۔»"\'\\)\\]\\}/]|ـ|[\\u0600-\\u06FF]|$)';
 
 const SALALLAH = 'ﷺ';
-/** U+0613 ARABIC SIGN RADI ALLAHOU ANHU — used for all companion genders/plurals. */
-const RADI = '\u0613';
-const RADI_MALE = RADI;
-const RADI_FEMALE = RADI;
-const RADI_PLURAL = RADI;
-/** U+0611 ARABIC SIGN ALAYHE ASSALLAM — other prophets / angels. */
-const ALAYHIS = '\u0611';
+/** U+FD41 ARABIC LIGATURE RADI ALLAAHU ANH */
+const RADI_MALE = '\uFD41';
+/** U+FD42 ARABIC LIGATURE RADI ALLAAHU ANHAA */
+const RADI_FEMALE = '\uFD42';
+/** U+FD43 ARABIC LIGATURE RADI ALLAAHU ANHUM */
+const RADI_PLURAL = '\uFD43';
+/** Default radi when gender is unknown — male form (most common). */
+const RADI = RADI_MALE;
+/** U+FD47 ARABIC LIGATURE ALAYHI AS-SALAAM — other prophets / angels. */
+const ALAYHIS = '\uFD47';
+/** U+FD48 ARABIC LIGATURE ALAYHIM AS-SALAAM */
+const ALAYHIM = '\uFD48';
+/** U+FD40 ARABIC LIGATURE RAHIMAHU ALLAAH — scholars. */
+const RAHIMAHU = '\uFD40';
 /** U+FDFB ARABIC LIGATURE JALLAJALALOUHOU — after Allah / خدا. */
 const JALLA = 'ﷻ';
+
+/** All presentation-form honorific ligatures used in Anwar prose. */
+const HONORIFIC_CLASS = `${SALALLAH}${JALLA}${RAHIMAHU}${RADI_MALE}${RADI_FEMALE}${RADI_PLURAL}${ALAYHIS}${ALAYHIM}`;
 
 const FEMALE_NAMES = [
   'عائشه',
@@ -123,10 +136,30 @@ function escapeRegExp(value) {
  */
 function collapseLongHonorificPhrases(text) {
   return text
-    .replace(/رضی\s+الله(?:\s+تعالی)?\s+عن(?:هم|ها|ه)/g, RADI)
-    .replace(/رضي\s+الله(?:\s+تعالی)?\s+عن(?:هم|ها|ه)/g, RADI)
+    .replace(/رضی\s+الله(?:\s+تعالی)?\s+عنهم/g, RADI_PLURAL)
+    .replace(/رضي\s+الله(?:\s+تعالی)?\s+عنهم/g, RADI_PLURAL)
+    .replace(/رضی\s+الله(?:\s+تعالی)?\s+عنها/g, RADI_FEMALE)
+    .replace(/رضي\s+الله(?:\s+تعالی)?\s+عنها/g, RADI_FEMALE)
+    .replace(/رضی\s+الله(?:\s+تعالی)?\s+عنه/g, RADI_MALE)
+    .replace(/رضي\s+الله(?:\s+تعالی)?\s+عنه/g, RADI_MALE)
+    .replace(/علیهم(?:‌|\s+)?السلام|عليهم(?:‌|\s+)?السلام/g, ALAYHIM)
     .replace(/علیه‌السلام|علیه\s+السلام|عليه‌السلام|عليه\s+السلام/g, ALAYHIS)
+    .replace(/رحمه‌الله|رحمه\s+الله|رحمه الله/g, RAHIMAHU)
     .replace(/جل\s+جلاله/g, JALLA);
+}
+
+/**
+ * Migrate legacy annotation signs and Word daggers to presentation ligatures.
+ * @param {string} text
+ * @returns {string}
+ */
+function migrateLegacyHonorificMarks(text) {
+  return text
+    .replace(/\u0613/g, RADI_MALE) // old radi annotation → FD41
+    .replace(/\u0611/g, ALAYHIS) // old alayhis annotation → FD47
+    .replace(/\u0612/g, RAHIMAHU) // old rahmatullah annotation → FD40
+    .replace(/‡/g, ALAYHIS)
+    .replace(/÷/g, ALAYHIS);
 }
 
 /**
@@ -366,18 +399,22 @@ function expandRemainingCompanionLetters(text) {
  */
 function finalizeHonorificSpacing(text) {
   let out = text;
+  const classRe = `[${HONORIFIC_CLASS}]`;
 
-  // Ensure a single space before spacing ligatures / combining marks when mid-prose.
+  // Ensure a single space before honorific ligatures when mid-prose.
   out = out
-    .replace(/([^\s])([ﷺﷻ])/g, '$1 $2')
-    .replace(/([^\s\u0611\u0613])([\u0611\u0613])/g, '$1 $2')
-    .replace(/([ﷺﷻ\u0611\u0613])\s+(?=[\u0600-\u06FF«"'(])/g, '$1 ')
-    .replace(/([ﷺﷻ\u0611\u0613]){2,}/g, '$1');
+    .replace(new RegExp(`([^\\s])(${classRe})`, 'g'), '$1 $2')
+    .replace(new RegExp(`(${classRe})\\s+(?=[\\u0600-\\u06FF«"'(])`, 'g'), '$1 ')
+    .replace(new RegExp(`(${classRe}){2,}`, 'g'), '$1');
 
   out = out
     .replace(new RegExp(`(?:${escapeRegExp(SALALLAH)}\\s*){2,}`, 'g'), `${SALALLAH} `)
-    .replace(new RegExp(`(?:${escapeRegExp(RADI)}\\s*){2,}`, 'g'), `${RADI} `)
+    .replace(new RegExp(`(?:${escapeRegExp(RADI_MALE)}\\s*){2,}`, 'g'), `${RADI_MALE} `)
+    .replace(new RegExp(`(?:${escapeRegExp(RADI_FEMALE)}\\s*){2,}`, 'g'), `${RADI_FEMALE} `)
+    .replace(new RegExp(`(?:${escapeRegExp(RADI_PLURAL)}\\s*){2,}`, 'g'), `${RADI_PLURAL} `)
     .replace(new RegExp(`(?:${escapeRegExp(ALAYHIS)}\\s*){2,}`, 'g'), `${ALAYHIS} `)
+    .replace(new RegExp(`(?:${escapeRegExp(ALAYHIM)}\\s*){2,}`, 'g'), `${ALAYHIM} `)
+    .replace(new RegExp(`(?:${escapeRegExp(RAHIMAHU)}\\s*){2,}`, 'g'), `${RAHIMAHU} `)
     .replace(new RegExp(`(?:${escapeRegExp(JALLA)}\\s*){2,}`, 'g'), `${JALLA} `)
     .replace(/\s{2,}/g, ' ');
 
@@ -391,11 +428,14 @@ function finalizeHonorificSpacing(text) {
 function normalizeDariHonorifics(input) {
   let text = String(input || '');
 
+  // Migrate old annotation ticks / Word daggers before phrase collapse.
+  text = migrateLegacyHonorificMarks(text);
+
   // First collapse already-spelled phrases from prior polish runs.
   text = collapseLongHonorificPhrases(text);
 
   text = expandProphetSad(text);
-  text = text.replace(/([^\s،.؛:;!?؟۔»"'\(\[]{2,})\s+÷/g, `$1 ${ALAYHIS}`);
+  text = text.replace(/([^\s،.؛:;!?؟۔»"'\(\[]{2,})\s+[÷‡]/g, `$1 ${ALAYHIS}`);
   text = expandPluralShin(text);
   text = expandNamedLetter(text, 'ب', RADI_FEMALE, FEMALE_NAMES);
   text = expandNamedLetter(text, 'س', RADI_FEMALE, FEMALE_NAMES);
@@ -409,8 +449,9 @@ function normalizeDariHonorifics(input) {
     .replace(/خدای\s*[ﷲﻷأ]/g, `خدای ${JALLA}`)
     .replace(/(^|[^\u0600-\u06FF])أ(?=[^\u0600-\u06FF]|$)/g, `$1${JALLA}`);
 
-  // Catch any phrases reintroduced by earlier steps (defensive).
+  // Catch any phrases / legacy marks reintroduced by earlier steps (defensive).
   text = collapseLongHonorificPhrases(text);
+  text = migrateLegacyHonorificMarks(text);
   text = finalizeHonorificSpacing(text);
 
   return text;
@@ -424,5 +465,7 @@ module.exports = {
   RADI_FEMALE,
   RADI_PLURAL,
   ALAYHIS,
+  ALAYHIM,
+  RAHIMAHU,
   JALLA,
 };

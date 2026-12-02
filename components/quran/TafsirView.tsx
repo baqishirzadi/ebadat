@@ -15,11 +15,13 @@ import {
   type ViewToken,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
+import { useFonts } from 'expo-font';
 import { useApp } from '@/context/AppContext';
 import { useQuranData } from '@/hooks/useQuranData';
 import {
   getDariBoldFontFamily,
   getDariFontFamily,
+  getHonorificFontFamily,
   getPashtoBoldFontFamily,
   getPashtoFontFamily,
   getQuranFontFamily,
@@ -35,7 +37,11 @@ import {
   getTafsirSurah,
   isTafsirSourceId,
 } from '@/utils/tafsirCatalog';
-import { attributionRepeatsAuthor, splitTafsirParagraph } from '@/utils/tafsirText';
+import {
+  attributionRepeatsAuthor,
+  splitTafsirHonorifics,
+  splitTafsirParagraph,
+} from '@/utils/tafsirText';
 import { keepWaqfMarks, splitLeadingBismillah } from '@/utils/quranText';
 import { useI18n } from '@/utils/i18n/useI18n';
 import { QuranAyahArabic } from './QuranAyahArabic';
@@ -126,6 +132,12 @@ export const TafsirView = React.memo(function TafsirView({
   const { theme, state } = useApp();
   const { t, language } = useI18n();
   const { getSurah } = useQuranData();
+  // Ensure honorific ligature face is available (FD40+ not in Vazirmatn).
+  const [honorificFontsLoaded] = useFonts({
+    'Scheherazade New': require('../../assets/fonts/ScheherazadeNew-Regular.ttf'),
+    ScheherazadeNew: require('../../assets/fonts/ScheherazadeNew-Regular.ttf'),
+    'ScheherazadeNew-Regular': require('../../assets/fonts/ScheherazadeNew-Regular.ttf'),
+  });
   const listRef = useRef<FlatList<ListItem>>(null);
   const lastReportedAyahRef = useRef<number | null>(null);
   const activePlayingAyahRef = useRef<number | null>(activePlayingAyah);
@@ -134,6 +146,11 @@ export const TafsirView = React.memo(function TafsirView({
   /** Ayah we still need to pin under the header; cleared only after a successful jump. */
   const pendingFollowAyahRef = useRef<number | null>(null);
   const pendingFollowAnimatedRef = useRef(false);
+  /**
+   * When opening tafsir from a tapped ayah while another ayah in the same surah
+   * is playing, keep the open target until playback advances.
+   */
+  const openSeedPlayingRef = useRef<number | null>(null);
   const itemHeightsRef = useRef<Map<number, number>>(new Map());
   const listPaddingTop = contentPaddingTop + Spacing.sm;
 
@@ -172,6 +189,11 @@ export const TafsirView = React.memo(function TafsirView({
   const attributionLine = source?.attribution ?? '';
   const showAttribution = Boolean(attributionLine) && !attributionRepeatsAuthor(authorLine, attributionLine);
 
+  const honorificFontFamily = getHonorificFontFamily();
+  // Keep ligatures near body size so FD40+ glyphs stay readable and match ﷺ/ﷻ.
+  const honorificSize = Math.max(13, Math.round(translationSize * 0.92));
+  const honorificLineHeight = Math.round(commentaryLineHeight * 1.02);
+
   const bodyStyle = useMemo<TextStyle>(() => ({
     color: translationColor,
     fontSize: translationSize,
@@ -185,6 +207,20 @@ export const TafsirView = React.memo(function TafsirView({
     fontFamily: commentaryBoldFontFamily,
     lineHeight: commentaryLineHeight,
   }), [accentColor, commentaryBoldFontFamily, commentaryLineHeight, translationSize]);
+
+  const honorificStyle = useMemo<TextStyle>(() => ({
+    color: translationColor,
+    fontSize: honorificSize,
+    fontFamily: honorificFontsLoaded ? honorificFontFamily : commentaryFontFamily,
+    lineHeight: honorificLineHeight,
+  }), [
+    commentaryFontFamily,
+    honorificFontFamily,
+    honorificFontsLoaded,
+    honorificLineHeight,
+    honorificSize,
+    translationColor,
+  ]);
 
   const reloadLocal = useCallback(async () => {
     setLoading(true);
@@ -315,14 +351,20 @@ export const TafsirView = React.memo(function TafsirView({
     reportAyah(activePlayingAyah != null && activePlayingAyah > 0 ? activePlayingAyah : initialAyah);
   }, [activePlayingAyah, initialAyah, localReady, reportAyah, tafsir]);
 
-  // Mode-switch / jumpToken: open on the same ayah (prefer playing) at the top.
+  // Mode-switch / jumpToken: land on the route/forced ayah (chip or row bridge).
   useEffect(() => {
     if (!localReady || !tafsir) return;
-    const ayah = activePlayingAyah != null && activePlayingAyah > 0
-      ? activePlayingAyah
-      : initialAyah;
+    if (
+      activePlayingAyah != null
+      && activePlayingAyah > 0
+      && activePlayingAyah !== initialAyah
+    ) {
+      openSeedPlayingRef.current = activePlayingAyah;
+    } else {
+      openSeedPlayingRef.current = null;
+    }
     const frame = requestAnimationFrame(() => {
-      requestFollowAyah(ayah, false);
+      requestFollowAyah(initialAyah, false);
     });
     return () => cancelAnimationFrame(frame);
     // Only re-jump on open/reload — playback follow has its own effect.
@@ -331,6 +373,9 @@ export const TafsirView = React.memo(function TafsirView({
 
   useEffect(() => {
     if (!localReady || !tafsir || activePlayingAyah == null) return;
+    // Row bridge: do not yank away from the tapped ayah until audio moves on.
+    if (openSeedPlayingRef.current === activePlayingAyah) return;
+    openSeedPlayingRef.current = null;
     if (lastFollowedAyahRef.current === activePlayingAyah && pendingFollowAyahRef.current == null) {
       return;
     }
@@ -358,6 +403,20 @@ export const TafsirView = React.memo(function TafsirView({
     onPlayAyah?.(surahNumber, ayah);
   }, [onPlayAyah, surahNumber]);
 
+  const renderHonorificRichText = useCallback((text: string) => {
+    return splitTafsirHonorifics(text).map((piece, index) =>
+      piece.kind === 'honorific' ? (
+        <Text key={`h-${index}`} style={honorificStyle}>
+          {piece.value}
+        </Text>
+      ) : (
+        <Text key={`t-${index}`} style={bodyStyle}>
+          {piece.value}
+        </Text>
+      ),
+    );
+  }, [bodyStyle, honorificStyle]);
+
   const renderCommentaryParagraph = useCallback((paragraph: string, key: string) => {
     const parts = splitTafsirParagraph(paragraph);
     const lead = parts.bullet ? '• ' : '';
@@ -367,14 +426,17 @@ export const TafsirView = React.memo(function TafsirView({
           <RtlProse style={bodyStyle}>
             {lead}
             <Text style={boldLabelStyle}>{parts.label} </Text>
-            <Text style={bodyStyle}>{parts.body}</Text>
+            {renderHonorificRichText(parts.body)}
           </RtlProse>
         ) : (
-          <RtlProse style={bodyStyle}>{`${lead}${parts.body}`}</RtlProse>
+          <RtlProse style={bodyStyle}>
+            {lead ? <Text style={bodyStyle}>{lead}</Text> : null}
+            {renderHonorificRichText(parts.body)}
+          </RtlProse>
         )}
       </View>
     );
-  }, [bodyStyle, boldLabelStyle]);
+  }, [bodyStyle, boldLabelStyle, renderHonorificRichText]);
 
   const renderAyahArabic = useCallback(
     (ayahStart: number, ayahEnd: number, highlightAyah: number | null, live: boolean) => {
@@ -434,6 +496,8 @@ export const TafsirView = React.memo(function TafsirView({
               fontSize={arabicSize}
               lineHeight={arabicLineHeight}
               color={arabicColor}
+              numberColor={theme.ayahNumber}
+              numberFillColor={surfaceColor}
             />
           </View>
         );
@@ -446,8 +510,10 @@ export const TafsirView = React.memo(function TafsirView({
       arabicSize,
       quranFontFamily,
       state.preferences.quranFont,
+      surfaceColor,
       surah,
       surahNumber,
+      theme.ayahNumber,
     ],
   );
 
@@ -599,21 +665,25 @@ export const TafsirView = React.memo(function TafsirView({
                 color={passageHasActive ? (live ? theme.playing : accentColor) : theme.icon}
               />
             </Pressable>
-            <View
-              style={[
-                styles.ayahBadge,
-                {
-                  backgroundColor: badgeLive
-                    ? withHexAlpha(accentColor, live ? '22' : '14')
-                    : surfaceColor,
-                  borderColor: badgeLive ? withHexAlpha(accentColor, live ? '88' : '55') : dividerColor,
-                },
-              ]}
-            >
-              <Text style={[styles.ayahBadgeText, { color: accentColor }]}>
-                {formatAyahRange(passage.ayahStart, passage.ayahEnd, useEastern)}
-              </Text>
-            </View>
+            {passage.ayahStart !== passage.ayahEnd ? (
+              <View
+                style={[
+                  styles.ayahBadge,
+                  {
+                    backgroundColor: badgeLive
+                      ? withHexAlpha(accentColor, live ? '22' : '14')
+                      : surfaceColor,
+                    borderColor: badgeLive
+                      ? withHexAlpha(accentColor, live ? '88' : '55')
+                      : dividerColor,
+                  },
+                ]}
+              >
+                <Text style={[styles.ayahBadgeText, { color: accentColor }]}>
+                  {formatAyahRange(passage.ayahStart, passage.ayahEnd, useEastern)}
+                </Text>
+              </View>
+            ) : null}
           </View>
 
           <View style={[styles.commentaryBlock, { borderTopColor: dividerColor }]}>
@@ -752,7 +822,7 @@ const styles = StyleSheet.create({
     paddingRight: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
     gap: 12,
-    overflow: 'hidden',
+    overflow: 'visible',
   },
   passageCardActive: {
     borderRadius: BorderRadius.md,

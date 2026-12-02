@@ -29,7 +29,7 @@ import kotlin.math.min
  * visible line repeatedly, which made pages reflow on Android.  Canvas owns
  * shaping, fitting and drawing here, so one page is drawn in one native pass.
  */
-class Hifz16PageView(context: Context) : View(context) {
+class Hifz15PageView(context: Context) : View(context) {
   private data class Line(
     val number: Int,
     val type: String,
@@ -53,6 +53,13 @@ class Hifz16PageView(context: Context) : View(context) {
     val ayahCount: Int?,
     val rukuInJuz: Int?,
     val label: String?,
+    val index: Int? = null,
+    val endAyah: Int? = null,
+  )
+
+  private data class CircleWaqf(
+    val ayah: Int,
+    val labels: List<String>,
   )
 
   private val arabicPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
@@ -67,15 +74,20 @@ class Hifz16PageView(context: Context) : View(context) {
   private val ayahHitTargets = mutableListOf<AyahHitTarget>()
   private var lines: List<Line> = emptyList()
   private var marginMarks: List<MarginMark> = emptyList()
+  private var circleWaqf: List<CircleWaqf> = emptyList()
+  /** Top of glued waqf stacks above ayah circles (ayah → Y). */
+  private val circleWaqfTop = mutableMapOf<Int, Float>()
   private var pageNumber = 1
   private var juzNumber = 1
+  private var headerSurah = 1
   private var headerSurahName = ""
   private var paperColor = Color.rgb(251, 247, 239)
   private var inkColor = Color.rgb(26, 46, 40)
   private var accentColor = Color.rgb(14, 107, 79)
-  /** Outer gutter for ruku / rub — outside the gold frame (dp). */
-  private val marksGutterDp = 36f
-  private val outerPadDp = 6f
+  /** Match iOS: marks gutter 26, outer pads 2 / 4. */
+  private val marksGutterDp = 26f
+  private val leftOuterPadDp = 2f
+  private val rightOuterPadDp = 4f
   /** Row-height fraction for the body. Prefs: small 0.46, medium 0.58. */
   private var bodyScale = 0.58f
   private val ayahMarkerRegex = Regex("﴿([٠-٩۰-۹0-9]+)﴾")
@@ -125,6 +137,7 @@ class Hifz16PageView(context: Context) : View(context) {
       val page = JSONObject(raw)
       pageNumber = page.optInt("page", pageNumber)
       juzNumber = page.optInt("juz", juzNumber)
+      headerSurah = page.optInt("headerSurah", headerSurah)
       headerSurahName = page.optString("headerSurahName", "")
       val parsed = mutableListOf<Line>()
       val source: JSONArray = page.optJSONArray("lines") ?: JSONArray()
@@ -154,9 +167,27 @@ class Hifz16PageView(context: Context) : View(context) {
           ayahCount = item.optIntOrNull("ayahCount"),
           rukuInJuz = item.optIntOrNull("rukuInJuz"),
           label = item.optString("label", "").ifBlank { null },
+          index = item.optIntOrNull("index"),
+          endAyah = item.optIntOrNull("endAyah"),
         )
       }
       marginMarks = marks
+      val waqf = mutableListOf<CircleWaqf>()
+      val waqfSource = page.optJSONArray("circleWaqf") ?: JSONArray()
+      for (index in 0 until waqfSource.length()) {
+        val item = waqfSource.optJSONObject(index) ?: continue
+        val ayah = item.optInt("ayah", 0)
+        if (ayah < 1) continue
+        val labelsArr = item.optJSONArray("labels") ?: JSONArray()
+        val labels = buildList {
+          for (i in 0 until labelsArr.length()) {
+            val label = labelsArr.optString(i, "")
+            if (label.isNotBlank()) add(label)
+          }
+        }
+        if (labels.isNotEmpty()) waqf += CircleWaqf(ayah, labels)
+      }
+      circleWaqf = waqf
       val headings = mutableMapOf<Int, Pair<String, Int>>()
       val headingSource = page.optJSONArray("surahHeadings") ?: JSONArray()
       for (index in 0 until headingSource.length()) {
@@ -241,14 +272,16 @@ class Hifz16PageView(context: Context) : View(context) {
     if (width <= 0 || height <= 0 || lines.isEmpty()) return
 
     val density = resources.displayMetrics.density
-    val outerTop = topInset + 7f * density
-    val outerBottom = height.toFloat() - bottomInset - 7f * density
+    val outerTop = topInset + 8f * density
+    val manzilBand = 20f * density
+    val outerBottom = height.toFloat() - bottomInset - 8f * density - manzilBand
     val marksGutter = marksGutterDp * density
-    val outerPad = outerPadDp * density
+    val leftOuterPad = leftOuterPadDp * density
+    val rightOuterPad = rightOuterPadDp * density
     // Marks gutter sits left of the gold frame so ruku/ربع never collide with ayahs.
-    val frameLeft = outerPad + marksGutter
-    val frameRight = width.toFloat() - outerPad
-    if (outerBottom <= outerTop || frameRight <= frameLeft) return
+    val frameLeft = leftOuterPad + marksGutter
+    val frameRight = width.toFloat() - rightOuterPad
+    if (outerBottom <= outerTop + 40f * density || frameRight <= frameLeft + 40f * density) return
 
     val opening = pageNumber <= 2
     if (!opening) {
@@ -258,52 +291,82 @@ class Hifz16PageView(context: Context) : View(context) {
       canvas.drawRect(frameLeft, outerTop, frameRight, outerBottom, framePaint)
     }
 
-    val textTop = outerTop + 30f * density
-    val textBottom = outerBottom - 5f * density
-    val rowHeight = (textBottom - textTop) / lineCount.toFloat()
-    if (rowHeight <= 0f) return
-    // Pages 1–2 sit inside the dedication page's floral frame, which React
-    // Native draws over this view. The insets must match Hifz16View's OPENING_* values.
     val textLeft = if (opening) OPENING_SIDE_INSET * density else frameLeft + 9f * density
     val textRight = if (opening) width - OPENING_SIDE_INSET * density else frameRight - 9f * density
     val textWidth = textRight - textLeft
+
+    // Header: الجزء left | page center | surah right (RTL mushaf) — iOS thirds.
+    metaPaint.color = accentColor
+    metaPaint.textSize = 13f * resources.displayMetrics.scaledDensity
+    val metaY = if (opening) topInset + OPENING_META_BASELINE * density else outerTop + 3f * density
+    val metaStripH = 18f * density
+    val metaThird = textWidth / 3f
+    val metaBaseline = metaY + metaStripH * 0.72f
+    drawMetaInBox(
+      canvas,
+      "الجزء ${toArabicNumerals(juzNumber)}",
+      textLeft,
+      metaY,
+      metaThird,
+      metaStripH,
+      Paint.Align.LEFT,
+    )
+    drawMetaInBox(
+      canvas,
+      toArabicNumerals(pageNumber),
+      textLeft + metaThird,
+      metaY,
+      metaThird,
+      metaStripH,
+      Paint.Align.CENTER,
+    )
+    if (headerSurahName.isNotBlank()) {
+      drawMetaInBox(
+        canvas,
+        headerSurahName,
+        textLeft + metaThird * 2f,
+        metaY,
+        metaThird,
+        metaStripH,
+        Paint.Align.RIGHT,
+      )
+    }
+    val ruleY = metaY + metaStripH + 4f * density
+    if (!opening) {
+      framePaint.style = Paint.Style.STROKE
+      framePaint.strokeWidth = max(1f, density)
+      framePaint.color = Color.rgb(196, 163, 90)
+      canvas.drawLine(frameLeft + 7f * density, ruleY, frameRight - 7f * density, ruleY, framePaint)
+    }
+
+    val textTop = ruleY + 6f * density
+    val textBottom = outerBottom - 5f * density
+    val rowHeight = (textBottom - textTop) / lineCount.toFloat()
+    if (rowHeight <= 8f * density) return
+
     val normalLines = lines.filter { it.type == "ayah" && it.text.isNotBlank() }
     val fontSize = pageFontSize(normalLines, textWidth, rowHeight)
-    // Both opening pages share page 2's block height, so the surah plaque and
-    // the bismillah start at the same Y. Page 2 still keeps the extra gap
-    // before its ayahs, and page 1 simply ends half a row higher.
+
+    // Opening: center real span (basmallah = 1.5) like iOS — not a fixed 7.5 slot.
     val openingRows = mutableMapOf<Int, Float>()
     if (opening) {
       val openingLines = lines.filter { it.type != "spacer" && it.text.isNotBlank() }
       val areaTop = topInset + OPENING_TEXT_TOP * density
       val areaBottom = height - bottomInset - OPENING_TEXT_BOTTOM * density
-      var y = areaTop + ((areaBottom - areaTop) - OPENING_SHARED_ROWS * rowHeight) / 2f
+      val span = openingLines.sumOf { openingRowSpan(it).toDouble() }.toFloat()
+      val blockHeight = span * rowHeight
+      val band = max(0f, areaBottom - areaTop)
+      var y = areaTop + max(0f, (band - blockHeight) / 2f)
       for (line in openingLines) {
         openingRows[line.number] = y
         y += openingRowSpan(line) * rowHeight
       }
     }
-    metaPaint.color = accentColor
-    metaPaint.textSize = 11f * resources.displayMetrics.scaledDensity
-    val metaBaseline = if (opening) topInset + OPENING_META_BASELINE * density else outerTop + 19f * density
-    val metaLeft = if (opening) textLeft else frameLeft + 8f * density
-    val metaRight = if (opening) textRight else frameRight - 8f * density
-    val metaMid = (metaLeft + metaRight) / 2f
-    metaPaint.textAlign = Paint.Align.LEFT
-    canvas.drawText(toArabicNumerals(pageNumber), metaLeft, metaBaseline, metaPaint)
-    if (headerSurahName.isNotBlank()) {
-      metaPaint.textAlign = Paint.Align.CENTER
-      val nameSize = fitMetaText(headerSurahName, (metaRight - metaLeft) * 0.34f, metaPaint.textSize)
-      metaPaint.textSize = nameSize
-      canvas.drawText(headerSurahName, metaMid, metaBaseline, metaPaint)
-      metaPaint.textSize = 11f * resources.displayMetrics.scaledDensity
-    }
-    metaPaint.textAlign = Paint.Align.RIGHT
-    canvas.drawText("الجزء ${toArabicNumerals(juzNumber)}", metaRight, metaBaseline, metaPaint)
-    if (!opening) {
-      canvas.drawLine(frameLeft + 7f * density, outerTop + 25f * density, frameRight - 7f * density, outerTop + 25f * density, framePaint)
-    }
     ayahHitTargets.clear()
+    circleWaqfTop.clear()
+
+    // Track ornament centers for deferred circle waqf / ruku ع.
+    val ornamentCenters = mutableMapOf<Int, Pair<Float, Float>>() // ayah → (cx, midY)
 
     for (line in lines) {
       if (line.type == "spacer" || line.text.isBlank()) continue
@@ -318,8 +381,8 @@ class Hifz16PageView(context: Context) : View(context) {
       arabicPaint.textSize = lineSize
       arabicPaint.textScaleX = 1f
       arabicPaint.color = if (line.type == "ayah") inkColor else accentColor
-      // Wider pause band so صلى / ط / م stay legible above the letters.
-      val baseline = letterBaseline(top, rowHeight) + lineSize * 0.40f
+      // Wider pause band so صلى / ط / م stay legible above the letters (iOS ~0.42).
+      val baseline = letterBaseline(top, rowHeight) + lineSize * 0.42f
 
       if (line.type == "surah_name") {
         if (opening) {
@@ -333,7 +396,6 @@ class Hifz16PageView(context: Context) : View(context) {
               drawMetaFitted(canvas, revelation, textRight - sideWidth / 2f, baseline, sideWidth, sideSize, Paint.Align.CENTER)
             }
             if (ayahCount > 0) {
-              // Meta/sans — Indopak's Arabic-Indic 1–9 are empty glyphs.
               drawMetaFitted(
                 canvas,
                 "آياتها ${toArabicNumerals(ayahCount)}",
@@ -353,62 +415,143 @@ class Hifz16PageView(context: Context) : View(context) {
       }
 
       val fatihaBismillah = isFatihaBismillah(line)
-      var centered = line.centered || line.type == "basmallah" || fatihaBismillah
-      // Fatihah keeps every ayah centered; other pages still promote wide centered rows to justify.
-      if (pageNumber != 1 && line.type == "ayah" && centered && !fatihaBismillah) {
+      val isBasmallah = line.type == "basmallah" || fatihaBismillah
+      // iOS: opening pages justify every non-basmallah ayah; short surah-ends stay centered.
+      var centered = isBasmallah || (line.centered && !opening)
+      if (!opening && line.type == "ayah" && centered && !isBasmallah) {
         val natural = arabicPaint.measureText(line.text)
-        // A short closing phrase stays centered at the page's normal size.
         if (natural >= textWidth * 0.55f) centered = false
       }
-      arabicPaint.textAlign = if (centered) Paint.Align.CENTER else Paint.Align.RIGHT
-      val stretched = when {
-        line.type != "ayah" -> line.text
-        maxTatweelPerWord == 0 -> line.text
-        centered -> HifzKashidaPolicy.apply(line.text, 0)
-        else -> stretchToWidth(line.text, textWidth)
+      if (opening && line.type == "ayah" && !isBasmallah) {
+        centered = false
       }
-      val lifted = if (line.type == "ayah") prepareAyahLine(stretched) else PreparedAyah(stretched, emptyList(), emptyList(), emptyList())
+      arabicPaint.textAlign = if (centered) Paint.Align.CENTER else Paint.Align.RIGHT
+
+      // iOS order: lift pauses → stretch with anchors → forceFill.
+      var lifted = if (line.type == "ayah") {
+        prepareAyahLine(line.text)
+      } else {
+        PreparedAyah(line.text, emptyList(), emptyList(), emptyList(), emptyList())
+      }
+      if (line.type == "ayah" && !centered && maxTatweelPerWord > 0) {
+        lifted = stretchPrepared(lifted, textWidth, opening)
+      } else if (line.type == "ayah" && centered) {
+        val minText = HifzKashidaPolicy.apply(lifted.text, 0)
+        if (minText != lifted.text) {
+          lifted = remapPrepared(lifted, minText)
+        }
+      }
       val text = lifted.text
       var drawBaseline = baseline
       arabicPaint.textScaleX = 1f
+      val forceFillCap = if (opening) 1.35f else 1.12f
       if (text.isNotEmpty() && arabicPaint.measureText(text) > textWidth) {
-        // Extra width comes off this row's font size. Keep the pause-band optical
-        // drop so waqf marks stay readable after a width fit.
         fitAyahBySize(text, textWidth, lineSize)
-        drawBaseline = letterBaseline(top, rowHeight) + lineSize * 0.40f
+        drawBaseline = letterBaseline(top, rowHeight) + lineSize * 0.42f
+      } else if (line.type == "ayah" && !centered && text.isNotEmpty()) {
+        val natural = arabicPaint.measureText(text)
+        if (natural > 1f && natural < textWidth * 0.985f) {
+          arabicPaint.textScaleX = (textWidth / natural).coerceIn(1f, forceFillCap)
+        }
       }
       if (line.type == "ayah" && line.surah != null && text.isNotEmpty()) {
-        drawAyahSpans(canvas, line, text, top, bottom, centered, textRight, density, outerBottom)
+        drawAyahSpans(canvas, line, text, top, bottom, centered, textRight, density, outerBottom, drawBaseline)
       }
       val originX = if (centered) (textLeft + textRight) / 2f else textRight
       if (text.isNotEmpty()) {
         canvas.drawText(text, originX, drawBaseline, arabicPaint)
         if (line.type == "ayah") {
-          drawAyahOrnaments(canvas, text, originX, drawBaseline, centered, top, bottom, density)
+          drawAyahOrnaments(canvas, text, originX, drawBaseline, centered, top, bottom, density, ornamentCenters)
         }
       }
       if (lifted.maddaAnchors.isNotEmpty()) {
         drawRaisedMarks(canvas, text, lifted.maddaAnchors, "\u0653", originX, drawBaseline, centered, 1.00f)
       }
       if (lifted.smallMeemAnchors.isNotEmpty()) {
-        drawRaisedMarks(canvas, text, lifted.smallMeemAnchors, "\u06E2", originX, drawBaseline, centered, 1.22f, 0.72f)
+        drawRaisedMarks(canvas, text, lifted.smallMeemAnchors, "\u06E2", originX, drawBaseline, centered, 1.08f, 1f)
+      }
+      if (lifted.highMeemAnchors.isNotEmpty()) {
+        drawRaisedMarks(canvas, text, lifted.highMeemAnchors, "\u06E2", originX, drawBaseline, centered, 1.32f, 0.72f)
       }
       if (lifted.columns.isNotEmpty()) {
-        drawPauseColumns(canvas, lifted, originX, drawBaseline, centered, top)
+        drawPauseColumns(canvas, lifted, originX, drawBaseline, centered, top, ornamentCenters)
       }
       arabicPaint.textScaleX = 1f
       arabicPaint.textSize = lineSize
     }
+
+    placeDeferredCircleWaqf(canvas, ornamentCenters, density)
+    placeRukuAinAboveCircles(canvas, ornamentCenters, density)
 
     drawMarginMarks(
       canvas = canvas,
       textTop = textTop,
       rowHeight = rowHeight,
       openingRows = openingRows,
-      marginLeft = if (opening) max(outerPad, textLeft - marksGutter) else outerPad + density,
+      pageBottom = outerBottom,
+      marginLeft = if (opening) 1f * density else leftOuterPad + density,
       marginRight = if (opening) textLeft - 4f * density else frameLeft - 2f * density,
       density = density,
     )
+
+    // المنزل centered under the gold frame — outside the Quran board (iOS).
+    val manzilSurah = if (headerSurah > 0) headerSurah else firstSurahOnPage()
+    val manzil = manzilNumber(manzilSurah)
+    metaPaint.color = accentColor
+    metaPaint.textAlign = Paint.Align.CENTER
+    metaPaint.textSize = 13f * resources.displayMetrics.scaledDensity
+    val manzilBaseline = outerBottom + 3f * density - (metaPaint.descent() + metaPaint.ascent()) / 2f + metaPaint.textSize * 0.35f
+    canvas.drawText("المنزل ${toArabicNumerals(manzil)}", (frameLeft + frameRight) / 2f, manzilBaseline, metaPaint)
+  }
+
+  private fun drawMetaInBox(
+    canvas: Canvas,
+    text: String,
+    left: Float,
+    top: Float,
+    width: Float,
+    height: Float,
+    align: Paint.Align,
+  ) {
+    if (text.isEmpty() || width < 4f) return
+    var size = 13f * resources.displayMetrics.scaledDensity
+    val floor = max(10f * resources.displayMetrics.scaledDensity, size * 0.78f)
+    metaPaint.textAlign = align
+    while (size > floor) {
+      metaPaint.textSize = size
+      if (metaPaint.measureText(text) <= width * 0.98f) break
+      size -= 0.5f * resources.displayMetrics.scaledDensity
+    }
+    metaPaint.textSize = size
+    if (metaPaint.measureText(text) > width && width > 1f) {
+      metaPaint.textScaleX = (width / metaPaint.measureText(text)).coerceIn(0.92f, 1f)
+    }
+    val x = when (align) {
+      Paint.Align.LEFT -> left
+      Paint.Align.RIGHT -> left + width
+      else -> left + width / 2f
+    }
+    val baseline = top + height * 0.72f
+    canvas.drawText(text, x, baseline, metaPaint)
+    metaPaint.textScaleX = 1f
+  }
+
+  private fun manzilNumber(surah: Int): Int = when (surah) {
+    in Int.MIN_VALUE..4 -> 1
+    in 5..9 -> 2
+    in 10..16 -> 3
+    in 17..25 -> 4
+    in 26..36 -> 5
+    in 37..49 -> 6
+    else -> 7
+  }
+
+  private fun firstSurahOnPage(): Int {
+    for (line in lines) {
+      val surah = line.surah
+      if (surah != null && surah > 0) return surah
+    }
+    return 1
   }
 
   private fun fitMetaText(text: String, maxWidth: Float, baseSize: Float): Float {
@@ -441,6 +584,7 @@ class Hifz16PageView(context: Context) : View(context) {
     top: Float,
     bottom: Float,
     density: Float,
+    ornamentCenters: MutableMap<Int, Pair<Float, Float>>,
   ) {
     val matches = ayahMarkerRegex.findAll(text).toList()
     if (matches.isEmpty()) return
@@ -455,13 +599,14 @@ class Hifz16PageView(context: Context) : View(context) {
       val markerRight = rightEdge - min(toStart, toEnd)
       val centerX = markerRight - markerWidth / 2f
       val digits = match.groupValues[1]
+      val ayah = parseAyahDigits(digits) ?: continue
       val diameter = ornamentDiameter(digits.length, arabicPaint.textSize)
-      // Sit with the letter body (smaller offset = lower on screen with ayah drop).
       val midY = (baseline - arabicPaint.textSize * 0.08f)
         .coerceIn(top + diameter / 2f + density, bottom - diameter / 2f - density)
       val rect = RectF(centerX - diameter / 2f, midY - diameter / 2f, centerX + diameter / 2f, midY + diameter / 2f)
+      // Cover font brackets with a white oval + system digits (iOS clear slot).
       highlightPaint.style = Paint.Style.FILL
-      highlightPaint.color = Color.argb(235, 255, 255, 255)
+      highlightPaint.color = Color.argb(255, 255, 255, 255)
       canvas.drawOval(rect, highlightPaint)
       highlightPaint.color = Color.argb(40, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
       canvas.drawOval(rect, highlightPaint)
@@ -474,7 +619,24 @@ class Hifz16PageView(context: Context) : View(context) {
       digitPaint.textSize = digitSize
       val digitBaseline = midY - (digitPaint.descent() + digitPaint.ascent()) / 2f
       canvas.drawText(digits, centerX, digitBaseline, digitPaint)
+      ornamentCenters[ayah] = centerX to midY
     }
+  }
+
+  private fun parseAyahDigits(digits: String): Int? {
+    var n = 0
+    var any = false
+    for (ch in digits) {
+      val d = when (ch) {
+        in '0'..'9' -> ch - '0'
+        in '٠'..'٩' -> ch - '٠'
+        in '۰'..'۹' -> ch - '۰'
+        else -> return null
+      }
+      any = true
+      n = n * 10 + d
+    }
+    return if (any && n > 0) n else null
   }
 
   private fun RectF.insetCopy(amount: Float): RectF =
@@ -485,58 +647,125 @@ class Hifz16PageView(context: Context) : View(context) {
     textTop: Float,
     rowHeight: Float,
     openingRows: Map<Int, Float>,
+    pageBottom: Float,
     marginLeft: Float,
     marginRight: Float,
     density: Float,
   ) {
     if (marginRight <= marginLeft + 8f || marginMarks.isEmpty()) return
-    val width = marginRight - marginLeft
-    val grouped = marginMarks.filter { it.line >= 1 }.groupBy { it.line }
-    for ((lineNumber, marks) in grouped) {
-      val top = openingRows[lineNumber] ?: (textTop + (lineNumber - 1).coerceIn(0, lineCount - 1) * rowHeight)
-      val bottom = top + rowHeight
-      var y = top + 2f * density
-      for (mark in marks) {
-        val height = min(rowHeight - 2f * density, if (mark.kind == "ruku") 40f * density else 18f * density)
-        val box = RectF(marginLeft, y, marginRight, y + height)
-        if (mark.kind == "ruku") {
-          drawRukuMark(canvas, mark, box)
-        } else if (mark.kind == "rub" && !mark.label.isNullOrBlank()) {
-          drawRubMark(canvas, mark.label, box)
-        }
-        y += height + 2f * density
-        if (y > bottom - 4f * density) break
-      }
+    fun kindRank(kind: String): Int = when (kind) {
+      "ruku" -> 0
+      "sajdah" -> 1
+      "muanaqa" -> 2
+      "rub" -> 3
+      else -> 4
     }
+    val ordered = marginMarks
+      .filter { it.line >= 1 }
+      .sortedWith(compareBy({ it.line }, { kindRank(it.kind) }))
+    val occupied = mutableListOf<RectF>()
+    for (mark in ordered) {
+      val rowTop = openingRows[mark.line] ?: (textTop + (mark.line - 1).coerceIn(0, lineCount - 1) * rowHeight)
+      val rukuH = min(rowHeight * 0.95f, 34f * density)
+      val noteH = max(10f * density, min(14f * density, rowHeight * 0.36f))
+      val height = if (mark.kind == "ruku") rukuH else noteH
+      var box = RectF(
+        marginLeft,
+        rowTop + (rowHeight - height) / 2f,
+        marginRight,
+        rowTop + (rowHeight - height) / 2f + height,
+      )
+      for (prior in occupied) {
+        if (RectF.intersects(box, inflate(prior, 1f * density, 4f * density))) {
+          box.offset(0f, prior.bottom + 4f * density - box.top)
+        }
+      }
+      if (box.bottom > pageBottom - 2f * density) {
+        box.bottom = max(box.top + 8f * density, pageBottom - 2f * density)
+      }
+      for (prior in occupied) {
+        if (RectF.intersects(box, inflate(prior, 1f * density, 4f * density))) {
+          box.offset(0f, prior.bottom + 4f * density - box.top)
+          box.bottom = min(box.bottom, pageBottom - 2f * density)
+          box.bottom = max(box.bottom, box.top + 8f * density)
+        }
+      }
+      if (box.height() < 8f * density || box.top >= pageBottom - 4f * density) continue
+      when (mark.kind) {
+        "ruku" -> drawRukuMark(canvas, mark, box)
+        "sajdah" -> {
+          val index = mark.index ?: 0
+          val text = if (index > 0) "سجدة ${toArabicNumerals(index)}" else (mark.label ?: "سجدة")
+          drawSideNoteMark(canvas, text, box)
+        }
+        "muanaqa" -> drawSideNoteMark(canvas, mark.label ?: "معانقة", box)
+        "rub" -> if (!mark.label.isNullOrBlank()) drawRubMark(canvas, mark.label, box)
+      }
+      occupied += RectF(box)
+    }
+  }
+
+  private fun inflate(rect: RectF, dx: Float, dy: Float): RectF =
+    RectF(rect.left - dx, rect.top - dy, rect.right + dx, rect.bottom + dy)
+
+  private fun drawSideNoteMark(canvas: Canvas, label: String, box: RectF) {
+    metaPaint.color = accentColor
+    metaPaint.textAlign = Paint.Align.CENTER
+    var size = max(7.5f * resources.displayMetrics.scaledDensity, min(9.5f * resources.displayMetrics.scaledDensity, box.width() * 0.32f))
+    val floor = 7f * resources.displayMetrics.scaledDensity
+    while (size > floor && metaPaint.also { it.textSize = size }.measureText(label) > box.width() * 0.98f) {
+      size -= 0.3f * resources.displayMetrics.scaledDensity
+    }
+    metaPaint.textSize = size
+    if (metaPaint.measureText(label) > box.width() && box.width() > 1f) {
+      metaPaint.textScaleX = (box.width() / metaPaint.measureText(label)).coerceIn(0.85f, 1f)
+    }
+    val baseline = box.centerY() - (metaPaint.descent() + metaPaint.ascent()) / 2f
+    canvas.drawText(label, box.centerX(), baseline, metaPaint)
+    metaPaint.textScaleX = 1f
   }
 
   private fun drawRukuMark(canvas: Canvas, mark: MarginMark, box: RectF) {
     metaPaint.color = accentColor
     metaPaint.textAlign = Paint.Align.CENTER
-    val scaled = resources.displayMetrics.scaledDensity
     val h = box.height()
-    val ainSize = min(box.width() * 0.92f, h * 0.40f)
-    val small = max(8.5f * scaled, min(ainSize * 0.48f, h * 0.18f))
+    val hairClear = 2f * resources.displayMetrics.density
+    val contentTop = box.top + hairClear
+    val contentH = max(8f * resources.displayMetrics.density, h - hairClear * 2f)
+    val slotH = contentH / 4f
+    var digitSize = max(7f, min(8f, box.width() * 0.30f))
+    var ainSize = max(10f, min(11.5f, box.width() * 0.42f))
+    val labels = listOf(
+      toArabicNumerals(mark.rukuInSurah ?: 0),
+      "ع",
+      toArabicNumerals(mark.ayahCount ?: 0),
+      toArabicNumerals(mark.rukuInJuz ?: 0),
+    )
+    // Faint hairlines like iOS.
+    framePaint.style = Paint.Style.STROKE
+    framePaint.strokeWidth = 0.35f * resources.displayMetrics.density
+    framePaint.color = Color.argb(90, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
+    canvas.drawLine(box.left + 2f, box.top + 0.4f, box.right - 2f, box.top + 0.4f, framePaint)
+    canvas.drawLine(box.left + 2f, box.bottom - 0.4f, box.right - 2f, box.bottom - 0.4f, framePaint)
     val cx = box.centerX()
-    // Non-overlapping slots; baseline = slotMid − (ascent+descent)/2.
-    fun drawInSlot(text: String, size: Float, slotTop: Float, slotBottom: Float) {
+    for (i in 0 until 4) {
+      val size = if (i == 1) ainSize else digitSize
       metaPaint.textSize = size
-      val mid = (slotTop + slotBottom) / 2f
+      val slotTop = contentTop + i * slotH
+      val mid = slotTop + slotH / 2f
       val baseline = mid - (metaPaint.descent() + metaPaint.ascent()) / 2f
-      canvas.drawText(text, cx, baseline, metaPaint)
+      canvas.drawText(labels[i], cx, baseline, metaPaint)
     }
-    drawInSlot(toArabicNumerals(mark.rukuInSurah ?: 0), small, box.top, box.top + h * 0.18f)
-    drawInSlot("ع", ainSize, box.top + h * 0.20f, box.top + h * 0.56f)
-    drawInSlot(toArabicNumerals(mark.ayahCount ?: 0), small, box.top + h * 0.58f, box.top + h * 0.76f)
-    drawInSlot(toArabicNumerals(mark.rukuInJuz ?: 0), small, box.top + h * 0.78f, box.bottom)
   }
 
   private fun drawRubMark(canvas: Canvas, label: String, box: RectF) {
-    metaPaint.color = accentColor
-    metaPaint.textAlign = Paint.Align.CENTER
-    metaPaint.textSize = max(10f * resources.displayMetrics.scaledDensity, min(14f * resources.displayMetrics.scaledDensity, box.height() * 0.58f))
-    val baseline = box.centerY() - (metaPaint.descent() + metaPaint.ascent()) / 2f
-    canvas.drawText(label, box.centerX(), baseline, metaPaint)
+    val printed = when (label) {
+      "ربع" -> "الربع"
+      "نصف" -> "النصف"
+      "ثلاثة" -> "الثلثة"
+      else -> label
+    }
+    drawSideNoteMark(canvas, printed, box)
   }
 
   /** Al-Fatiha's first ayah is the bismillah. It stays centered at its natural width. */
@@ -625,10 +854,14 @@ class Hifz16PageView(context: Context) : View(context) {
       drawFitted(canvas, line.text, (centerLeft + centerRight) / 2f, baseline, centerWidth, baseSize, Paint.Align.CENTER)
       return
     }
-    val nameWidth = centerWidth * 0.38f
-    val bismWidth = centerWidth - nameWidth - 6f * density
-    drawFitted(canvas, line.text, centerRight, baseline, nameWidth, baseSize, Paint.Align.RIGHT)
-    drawFitted(canvas, INLINE_BISMILLAH, centerLeft + bismWidth / 2f, baseline, bismWidth, baseSize, Paint.Align.CENTER)
+    // Stack name over bismillah like iOS (not side-by-side).
+    val bandH = band.height()
+    val nameH = bandH * 0.52f
+    val bismH = bandH * 0.48f
+    val nameBaseline = band.top + nameH * 0.72f
+    val bismBaseline = band.top + nameH + bismH * 0.72f
+    drawFitted(canvas, line.text, (centerLeft + centerRight) / 2f, nameBaseline, centerWidth, baseSize * 0.92f, Paint.Align.CENTER)
+    drawFitted(canvas, INLINE_BISMILLAH, (centerLeft + centerRight) / 2f, bismBaseline, centerWidth, baseSize * 0.88f, Paint.Align.CENTER)
   }
 
   /** Gold plaque under the surah name inside the opening mihrab. */
@@ -740,6 +973,7 @@ class Hifz16PageView(context: Context) : View(context) {
     textRight: Float,
     density: Float,
     frameBottom: Float,
+    drawBaseline: Float,
   ) {
     val surah = line.surah ?: return
     val spans = HifzAyahSegments.split(text, line.ayahStart, line.ayahEnd)
@@ -763,12 +997,14 @@ class Hifz16PageView(context: Context) : View(context) {
     }
     val center = width / 2f
     var cursorRight = if (centered) center + measuredWidth / 2f else textRight
-    // The band follows the glyph ink. Advance is wider than the ink, so the old
-    // box ran past the last letter. Hit testing still uses the advance.
+    // The band hugs glyph ink at the same baseline used for drawText. Hit
+    // testing still uses the full advance box so taps stay generous.
     val hitPad = 2f * density
-    val side = 4f * density
-    val drop = opticalDrop(bottom - top)
-    val visualBottom = min(bottom + drop, frameBottom)
+    // Extra side pad so ﴿n﴾ does not sit flush on the border; taller vPad for readability.
+    val side = 7f * density
+    val vPad = 4.5f * density
+    val rowClipTop = top + 0.5f * density
+    val rowClipBottom = min(bottom + opticalDrop(bottom - top) * 1.4f, frameBottom)
     val highlights = mutableListOf<RectF>()
     val ink = Rect()
 
@@ -782,11 +1018,13 @@ class Hifz16PageView(context: Context) : View(context) {
         // Bounds are measured from the left of the run. The right-aligned draw
         // point is cursorRight, so the ink's right edge stays on that point.
         val originLeft = cursorRight - advance
+        val inkTop = drawBaseline + ink.top - vPad
+        val inkBottom = drawBaseline + ink.bottom + vPad
         val visual = RectF(
           originLeft + ink.left - side,
-          top + drop,
+          max(inkTop, rowClipTop),
           originLeft + ink.right + side,
-          visualBottom,
+          min(inkBottom, rowClipBottom),
         )
         if (visual.width() > density && visual.height() > density) {
           val previous = highlights.lastOrNull()
@@ -797,6 +1035,8 @@ class Hifz16PageView(context: Context) : View(context) {
           ) {
             previous.left = min(previous.left, visual.left)
             previous.right = max(previous.right, visual.right)
+            previous.top = min(previous.top, visual.top)
+            previous.bottom = max(previous.bottom, visual.bottom)
           } else {
             highlights += visual
           }
@@ -874,6 +1114,7 @@ class Hifz16PageView(context: Context) : View(context) {
     val columns: List<PauseColumn>,
     val maddaAnchors: List<Int>,
     val smallMeemAnchors: List<Int>,
+    val highMeemAnchors: List<Int>,
   )
 
   /**
@@ -881,11 +1122,12 @@ class Hifz16PageView(context: Context) : View(context) {
    * letter with a shadda leaves too, so each can be drawn just above it.
    */
   private fun prepareAyahLine(text: String): PreparedAyah {
-    if (text.isEmpty()) return PreparedAyah(text, emptyList(), emptyList(), emptyList())
+    if (text.isEmpty()) return PreparedAyah(text, emptyList(), emptyList(), emptyList(), emptyList())
     val out = StringBuilder(text.length)
     val columns = mutableListOf<PauseColumn>()
     val maddaAnchors = mutableListOf<Int>()
     val smallMeemAnchors = mutableListOf<Int>()
+    val highMeemAnchors = mutableListOf<Int>()
     val cluster = mutableListOf<Int>()
     var index = 0
     fun flushPause() {
@@ -898,6 +1140,11 @@ class Hifz16PageView(context: Context) : View(context) {
       val charCount = Character.charCount(codePoint)
       if (isPauseMark(codePoint)) {
         cluster += codePoint
+        index += charCount
+        continue
+      }
+      // Empty-centre companions (ؕ۫) must not remain beside the ط label.
+      if (codePoint in 0x06EA..0x06ED) {
         index += charCount
         continue
       }
@@ -918,17 +1165,99 @@ class Hifz16PageView(context: Context) : View(context) {
         index += Character.charCount(mark)
       }
       val stackedMadda = marks.any { it == 0x0651 } && marks.any { it == 0x0653 }
-      val stackedMeem = marks.any { it == 0x0651 } && marks.any { it == 0x06E2 }
+      val hasSmallMeem = marks.any { it == 0x06E2 }
+      // Shadda or dammatan already fills the band the meem wants (iOS highStack).
+      val highStack = hasSmallMeem && (marks.any { it == 0x0651 } || marks.any { it == 0x064C })
       if (stackedMadda) maddaAnchors += anchor
-      if (stackedMeem) smallMeemAnchors += anchor
+      if (highStack) highMeemAnchors += anchor
+      else if (hasSmallMeem) smallMeemAnchors += anchor
       for (mark in marks) {
         if (stackedMadda && mark == 0x0653) continue
-        if (stackedMeem && mark == 0x06E2) continue
+        if (hasSmallMeem && mark == 0x06E2) continue
         out.appendCodePoint(mark)
       }
     }
     flushPause()
-    return PreparedAyah(out.toString(), columns, maddaAnchors, smallMeemAnchors)
+    return PreparedAyah(out.toString(), columns, maddaAnchors, smallMeemAnchors, highMeemAnchors)
+  }
+
+  /** Remap pause/madda anchors after tatweel/space insertion. */
+  private fun mapIndex(original: String, stretched: String, index: Int): Int {
+    val target = index.coerceIn(0, original.length)
+    var s = 0
+    var d = 0
+    while (s < target && s < original.length && d < stretched.length) {
+      val dstCp = stretched.codePointAt(d)
+      val srcCp = original.codePointAt(s)
+      if (dstCp == 0x0640 && srcCp != 0x0640) {
+        d += Character.charCount(dstCp)
+        continue
+      }
+      s += Character.charCount(srcCp)
+      d += Character.charCount(dstCp)
+    }
+    while (d < stretched.length) {
+      val cp = stretched.codePointAt(d)
+      if (cp != 0x0640) break
+      if (s < original.length && original.codePointAt(s) == 0x0640) break
+      d += Character.charCount(cp)
+    }
+    return d.coerceAtMost(stretched.length)
+  }
+
+  private fun remapPrepared(prepared: PreparedAyah, stretched: String): PreparedAyah {
+    if (stretched == prepared.text) return prepared
+    fun map(i: Int) = mapIndex(prepared.text, stretched, i)
+    return PreparedAyah(
+      text = stretched,
+      columns = prepared.columns.map { PauseColumn(map(it.anchor), it.marks) },
+      maddaAnchors = prepared.maddaAnchors.map(::map),
+      smallMeemAnchors = prepared.smallMeemAnchors.map(::map),
+      highMeemAnchors = prepared.highMeemAnchors.map(::map),
+    )
+  }
+
+  private fun stretchPrepared(prepared: PreparedAyah, width: Float, opening: Boolean): PreparedAyah {
+    val firstCap = if (opening) 10 else 6
+    val secondCap = if (opening) 16 else 8
+    val maxExtra = if (opening) 5 else 3
+    val pauseAnchors = prepared.columns.map { it.anchor }
+    var stretched = stretchToWidth(prepared.text, width, firstCap, secondCap, pauseAnchors)
+    var result = if (stretched != prepared.text) remapPrepared(prepared, stretched) else prepared
+    val spaced = fillWordSpacing(result.text, width, maxExtra)
+    if (spaced != result.text) {
+      // Word spaces only insert U+0020; mapIndex treats non-tatweel 1:1 via code points —
+      // re-map by counting inserted spaces.
+      fun mapSpace(index: Int): Int {
+        var s = 0
+        var d = 0
+        while (s < index && s < result.text.length && d < spaced.length) {
+          if (spaced[d] == ' ' && (s >= result.text.length || result.text[s] != ' ')) {
+            // Count only extras: walk carefully
+          }
+          val srcCp = result.text.codePointAt(s)
+          val dstCp = spaced.codePointAt(d)
+          if (dstCp == ' '.code && srcCp != ' '.code) {
+            d += 1
+            continue
+          }
+          s += Character.charCount(srcCp)
+          d += Character.charCount(dstCp)
+        }
+        while (d < spaced.length && spaced[d] == ' ' && (s >= result.text.length || result.text.getOrNull(s) != ' ')) {
+          d += 1
+        }
+        return d.coerceAtMost(spaced.length)
+      }
+      result = PreparedAyah(
+        text = spaced,
+        columns = result.columns.map { PauseColumn(mapSpace(it.anchor), it.marks) },
+        maddaAnchors = result.maddaAnchors.map(::mapSpace),
+        smallMeemAnchors = result.smallMeemAnchors.map(::mapSpace),
+        highMeemAnchors = result.highMeemAnchors.map(::mapSpace),
+      )
+    }
+    return result
   }
 
   private fun isArabicBase(codePoint: Int): Boolean =
@@ -1024,6 +1353,35 @@ class Hifz16PageView(context: Context) : View(context) {
    * The first stays nearest the word and later marks step upward. The font
    * size fits the whole stack inside its own row.
    */
+  private fun isShortPauseLabel(label: String): Boolean =
+    label == "لا" || label == "ج" || label == "ط" || label == "م" || label == "ص" || label == "ۛ"
+
+  private fun isLongPauseLabel(label: String): Boolean =
+    label == "صلى" || label == "قلى" || label == "سجدة"
+
+  private fun orderedPauseLabels(marks: List<Int>): List<String> {
+    val labels = marks.map(::pauseLabel).filter { it.isNotEmpty() }
+    val short = labels.filter(::isShortPauseLabel)
+    val long = labels.filter(::isLongPauseLabel)
+    val other = labels.filter { !isShortPauseLabel(it) && !isLongPauseLabel(it) }
+    return short + long + other
+  }
+
+  private fun midAyahPreferredScale(label: String): Float = when {
+    isLongPauseLabel(label) -> 0.36f
+    label == "ۛ" -> 0.44f
+    else -> 0.46f
+  }
+
+  private fun onCirclePreferredScale(label: String): Float = when {
+    isLongPauseLabel(label) -> 0.28f
+    label == "ۛ" -> 0.38f
+    else -> 0.34f
+  }
+
+  private fun pauseFloorScale(label: String): Float =
+    if (isLongPauseLabel(label)) 0.24f else 0.28f
+
   private fun drawPauseColumns(
     canvas: Canvas,
     lifted: PreparedAyah,
@@ -1031,6 +1389,7 @@ class Hifz16PageView(context: Context) : View(context) {
     baseline: Float,
     centered: Boolean,
     rowTop: Float,
+    ornamentCenters: MutableMap<Int, Pair<Float, Float>>,
   ) {
     val bodySize = arabicPaint.textSize
     val align = arabicPaint.textAlign
@@ -1040,49 +1399,169 @@ class Hifz16PageView(context: Context) : View(context) {
     val measured = arabicPaint.measureText(text)
     val originRight = if (centered) originX + measured / 2f else originX
     val density = resources.displayMetrics.density
-    val preferred = 0.85f
-    val floor = 0.60f
-    val columnBottom = baseline - bodySize * 0.55f
+    val columnBottom = baseline - bodySize * 0.58f
     val ornamentTop = baseline - bodySize * 0.08f - ornamentDiameter(2, bodySize) / 2f
-    val rowLimit = rowTop + density
+    val rowLimit = rowTop - 4f * density
     metaPaint.color = accentColor
     metaPaint.textAlign = Paint.Align.CENTER
     for (column in lifted.columns) {
       var x = pauseAnchorX(text, column.anchor, originRight)
       var stackBottom = columnBottom
-      if (column.anchor < text.length) {
-        val rest = text.substring(column.anchor, min(text.length, column.anchor + 12))
+      var onCircle = false
+      // Glue to ﴿n﴾ skipping spaces / tatweel / decorative stops.
+      var scan = column.anchor
+      while (scan < text.length) {
+        val cp = text.codePointAt(scan)
+        if (cp == 0x20 || cp == 0x0640 || cp in 0x06EA..0x06ED) {
+          scan += Character.charCount(cp)
+          continue
+        }
+        break
+      }
+      if (scan < text.length) {
+        val rest = text.substring(scan, min(text.length, scan + 28))
         val match = ayahMarkerRegex.find(rest)
-        if (match != null && match.range.first <= 2) {
-          val start = column.anchor + match.range.first
+        if (match != null && match.range.first == 0) {
+          val start = scan + match.range.first
           val end = start + match.value.length
           val toEnd = arabicPaint.getRunAdvance(text, 0, text.length, 0, text.length, true, end)
           val toStart = arabicPaint.getRunAdvance(text, 0, text.length, 0, text.length, true, start)
           x = originRight - (min(toStart, toEnd) + max(toStart, toEnd)) / 2f
-          stackBottom = min(columnBottom, ornamentTop - density)
+          stackBottom = min(columnBottom, ornamentTop - 3f * density)
+          onCircle = true
+          parseAyahDigits(match.groupValues[1])?.let { ayah ->
+            val topY = stackBottom
+            circleWaqfTop[ayah] = min(circleWaqfTop[ayah] ?: Float.MAX_VALUE, topY)
+          }
         }
       }
-      val labels = column.marks.map(::pauseLabel).filter { it.isNotEmpty() }
+      val labels = orderedPauseLabels(column.marks)
       if (labels.isEmpty()) continue
-      val room = (stackBottom - rowLimit).coerceAtLeast(0f)
-      val gap = min(1.2f * density, bodySize * 0.04f).coerceAtLeast(0.4f * density)
-      val unit = bodySize * 0.48f
-      val gaps = gap * max(0, labels.size - 1)
-      val inkStack = max(1f, unit * labels.size)
-      val fitted = if (room > gaps) (room - gaps) / inkStack else floor
-      val scale = fitted.coerceIn(floor, preferred)
-      metaPaint.textSize = bodySize * scale
       var inkBottom = stackBottom
+      var previousLabel: String? = null
       for (label in labels) {
-        val height = bodySize * scale * (if (label.length > 2) 0.55f else 0.48f)
-        val drawY = inkBottom - metaPaint.descent()
-        canvas.drawText(label, x, drawY, metaPaint)
-        inkBottom -= height + gap
+        val preferred = if (onCircle) onCirclePreferredScale(label) else midAyahPreferredScale(label)
+        val floor = pauseFloorScale(label)
+        val gap = when {
+          previousLabel == null -> 0f
+          label == "ۛ" || previousLabel == "ۛ" -> 3.8f * density
+          isShortPauseLabel(previousLabel) && isLongPauseLabel(label) -> 4.2f * density
+          onCircle -> 2.2f * density
+          else -> 3.0f * density
+        }
+        if (previousLabel != null) inkBottom -= gap
+        val heightRatio = if (label.length > 2) 0.55f else 0.48f
+        var scale = preferred
+        val needed = bodySize * scale * heightRatio
+        if (inkBottom - needed < rowLimit) {
+          scale = ((inkBottom - rowLimit) / max(1f, bodySize * heightRatio)).coerceIn(floor, preferred)
+        }
+        if (inkBottom - bodySize * scale * heightRatio < rowLimit - 6f * density) break
+        val markSize = bodySize * scale
+        metaPaint.textSize = markSize
+        val height = bodySize * scale * heightRatio
+        if (label == "ۛ") {
+          drawMuanaqaDots(canvas, x, inkBottom, markSize)
+        } else {
+          val drawY = inkBottom - metaPaint.descent()
+          canvas.drawText(label, x, drawY, metaPaint)
+        }
+        inkBottom -= height
+        previousLabel = label
       }
     }
     arabicPaint.textSize = bodySize
     arabicPaint.textAlign = align
     arabicPaint.textScaleX = scaleX
+  }
+
+  /** Indo-Pak muʿānaqa: two dots above, one below — iOS spread ~0.15×size. */
+  private fun drawMuanaqaDots(canvas: Canvas, centerX: Float, inkBottom: Float, pointSize: Float) {
+    val radius = max(1.05f * resources.displayMetrics.density, pointSize * 0.125f)
+    val spread = pointSize * 0.15f
+    val topY = inkBottom - pointSize * 0.48f + radius
+    val bottomY = inkBottom - radius
+    val paint = metaPaint
+    val oldStyle = paint.style
+    paint.style = Paint.Style.FILL
+    paint.color = accentColor
+    canvas.drawCircle(centerX - spread, topY, radius, paint)
+    canvas.drawCircle(centerX + spread, topY, radius, paint)
+    canvas.drawCircle(centerX, bottomY, radius, paint)
+    paint.style = oldStyle
+  }
+
+  private fun placeDeferredCircleWaqf(
+    canvas: Canvas,
+    ornamentCenters: Map<Int, Pair<Float, Float>>,
+    density: Float,
+  ) {
+    if (circleWaqf.isEmpty()) return
+    val bodySize = arabicPaint.textSize.takeIf { it > 1f } ?: (20f * density)
+    metaPaint.color = accentColor
+    metaPaint.textAlign = Paint.Align.CENTER
+    for (entry in circleWaqf) {
+      val center = ornamentCenters[entry.ayah] ?: continue
+      val (cx, midY) = center
+      val diameter = ornamentDiameter(toArabicNumerals(entry.ayah).length, bodySize)
+      var inkBottom = midY - diameter / 2f - 3f * density
+      val ordered = orderedPauseLabelsFromStrings(entry.labels)
+      var previous: String? = null
+      for (label in ordered) {
+        val preferred = onCirclePreferredScale(label)
+        val floor = pauseFloorScale(label)
+        val gap = when {
+          previous == null -> 0f
+          label == "ۛ" || previous == "ۛ" -> 3.2f * density
+          isShortPauseLabel(previous) && isLongPauseLabel(label) -> 2.8f * density
+          else -> 2.2f * density
+        }
+        if (previous != null) inkBottom -= gap
+        val scale = preferred.coerceAtLeast(floor)
+        val markSize = bodySize * scale
+        metaPaint.textSize = markSize
+        val height = bodySize * scale * (if (label.length > 2) 0.55f else 0.48f)
+        if (label == "ۛ") drawMuanaqaDots(canvas, cx, inkBottom, markSize)
+        else canvas.drawText(label, cx, inkBottom - metaPaint.descent(), metaPaint)
+        circleWaqfTop[entry.ayah] = min(circleWaqfTop[entry.ayah] ?: Float.MAX_VALUE, inkBottom - height)
+        inkBottom -= height
+        previous = label
+      }
+    }
+  }
+
+  private fun orderedPauseLabelsFromStrings(labels: List<String>): List<String> {
+    val short = labels.filter(::isShortPauseLabel)
+    val long = labels.filter(::isLongPauseLabel)
+    val other = labels.filter { !isShortPauseLabel(it) && !isLongPauseLabel(it) }
+    return short + long + other
+  }
+
+  private fun placeRukuAinAboveCircles(
+    canvas: Canvas,
+    ornamentCenters: Map<Int, Pair<Float, Float>>,
+    density: Float,
+  ) {
+    val bodySize = arabicPaint.textSize.takeIf { it > 1f } ?: (20f * density)
+    metaPaint.color = accentColor
+    metaPaint.textAlign = Paint.Align.CENTER
+    for (mark in marginMarks) {
+      if (mark.kind != "ruku") continue
+      val endAyah = mark.endAyah ?: continue
+      val center = ornamentCenters[endAyah] ?: continue
+      val (cx, midY) = center
+      val diameter = ornamentDiameter(toArabicNumerals(endAyah).length, bodySize)
+      val ornamentTop = midY - diameter / 2f
+      val hasWaqf = circleWaqfTop.containsKey(endAyah)
+      val waqfTop = circleWaqfTop[endAyah] ?: (ornamentTop - 3f * density)
+      val scale = 0.28f
+      val markSize = bodySize * scale
+      metaPaint.textSize = markSize
+      val height = bodySize * scale * 0.48f
+      val inkBottom = if (hasWaqf) waqfTop - 2.2f * density else ornamentTop - 3f * density
+      if (inkBottom - height < midY - diameter) continue
+      canvas.drawText("ع", cx, inkBottom - metaPaint.descent(), metaPaint)
+    }
   }
 
   /** Shrink an ayah row only slightly so the page size preference stays visible. */
@@ -1102,30 +1581,40 @@ class Hifz16PageView(context: Context) : View(context) {
     }
   }
 
-  private fun stretchToWidth(text: String, available: Float): String {
+  private fun stretchToWidth(
+    text: String,
+    available: Float,
+    firstCap: Int,
+    secondCap: Int,
+    pauseAnchors: List<Int> = emptyList(),
+  ): String {
     arabicPaint.textScaleX = 1f
-    val minimum = HifzKashidaPolicy.apply(text, 0)
+    val minimum = HifzKashidaPolicy.apply(text, 0, pauseAnchors = pauseAnchors)
     if (arabicPaint.measureText(minimum) > available) return minimum
-    val slots = HifzKashidaPolicy.slots(text)
-    if (slots.isEmpty()) return fillWordSpacing(minimum, available)
-    var low = 0
-    var high = slots.size * maxTatweelPerWord
-    var best = minimum
-    while (low <= high) {
-      val count = (low + high) / 2
-      val candidate = HifzKashidaPolicy.apply(text, count, maxTatweelPerWord)
-      if (arabicPaint.measureText(candidate) <= available) {
-        best = candidate
-        low = count + 1
-      } else {
-        high = count - 1
+    val slots = HifzKashidaPolicy.slots(text, pauseAnchors)
+    if (slots.isEmpty()) return fillWordSpacing(minimum, available, maxExtra = 3)
+    fun fill(cap: Int): String {
+      var low = 0
+      var high = slots.size * cap
+      var best = minimum
+      while (low <= high) {
+        val count = (low + high) / 2
+        val candidate = HifzKashidaPolicy.apply(text, count, cap, pauseAnchors)
+        if (arabicPaint.measureText(candidate) <= available) {
+          best = candidate
+          low = count + 1
+        } else {
+          high = count - 1
+        }
       }
+      return best
     }
-    return fillWordSpacing(best, available)
+    val filled = fill(firstCap)
+    return if (arabicPaint.measureText(filled) >= available * 0.97f) filled else fill(secondCap)
   }
 
   /** Fill small remaining gaps at safe word boundaries; never separate a pause mark or ayah number. */
-  private fun fillWordSpacing(text: String, available: Float): String {
+  private fun fillWordSpacing(text: String, available: Float, maxExtra: Int = 3): String {
     if (text.isEmpty() || arabicPaint.measureText(text) >= available * 0.97f) return text
     val chars = text.toCharArray()
     val slots = mutableListOf<Int>()
@@ -1140,10 +1629,14 @@ class Hifz16PageView(context: Context) : View(context) {
       slots += index
     }
     if (slots.isEmpty()) return text
+    val perSlot = max(1, maxExtra)
 
     fun candidate(count: Int): String {
       val additions = IntArray(chars.size)
-      repeat(count) { offset -> additions[slots[offset % slots.size]]++ }
+      repeat(count) { offset ->
+        val slot = slots[offset % slots.size]
+        if (additions[slot] < perSlot) additions[slot]++
+      }
       return buildString(chars.size + count) {
         chars.forEachIndexed { index, ch ->
           append(ch)
@@ -1153,7 +1646,7 @@ class Hifz16PageView(context: Context) : View(context) {
     }
 
     var low = 0
-    var high = slots.size * 2
+    var high = slots.size * perSlot
     var best = text
     while (low <= high) {
       val count = (low + high) / 2
@@ -1222,13 +1715,13 @@ class Hifz16PageView(context: Context) : View(context) {
   private val ayahAccessibility = object : AccessibilityNodeProvider() {
     override fun createAccessibilityNodeInfo(virtualViewId: Int): AccessibilityNodeInfo? {
       if (virtualViewId == HOST_VIEW_ID) {
-        val host = AccessibilityNodeInfo.obtain(this@Hifz16PageView)
+        val host = AccessibilityNodeInfo.obtain(this@Hifz15PageView)
         onInitializeAccessibilityNodeInfo(host)
-        ayahHitTargets.indices.forEach { host.addChild(this@Hifz16PageView, it) }
+        ayahHitTargets.indices.forEach { host.addChild(this@Hifz15PageView, it) }
         return host
       }
       val hit = ayahHitTargets.getOrNull(virtualViewId) ?: return null
-      val node = AccessibilityNodeInfo.obtain(this@Hifz16PageView, virtualViewId)
+      val node = AccessibilityNodeInfo.obtain(this@Hifz15PageView, virtualViewId)
       node.className = "android.widget.Button"
       node.contentDescription = "ayah ${hit.surah}:${hit.ayah}"
       node.text = "ayah ${hit.surah}:${hit.ayah}"
@@ -1245,7 +1738,7 @@ class Hifz16PageView(context: Context) : View(context) {
       getLocationOnScreen(location)
       screen.offset(location[0], location[1])
       node.setBoundsInScreen(screen)
-      node.setParent(this@Hifz16PageView)
+      node.setParent(this@Hifz15PageView)
       return node
     }
 
@@ -1292,13 +1785,12 @@ class Hifz16PageView(context: Context) : View(context) {
   private fun toArabicNumerals(value: Int): String = value.toString().map { "٠١٢٣٤٥٦٧٨٩"[it.digitToInt()] }.joinToString("")
 
   private companion object {
-    const val TAG = "Hifz16Draw"
+    const val TAG = "Hifz15Draw"
     const val OPENING_SIDE_INSET = 44f
     const val OPENING_TEXT_TOP = 60f
     const val OPENING_TEXT_BOTTOM = 46f
     const val OPENING_META_BASELINE = 52f
     const val OPENING_BASMALLAH_GAP = 0.5f
-    const val OPENING_SHARED_ROWS = 7.5f
     const val INLINE_BISMILLAH = "بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِیْمِ"
   }
 }
