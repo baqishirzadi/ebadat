@@ -32,6 +32,16 @@ function isNaatPlaybackRate(value: unknown): value is NaatPlaybackRate {
   return typeof value === 'number' && NAAT_PLAYBACK_RATES.includes(value as NaatPlaybackRate);
 }
 
+export function nextNaatPlaybackRate(rate: NaatPlaybackRate): NaatPlaybackRate {
+  const index = NAAT_PLAYBACK_RATES.indexOf(rate);
+  const nextIndex = index < 0 ? 0 : (index + 1) % NAAT_PLAYBACK_RATES.length;
+  return NAAT_PLAYBACK_RATES[nextIndex];
+}
+
+export function formatNaatPlaybackRate(rate: NaatPlaybackRate): string {
+  return rate === 1 ? '1x' : `${rate}x`;
+}
+
 type PlayerState = {
   current: Naat | null;
   isPlaying: boolean;
@@ -200,6 +210,7 @@ async function loadAndStartTrackQueue(
   initialPosition: number,
   selectedId: string,
   isCurrent: () => boolean,
+  rate: NaatPlaybackRate,
 ): Promise<void> {
   const step = async (action: () => Promise<unknown>) => {
     if (!isCurrent()) throw new Error(PLAYBACK_CANCELLED);
@@ -209,6 +220,14 @@ async function loadAndStartTrackQueue(
   await step(() => TrackPlayer.add(queueTracks));
   await step(() => TrackPlayer.skip(selectedIndex, initialPosition));
   await step(() => TrackPlayer.play());
+  // reset() restores 1x; re-apply after play so the UI rate matches audio on iOS/Android.
+  await step(async () => {
+    try {
+      await TrackPlayer.setRate(rate);
+    } catch {
+      // Some platforms reject rate until the queue is fully active; track-change reapplies.
+    }
+  });
 
   await waitForPlaybackStart(selectedId, isCurrent);
 }
@@ -823,6 +842,9 @@ export function NaatProvider({ children }: { children: React.ReactNode }) {
       lastSavedPosition.current = 0;
       lastProgressEventAtRef.current = 0;
       progressGenerationRef.current += 1;
+      if (nextNaat) {
+        await applyPlaybackRate(playbackRateRef.current);
+      }
       await syncPlayerSnapshot(event.track);
     });
 
@@ -886,7 +908,7 @@ export function NaatProvider({ children }: { children: React.ReactNode }) {
       playbackErrorSub.remove();
       queueEndedSub.remove();
     };
-  }, [playerReady, findNaatByTrack, maybeAutoDownloadCompletedNaat, syncPlayerSnapshot, language]);
+  }, [playerReady, findNaatByTrack, maybeAutoDownloadCompletedNaat, syncPlayerSnapshot, language, applyPlaybackRate]);
 
   // Remote notification / lock-screen controls. The actions themselves live in
   // services/naatPlaybackService.ts (same JS runtime on iOS); performing them here
@@ -1105,13 +1127,9 @@ export function NaatProvider({ children }: { children: React.ReactNode }) {
         throw new Error('no-audio');
       }
 
-      // TrackPlayer owns one global rate. Apply Naat's own persisted rate so
-      // Quran's quran_playback_rate never leaks into Naat playback.
-      await applyPlaybackRate(playbackRateRef.current);
-      ensureCurrent();
-
       // Selecting a Naat is an explicit replay action: always start at zero.
       // Pause/Resume uses the separate resume() path and keeps its position.
+      // Rate is applied inside loadAndStartTrackQueue after play() (reset clears it).
       completedNaatIdRef.current = null;
       currentNaatRef.current = null;
       lastSavedPosition.current = 0;
@@ -1131,8 +1149,9 @@ export function NaatProvider({ children }: { children: React.ReactNode }) {
         autoDownloadTriggeredRef.current.delete(id);
       }
 
+      const playbackRate = playbackRateRef.current;
       try {
-        await loadAndStartTrackQueue(queueTracks, selectedIndex, initialPosition, selectedNaat.id, isCurrent);
+        await loadAndStartTrackQueue(queueTracks, selectedIndex, initialPosition, selectedNaat.id, isCurrent, playbackRate);
       } catch (firstError) {
         ensureCurrent();
         if (isPlaybackCancelled(firstError)) throw firstError;
@@ -1141,7 +1160,7 @@ export function NaatProvider({ children }: { children: React.ReactNode }) {
             console.log('[NaatPlayer] First playback start failed, retrying once:', getErrorMessage(firstError));
           }
           await ensurePlayerReady('play-retry');
-          await loadAndStartTrackQueue(queueTracks, selectedIndex, initialPosition, selectedNaat.id, isCurrent);
+          await loadAndStartTrackQueue(queueTracks, selectedIndex, initialPosition, selectedNaat.id, isCurrent, playbackRate);
         } else if (!audioSource.isLocal) {
           if (__DEV__) {
             console.log('[NaatPlayer] Stream did not start, caching selected track:', getErrorMessage(firstError));
@@ -1155,7 +1174,7 @@ export function NaatProvider({ children }: { children: React.ReactNode }) {
             throw new Error('no-audio');
           }
           await ensurePlayerReady('play-cache-retry');
-          await loadAndStartTrackQueue(queueTracks, selectedIndex, initialPosition, selectedNaat.id, isCurrent);
+          await loadAndStartTrackQueue(queueTracks, selectedIndex, initialPosition, selectedNaat.id, isCurrent, playbackRate);
           audioSource = {
             uri: cachedUri,
             isOffline: false,

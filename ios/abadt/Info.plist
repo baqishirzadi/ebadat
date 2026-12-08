@@ -84,10 +84,12 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
-	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>برای یادآوری نماز به موقعیت شما نیاز داریم</string>
-	<key>NSLocationAlwaysUsageDescription</key>
-	<string>برای یادآوری نماز به موقعیت شما نیاز داریم</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_expo._tcp</string>
+	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>برای اتصال به سرور توسعه و بارگذاری اپ در حالت دیباگ به شبکهٔ محلی نیاز داریم</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>برای محاسبه اوقات نماز و جهت قبله به موقعیت شما نیاز داریم</string>
 	<key>NSMotionUsageDescription</key>

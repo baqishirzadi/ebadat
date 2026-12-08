@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<testsuites>
+  <testsuite name="Test Suite" device="iPhone 17 Pro Max - iOS 26.3 - 3F004E13-F441-42BD-8656-19635B856CA7" tests="1" failures="0" time="335.0">
+    <testcase id="ios-naat-player-full" name="ios-naat-player-full" classname="ios-naat-player-full" file=".maestro/ios-naat-player-full.yaml" time="335.0" status="SUCCESS"/>
+  </testsuite>
+</testsuites>

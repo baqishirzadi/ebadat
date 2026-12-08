@@ -1193,6 +1193,11 @@ class QuranAudioManager {
     }
   }
 
+  /** In-app previous/next ayah. Same behavior as lock-screen skip. */
+  async skipAyah(delta: 1 | -1): Promise<boolean> {
+    return this.skipFromRemote(delta);
+  }
+
   /**
    * Lock-screen next/previous for Quran tracks. Returns false when the active
    * track is not Quran so the caller can apply its default behavior.

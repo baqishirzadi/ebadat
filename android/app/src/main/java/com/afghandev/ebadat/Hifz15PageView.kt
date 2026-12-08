@@ -490,7 +490,7 @@ class Hifz15PageView(context: Context) : View(context) {
       openingRows = openingRows,
       pageBottom = outerBottom,
       marginLeft = if (opening) 1f * density else leftOuterPad + density,
-      marginRight = if (opening) textLeft - 4f * density else frameLeft - 2f * density,
+      marginRight = if (opening) 28f * density else frameLeft - 2f * density,
       density = density,
     )
 
@@ -1001,7 +1001,9 @@ class Hifz15PageView(context: Context) : View(context) {
     // testing still uses the full advance box so taps stay generous.
     val hitPad = 2f * density
     // Extra side pad so ﴿n﴾ does not sit flush on the border; taller vPad for readability.
+    // RTL: ayah ends on the left — trim a hair there so the band does not invade the next ayah.
     val side = 7f * density
+    val endTrim = 3f * density
     val vPad = 4.5f * density
     val rowClipTop = top + 0.5f * density
     val rowClipBottom = min(bottom + opticalDrop(bottom - top) * 1.4f, frameBottom)
@@ -1021,7 +1023,7 @@ class Hifz15PageView(context: Context) : View(context) {
         val inkTop = drawBaseline + ink.top - vPad
         val inkBottom = drawBaseline + ink.bottom + vPad
         val visual = RectF(
-          originLeft + ink.left - side,
+          originLeft + ink.left - side + endTrim,
           max(inkTop, rowClipTop),
           originLeft + ink.right + side,
           min(inkBottom, rowClipBottom),
@@ -1786,7 +1788,7 @@ class Hifz15PageView(context: Context) : View(context) {
 
   private companion object {
     const val TAG = "Hifz15Draw"
-    const val OPENING_SIDE_INSET = 44f
+    const val OPENING_SIDE_INSET = 58f
     const val OPENING_TEXT_TOP = 60f
     const val OPENING_TEXT_BOTTOM = 46f
     const val OPENING_META_BASELINE = 52f

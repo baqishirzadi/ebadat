@@ -95,6 +95,15 @@ final class Hifz15PageView: UIView {
   private var paperColor = UIColor(red: 251 / 255, green: 247 / 255, blue: 239 / 255, alpha: 1)
   private var inkColor = UIColor(red: 26 / 255, green: 46 / 255, blue: 40 / 255, alpha: 1)
   private var accentColor = UIColor(red: 14 / 255, green: 107 / 255, blue: 79 / 255, alpha: 1)
+  /// Dark paper (page tone dark / night auto) — ornaments must not use white fills.
+  private var isDarkPaper: Bool {
+    var r: CGFloat = 0
+    var g: CGFloat = 0
+    var b: CGFloat = 0
+    var a: CGFloat = 0
+    paperColor.getRed(&r, green: &g, blue: &b, alpha: &a)
+    return (0.299 * r + 0.587 * g + 0.114 * b) < 0.45
+  }
   private var topInset: CGFloat = 0
   private var bottomInset: CGFloat = 0
   private var lineCount: CGFloat = 15
@@ -277,8 +286,10 @@ final class Hifz15PageView: UIView {
       ctx.stroke(CGRect(x: frameLeft, y: outerTop, width: frameRight - frameLeft, height: outerBottom - outerTop))
     }
 
-    let textLeft: CGFloat = opening ? 44 : frameLeft + 9
-    let textRight: CGFloat = opening ? bounds.width - 44 : frameRight - 9
+    // Opening column sits inside the floral frame's inner wall (Hifz16View OPENING_ORNAMENT_INSET + band).
+    let openingSideInset: CGFloat = 58
+    let textLeft: CGFloat = opening ? openingSideInset : frameLeft + 9
+    let textRight: CGFloat = opening ? bounds.width - openingSideInset : frameRight - 9
     let textWidth = textRight - textLeft
 
     // Single-row header: الجزء left | page center | surah right (RTL mushaf).
@@ -464,8 +475,10 @@ final class Hifz15PageView: UIView {
       openingRows: openingRows,
       pageBottom: outerBottom,
       marginLeft: opening ? 1 : 1,
-      marginRight: opening ? textLeft - 4 : frameLeft - 2,
-      accent: accentColor
+      // Opening: margin marks live in the strip left of the floral frame (30pt).
+      marginRight: opening ? 28 : frameLeft - 2,
+      accent: accentColor,
+      opening: opening
     )
 
     // المنزل centered under the gold frame — outside the Quran board.
@@ -506,16 +519,18 @@ final class Hifz15PageView: UIView {
   }
 
   private func drawHeadingBand(line: Line, top: CGFloat, bottom: CGFloat, textLeft: CGFloat, textRight: CGFloat, font: UIFont) {
-    // 4pt clear of the ayah above and the bismillah/ayah below.
-    let band = CGRect(x: textLeft, y: top + 4, width: textRight - textLeft, height: max(10, bottom - top - 8))
+    // Nudge the band 2pt down vs ayah rows so it sits clearer under the line above.
+    // Height stays bottom - top - 8 (Fatiha/Baqarah use drawOpeningPlaque instead).
+    let band = CGRect(x: textLeft, y: top + 6, width: textRight - textLeft, height: max(10, bottom - top - 8))
     let radius: CGFloat = 8
-    accentColor.withAlphaComponent(0.10).setFill()
+    let dark = isDarkPaper
+    accentColor.withAlphaComponent(dark ? 0.16 : 0.10).setFill()
     UIBezierPath(roundedRect: band, cornerRadius: radius).fill()
-    accentColor.setStroke()
+    accentColor.withAlphaComponent(dark ? 0.70 : 1).setStroke()
     let outer = UIBezierPath(roundedRect: band, cornerRadius: radius)
     outer.lineWidth = 1.4
     outer.stroke()
-    Self.gold.setStroke()
+    Self.gold.withAlphaComponent(dark ? 0.80 : 1).setStroke()
     let inner = UIBezierPath(roundedRect: band.insetBy(dx: 2.2, dy: 2.2), cornerRadius: max(2, radius - 2))
     inner.lineWidth = 0.9
     inner.stroke()
@@ -571,9 +586,13 @@ final class Hifz15PageView: UIView {
 
   private func drawSideCartouche(in box: CGRect) {
     let path = UIBezierPath(roundedRect: box, cornerRadius: max(4, box.height * 0.28))
-    UIColor.white.withAlphaComponent(0.88).setFill()
+    if isDarkPaper {
+      UIColor.white.withAlphaComponent(0.06).setFill()
+    } else {
+      UIColor.white.withAlphaComponent(0.88).setFill()
+    }
     path.fill()
-    Self.gold.setStroke()
+    Self.gold.withAlphaComponent(isDarkPaper ? 0.85 : 1).setStroke()
     path.lineWidth = 0.8
     path.stroke()
   }
@@ -977,12 +996,20 @@ final class Hifz15PageView: UIView {
       let midY = run.baseline - run.font.pointSize * 0.08
       let clampedY = min(max(midY, rowTop + diameter / 2 + 1), rowBottom - diameter / 2 - 1)
       let rect = CGRect(x: centerX - diameter / 2, y: clampedY - diameter / 2, width: diameter, height: diameter)
-      // Light fill + dark digits so 1–3 digit numbers stay readable.
-      UIColor.white.withAlphaComponent(0.92).setFill()
-      UIBezierPath(ovalIn: rect).fill()
-      color.withAlphaComponent(0.16).setFill()
-      UIBezierPath(ovalIn: rect).fill()
-      color.setStroke()
+      // Light page: cream fill + tint wash. Dark page: paper + soft accent (no white discs).
+      if isDarkPaper {
+        paperColor.setFill()
+        UIBezierPath(ovalIn: rect).fill()
+        color.withAlphaComponent(0.22).setFill()
+        UIBezierPath(ovalIn: rect).fill()
+        color.withAlphaComponent(0.85).setStroke()
+      } else {
+        UIColor.white.withAlphaComponent(0.92).setFill()
+        UIBezierPath(ovalIn: rect).fill()
+        color.withAlphaComponent(0.16).setFill()
+        UIBezierPath(ovalIn: rect).fill()
+        color.setStroke()
+      }
       let ring = UIBezierPath(ovalIn: rect.insetBy(dx: 0.7, dy: 0.7))
       ring.lineWidth = 1.2
       ring.stroke()
@@ -999,7 +1026,8 @@ final class Hifz15PageView: UIView {
     pageBottom: CGFloat,
     marginLeft: CGFloat,
     marginRight: CGFloat,
-    accent: UIColor
+    accent: UIColor,
+    opening: Bool = false
   ) {
     guard marginRight > marginLeft + 8, !marginMarks.isEmpty else { return }
     let width = marginRight - marginLeft
@@ -1021,7 +1049,9 @@ final class Hifz15PageView: UIView {
       let rowTop = openingRows[mark.line] ?? (textTop + CGFloat(max(0, min(14, mark.line - 1))) * rowHeight)
       let rukuH = min(rowHeight * 0.95, 34)
       let noteH = max(10, min(14, rowHeight * 0.36))
-      let height = mark.kind == "ruku" ? rukuH : noteH
+      // Opening pages: give معانقة a two-line box so the full word fits in the left gutter.
+      let muanaqaH = opening ? max(noteH * 2, min(28, rowHeight * 0.72)) : noteH
+      let height = mark.kind == "ruku" ? rukuH : (mark.kind == "muanaqa" ? muanaqaH : noteH)
       // Center ruku / notes on the ending row.
       let y = rowTop + (rowHeight - height) / 2
       var box = CGRect(x: marginLeft, y: y, width: width, height: height)
@@ -1061,7 +1091,11 @@ final class Hifz15PageView: UIView {
   }
 
   private func drawSideNoteMark(label: String, in box: CGRect, accent: UIColor) {
-    let font = UIFont.systemFont(ofSize: max(7.5, min(9.5, box.width * 0.32)), weight: .semibold)
+    // Taller opening-page boxes can use a slightly larger face so «معانقة» stays readable.
+    let base = box.height >= 20
+      ? max(8.5, min(11, box.width * 0.36))
+      : max(7.5, min(9.5, box.width * 0.32))
+    let font = UIFont.systemFont(ofSize: base, weight: .semibold)
     drawInkFittedText(label, font: font, color: accent, in: box, align: .center)
   }
 
@@ -1155,7 +1189,16 @@ final class Hifz15PageView: UIView {
       let ink = spanInkBounds(run: run, start: span.start, end: span.end)
         ?? CGRect(x: glyphLeft, y: rowTop + rowH * 0.35, width: max(1, glyphRight - glyphLeft), height: max(8, rowH * 0.55))
       // Extra side pad so ﴿n﴾ does not sit flush on the border; taller dy for readability.
-      var visual = ink.insetBy(dx: -7, dy: -4.5)
+      // RTL: ayah ends on the left — trim a hair there so the band does not invade the next ayah.
+      let sidePad: CGFloat = 7
+      let endTrim: CGFloat = 3
+      var visual = ink.insetBy(dx: -sidePad, dy: -4.5)
+      visual = CGRect(
+        x: visual.minX + endTrim,
+        y: visual.minY,
+        width: max(1, visual.width - endTrim),
+        height: visual.height
+      )
       let clippedTop = max(visual.minY, paintClipTop)
       let clippedBottom = min(visual.maxY, paintClipBottom)
       visual = CGRect(
@@ -1175,14 +1218,22 @@ final class Hifz15PageView: UIView {
     }
     for visual in highlights {
       let radius: CGFloat = min(6, visual.height * 0.35)
-      UIColor(red: 184 / 255, green: 230 / 255, blue: 204 / 255, alpha: 0.55).setFill()
+      if isDarkPaper {
+        accentColor.withAlphaComponent(0.22).setFill()
+      } else {
+        UIColor(red: 184 / 255, green: 230 / 255, blue: 204 / 255, alpha: 0.55).setFill()
+      }
       UIBezierPath(roundedRect: visual, cornerRadius: radius).fill()
       let strokeWidth: CGFloat = 1.5
       let border = visual.insetBy(dx: strokeWidth / 2, dy: strokeWidth / 2)
       if border.width > strokeWidth && border.height > strokeWidth {
         let stroke = UIBezierPath(roundedRect: border, cornerRadius: max(0, radius - strokeWidth / 2))
         stroke.lineWidth = strokeWidth
-        UIColor(red: 36 / 255, green: 140 / 255, blue: 100 / 255, alpha: 0.9).setStroke()
+        if isDarkPaper {
+          accentColor.withAlphaComponent(0.90).setStroke()
+        } else {
+          UIColor(red: 36 / 255, green: 140 / 255, blue: 100 / 255, alpha: 0.9).setStroke()
+        }
         stroke.stroke()
       }
     }

@@ -5,7 +5,7 @@ const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? Deno.env.get("SB_URL");
 const SERVICE_ROLE_KEY =
   Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("SERVICE_ROLE_KEY");
 const SUPPORT_ADMIN_PIN =
-  Deno.env.get("SUPPORT_ADMIN_PIN") ?? Deno.env.get("ADMIN_PIN") ?? "0852";
+  Deno.env.get("SUPPORT_ADMIN_PIN") ?? Deno.env.get("ADMIN_PIN") ?? "";
 
 function corsHeaders(extra: HeadersInit = {}): Headers {
   const headers = new Headers(extra);
@@ -62,6 +62,11 @@ serve(async (req) => {
     };
 
     const action = typeof body.action === "string" ? body.action.trim() : "";
+
+    if (action === "verify") {
+      return jsonResponse({ ok: true });
+    }
+
     const supabase = getSupabaseClient();
 
     if (action === "add") {

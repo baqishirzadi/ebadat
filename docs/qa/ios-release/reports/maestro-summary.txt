@@ -1,0 +1,38 @@
+Maestro iOS results (retry) Tue Dec  8 19:28:04 +0430 2026
+PASS ios-naat-player-full (earlier)
+=== RUNNING ios-release-full ===
+FAIL ios-release-full
+
+=== RUNNING ios-naat-direction ===
+FAIL ios-naat-direction
+
+=== RUNNING ios-home-ui-verify ===
+FAIL ios-home-ui-verify
+
+=== RUNNING ios-ui-verify ===
+FAIL ios-ui-verify
+
+=== RUNNING ios-navigation-back ===
+FAIL ios-navigation-back
+
+=== RUNNING ios-quran-modes-smoke ===
+FAIL ios-quran-modes-smoke
+
+=== RUNNING ios-quran-tafsir-smoke ===
+FAIL ios-quran-tafsir-smoke
+
+=== RUNNING ios-dua-smoke ===
+FAIL ios-dua-smoke
+
+=== RUNNING ios-smoke ===
+FAIL ios-smoke
+
+=== RUNNING ios-adhan-status-card-enabled ===
+FAIL ios-adhan-status-card-enabled
+
+=== RUNNING ios-adhan-status-card-denied ===
+FAIL ios-adhan-status-card-denied
+
+=== RUNNING ios-adhan-status-card-current-enabled ===
+FAIL ios-adhan-status-card-current-enabled
+

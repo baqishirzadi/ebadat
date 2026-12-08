@@ -186,9 +186,66 @@ struct PrayerTimesWidgetView: View {
     return isPashto ? "لمر" : "طلوع آفتاب"
   }
 
-  private func sunriseCell(_ value: WidgetSnapshot) -> String {
-    let time = sunriseTime(value)
-    return time.isEmpty ? sunriseCaption : "\(sunriseCaption) \(time)"
+  /// Full word for the roomier medium widget; the lock screen keeps `sunriseCaption`.
+  private var mediumSunriseCaption: String {
+    isPashto ? "لمر ختل" : sunriseCaption
+  }
+
+  private var nextPrayerLabel: String {
+    if isTurkish { return "Sonraki" }
+    if isEnglish { return "Next" }
+    if isArabic { return "التالية" }
+    return isPashto ? "راتلونکی" : "نماز بعدی"
+  }
+
+  private var remainingSuffix: String {
+    if isTurkish { return "kaldı" }
+    if isEnglish { return "left" }
+    if isArabic { return "متبقي" }
+    return isPashto ? "پاتې" : "مانده"
+  }
+
+  private let sunAmber = Color(red: 0.96, green: 0.72, blue: 0.28)
+
+  private func formatRemaining(until atMs: Double, from date: Date) -> String {
+    let totalSec = max(0, Int((atMs / 1000) - date.timeIntervalSince1970))
+    let hours = totalSec / 3600
+    let minutes = (totalSec % 3600) / 60
+    let raw = String(format: "%d:%02d", hours, minutes)
+    let clock = isLatin ? raw : easternDigits(raw)
+    return "\(clock) \(remainingSuffix)"
+  }
+
+  private func stripProgress(snapshot: WidgetSnapshot, at date: Date) -> CGFloat {
+    guard
+      let next = snapshot.nextPrayerAtMs,
+      let prev = snapshot.prevPrayerAtMs,
+      next > prev
+    else { return 0 }
+    let nowMs = date.timeIntervalSince1970 * 1000
+    return CGFloat(min(1, max(0, (nowMs - prev) / (next - prev))))
+  }
+
+  private func nextPrayerEntry(from snapshot: WidgetSnapshot) -> WidgetPrayerEntry? {
+    guard let key = snapshot.nextPrayerKey else { return nil }
+    // Prefer today's matching entry for labels; after Isha the next key is
+    // still "fajr" so the same label works for tomorrow morning.
+    let template = snapshot.prayers.first(where: { $0.key == key })
+    let atMs = snapshot.nextPrayerAtMs ?? template?.atMs ?? 0
+    if let template, abs(template.atMs - atMs) < 60_000 {
+      return template
+    }
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "fa_AF")
+    formatter.dateFormat = "h:mm"
+    let raw = formatter.string(from: Date(timeIntervalSince1970: atMs / 1000))
+    return WidgetPrayerEntry(
+      key: key,
+      labelDari: template?.labelDari ?? Self.prayerEnglish[key] ?? key,
+      labelPashto: template?.labelPashto,
+      time12h: easternDigits(latinDigits(raw)),
+      atMs: atMs
+    )
   }
 
   /// Vazirmatn is heavier than Naskh, so the same point size reads larger
@@ -265,13 +322,22 @@ struct PrayerTimesWidgetView: View {
   private var homeMedium: some View {
     if let snapshot {
       GeometryReader { geo in
-        // Title + date stay compact; the prayer row expands with maxHeight
-        // infinity so Vazirmatn still packs the old Nastaliq-sized green frame.
         let padH: CGFloat = 8
-        let padV: CGFloat = 6
-        let bandGap: CGFloat = 4
-        let titleSize = min(20, max(15, geo.size.height * 0.12))
-        let dateSize = min(16, max(12, geo.size.height * 0.09))
+        let padV: CGFloat = 5
+        let bandGap: CGFloat = 3
+        let innerW = max(1, geo.size.width - padH * 2)
+        let innerH = max(1, geo.size.height - padV * 2 - bandGap * 3)
+        // Narrow phones (SE/mini) shrink type by width as well as height.
+        let widthScale = min(1, innerW / 330)
+        let titleH = innerH * 0.17
+        let dateH = innerH * 0.15
+        let chipH = innerH * 0.46
+        let stripH = innerH * 0.22
+        let titleSize = min(20, max(13, titleH * 0.62)) * max(0.85, widthScale)
+        let dateSize = min(14, max(10, dateH * 0.55)) * max(0.85, widthScale)
+        let sunSize = min(13, max(10, dateH * 0.5))
+        let cellSpacing: CGFloat = 4
+        let cellsW = innerW - cellSpacing * 2
 
         VStack(alignment: .center, spacing: bandGap) {
           LockedLine(
@@ -283,8 +349,9 @@ struct PrayerTimesWidgetView: View {
             glyphScale: pashtoGlyphScale
           )
           .frame(maxWidth: .infinity)
+          .frame(height: titleH)
 
-          HStack(alignment: .center, spacing: 4) {
+          HStack(alignment: .center, spacing: cellSpacing) {
             LockedLine(
               text: gregorianCell(snapshot),
               font: uiFontBold,
@@ -292,13 +359,19 @@ struct PrayerTimesWidgetView: View {
               color: .white.opacity(0.85),
               glyphScale: pashtoGlyphScale
             )
-            LockedLine(
-              text: sunriseCell(snapshot),
-              font: uiFontBold,
-              size: dateSize,
-              color: accent,
-              glyphScale: pashtoGlyphScale
-            )
+            .frame(width: cellsW * 0.25)
+            HStack(spacing: 3) {
+              Image(systemName: "sunrise.fill")
+                .font(.system(size: sunSize, weight: .semibold))
+                .foregroundColor(sunAmber)
+              Text("\(mediumSunriseCaption) \(sunriseTime(snapshot))")
+                .font(.custom(uiFontBold, size: dateSize))
+                .foregroundColor(sunAmber)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .allowsTightening(true)
+            }
+            .frame(width: cellsW * 0.38)
             LockedLine(
               text: hijriPrimary ? solarCell(snapshot) : hijriCell(snapshot),
               font: uiFontBold,
@@ -306,8 +379,10 @@ struct PrayerTimesWidgetView: View {
               color: .white,
               glyphScale: pashtoGlyphScale
             )
+            .frame(width: cellsW * 0.37)
           }
           .frame(maxWidth: .infinity)
+          .frame(height: dateH)
 
           HStack(alignment: .center, spacing: 3) {
             ForEach(snapshot.prayers, id: \.key) { prayer in
@@ -320,8 +395,22 @@ struct PrayerTimesWidgetView: View {
               )
             }
           }
-          .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .frame(maxWidth: .infinity)
+          .frame(height: chipH)
           .padding(.horizontal, 2)
+
+          NextPrayerStripView(
+            labelCaption: nextPrayerLabel,
+            prayerName: nextPrayerEntry(from: snapshot).map(label) ?? "",
+            prayerTime: nextPrayerEntry(from: snapshot).map(prayerTime) ?? "",
+            remaining: snapshot.nextPrayerAtMs.map { formatRemaining(until: $0, from: entry.date) } ?? "",
+            progress: stripProgress(snapshot: snapshot, at: entry.date),
+            barColor: palette.bar,
+            boldFont: uiFontBold,
+            regularFont: uiFontRegular,
+            height: stripH,
+            widthScale: widthScale
+          )
         }
         .padding(.horizontal, padH)
         .padding(.vertical, padV)
@@ -461,6 +550,8 @@ private struct WidgetPalette {
   let gradientEnd: Color
   let accent: Color
   let chipText: Color
+  /// Same gold as the home next-prayer card (`theme.bookmark`).
+  let bar: Color
 }
 
 private func widgetPalette(for mode: String?) -> WidgetPalette {
@@ -470,29 +561,99 @@ private func widgetPalette(for mode: String?) -> WidgetPalette {
       gradientStart: Color(red: 0, green: 0, blue: 0),
       gradientEnd: Color(red: 0.078, green: 0.078, blue: 0.078),
       accent: Color(red: 0.949, green: 0.949, blue: 0.949),
-      chipText: Color(red: 0.067, green: 0.067, blue: 0.067)
+      chipText: Color(red: 0.067, green: 0.067, blue: 0.067),
+      bar: Color(red: 0.831, green: 0.686, blue: 0.216)
     )
   case "sapphire":
     return WidgetPalette(
       gradientStart: Color(red: 0.082, green: 0.165, blue: 0.271),
       gradientEnd: Color(red: 0.118, green: 0.227, blue: 0.373),
       accent: Color(red: 0.839, green: 0.894, blue: 0.961),
-      chipText: Color(red: 0.118, green: 0.227, blue: 0.373)
+      chipText: Color(red: 0.118, green: 0.227, blue: 0.373),
+      bar: Color(red: 0.776, green: 0.631, blue: 0.357)
     )
   case "burgundy":
     return WidgetPalette(
       gradientStart: Color(red: 0.353, green: 0.047, blue: 0.110),
       gradientEnd: Color(red: 0.608, green: 0.082, blue: 0.188),
       accent: Color(red: 0.965, green: 0.835, blue: 0.863),
-      chipText: Color(red: 0.608, green: 0.082, blue: 0.188)
+      chipText: Color(red: 0.608, green: 0.082, blue: 0.188),
+      bar: Color(red: 0.769, green: 0.647, blue: 0.455)
     )
   default:
     return WidgetPalette(
       gradientStart: Color(red: 0.06, green: 0.12, blue: 0.08),
       gradientEnd: Color(red: 0.10, green: 0.30, blue: 0.24),
       accent: Color(red: 0.55, green: 0.85, blue: 0.72),
-      chipText: Color(red: 0.10, green: 0.30, blue: 0.24)
+      chipText: Color(red: 0.10, green: 0.30, blue: 0.24),
+      bar: Color(red: 0.831, green: 0.686, blue: 0.216)
     )
+  }
+}
+
+/// Thin next-prayer band styled like the compact home-screen card:
+/// dim caption, white name, gold time, and a gold progress bar.
+private struct NextPrayerStripView: View {
+  let labelCaption: String
+  let prayerName: String
+  let prayerTime: String
+  let remaining: String
+  let progress: CGFloat
+  let barColor: Color
+  let boldFont: String
+  let regularFont: String
+  let height: CGFloat
+  let widthScale: CGFloat
+
+  var body: some View {
+    let textSize = min(16, max(12, height * 0.52)) * max(0.85, widthScale)
+    let captionSize = textSize * 0.88
+    let barH: CGFloat = max(3, min(4.5, height * 0.15))
+    VStack(spacing: max(2, height * 0.08)) {
+      HStack(alignment: .center, spacing: 4) {
+        Text(labelCaption)
+          .font(.custom(regularFont, size: captionSize))
+          .foregroundColor(.white.opacity(0.72))
+          .lineLimit(1)
+          .minimumScaleFactor(0.6)
+        Text(prayerName)
+          .font(.custom(boldFont, size: textSize))
+          .foregroundColor(.white)
+          .lineLimit(1)
+          .minimumScaleFactor(0.7)
+          .layoutPriority(1)
+        Text(prayerTime)
+          .font(.custom(boldFont, size: textSize))
+          .foregroundColor(barColor)
+          .lineLimit(1)
+          .minimumScaleFactor(0.7)
+          .layoutPriority(1)
+        Spacer(minLength: 6)
+        Text(remaining)
+          .font(.custom(boldFont, size: textSize * 0.94))
+          .foregroundColor(.white.opacity(0.9))
+          .lineLimit(1)
+          .minimumScaleFactor(0.7)
+          .layoutPriority(2)
+      }
+      GeometryReader { barGeo in
+        ZStack(alignment: .leading) {
+          Capsule()
+            .fill(Color.white.opacity(0.2))
+          Capsule()
+            .fill(barColor)
+            .frame(width: max(barH, barGeo.size.width * progress))
+        }
+      }
+      .frame(height: barH)
+      .frame(maxWidth: .infinity)
+    }
+    .padding(.horizontal, 8)
+    .padding(.vertical, 3)
+    .frame(maxWidth: .infinity)
+    .frame(height: height)
+    .background(Color.black.opacity(0.16))
+    .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
   }
 }
 
@@ -507,8 +668,8 @@ private struct PrayerChipView: View {
 
   var body: some View {
     GeometryReader { geo in
-      let labelSize = min(16, max(11, geo.size.height * 0.28))
-      let timeSize = min(20, max(13, geo.size.height * 0.34))
+      let labelSize = min(15, max(10, geo.size.height * 0.28))
+      let timeSize = min(18, max(12, geo.size.height * 0.34))
       VStack(alignment: .center, spacing: 0) {
         Text(label)
           .font(.custom(boldFont, size: labelSize))
@@ -518,7 +679,7 @@ private struct PrayerChipView: View {
           .allowsTightening(true)
           .multilineTextAlignment(.center)
           .frame(maxWidth: .infinity, alignment: .center)
-          .padding(.top, 5)
+          .padding(.top, 4)
         Spacer(minLength: 2)
         Text(time)
           .font(.custom(boldFont, size: timeSize))
@@ -528,7 +689,7 @@ private struct PrayerChipView: View {
           .allowsTightening(true)
           .multilineTextAlignment(.center)
           .frame(maxWidth: .infinity, alignment: .center)
-          .padding(.bottom, 5)
+          .padding(.bottom, 4)
       }
       .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
     }
@@ -556,9 +717,7 @@ private extension View {
         self
       }
     } else if #available(iOSApplicationExtension 17.0, *) {
-      self
-        .containerBackground(for: .widget) { homeGradient }
-        .background(homeGradient)
+      self.containerBackground(for: .widget) { homeGradient }
     } else {
       self.background(homeGradient)
     }

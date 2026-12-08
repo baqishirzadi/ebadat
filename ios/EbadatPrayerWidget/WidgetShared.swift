@@ -18,6 +18,54 @@ enum WidgetShared {
     return try? JSONDecoder().decode(WidgetSnapshot.self, from: data)
   }
 
+  private static let prayerOrder = ["fajr", "dhuhr", "asr", "maghrib", "isha"]
+
+  /// Next upcoming prayer + previous boundary for the thin countdown strip.
+  static func resolveNextPrayerStrip(
+    active: WidgetDaySnapshot,
+    previous: WidgetDaySnapshot?,
+    nextDay: WidgetDaySnapshot?,
+    at date: Date
+  ) -> (key: String?, atMs: Double?, prevAtMs: Double?) {
+    let nowMs = date.timeIntervalSince1970 * 1000
+    var nextEntry: WidgetPrayerEntry? = nil
+    for key in prayerOrder {
+      if let entry = active.prayers.first(where: { $0.key == key }), entry.atMs > nowMs {
+        nextEntry = entry
+        break
+      }
+    }
+    if nextEntry == nil {
+      if let tomorrowFajr = nextDay?.prayers.first(where: { $0.key == "fajr" }), tomorrowFajr.atMs > nowMs {
+        nextEntry = tomorrowFajr
+      } else if let todayFajr = active.prayers.first(where: { $0.key == "fajr" }) {
+        nextEntry = WidgetPrayerEntry(
+          key: todayFajr.key,
+          labelDari: todayFajr.labelDari,
+          labelPashto: todayFajr.labelPashto,
+          time12h: todayFajr.time12h,
+          atMs: todayFajr.atMs + 24 * 60 * 60 * 1000
+        )
+      }
+    }
+
+    var prevAtMs: Double? = nil
+    for key in prayerOrder {
+      if let entry = active.prayers.first(where: { $0.key == key }), entry.atMs <= nowMs {
+        prevAtMs = entry.atMs
+      }
+    }
+    if prevAtMs == nil {
+      if let previousIsha = previous?.prayers.first(where: { $0.key == "isha" }), previousIsha.atMs <= nowMs {
+        prevAtMs = previousIsha.atMs
+      } else if let todayIsha = active.prayers.first(where: { $0.key == "isha" }) {
+        prevAtMs = todayIsha.atMs - 24 * 60 * 60 * 1000
+      }
+    }
+
+    return (nextEntry?.key, nextEntry?.atMs, prevAtMs)
+  }
+
   static func derivedSnapshot(from stored: WidgetSnapshot, at date: Date) -> WidgetSnapshot {
     let timezone = TimeZone(identifier: stored.timezone.isEmpty ? "Asia/Kabul" : stored.timezone) ?? .current
     var calendar = Calendar(identifier: .gregorian)
@@ -27,13 +75,18 @@ enum WidgetShared {
     // This is the normal path and does not depend on the app process running.
     if stored.hasCalculationInputs {
       let calculated = authoritativeDaySnapshot(snapshot: stored, date: date)
+      let previousDay = previousDaySnapshot(snapshot: stored, date: date)
+      let tomorrow = calendar.date(byAdding: .day, value: 1, to: date).map {
+        authoritativeDaySnapshot(snapshot: stored, date: $0)
+      }
       let nowMs = date.timeIntervalSince1970 * 1000
       // Between local midnight and Fajr, Isha from the previous local day is
       // still the active prayer. The old implementation searched only today's
       // entries and left the widget with no highlight until Fajr.
       let current = calculated.prayers.last(where: { $0.atMs <= nowMs })?.key
-        ?? previousDaySnapshot(snapshot: stored, date: date).prayers.last(where: { $0.key == "isha" && $0.atMs <= nowMs })?.key
-      let next = calculated.prayers.first(where: { $0.atMs > nowMs })?.atMs
+        ?? previousDay.prayers.last(where: { $0.key == "isha" && $0.atMs <= nowMs })?.key
+      let strip = resolveNextPrayerStrip(active: calculated, previous: previousDay, nextDay: tomorrow, at: date)
+      let next = strip.atMs
         ?? calendar.date(byAdding: .day, value: 1, to: date).map { $0.timeIntervalSince1970 * 1000 }
         ?? stored.nextRefreshAtMs
       return WidgetSnapshot(
@@ -68,11 +121,16 @@ enum WidgetShared {
         sunriseDisplayPashto: calculated.sunriseDisplayPashto,
         currentPrayer: current,
         prayers: calculated.prayers,
+        nextPrayerKey: strip.key,
+        nextPrayerAtMs: strip.atMs,
+        prevPrayerAtMs: strip.prevAtMs,
         nextRefreshAtMs: next
       )
     }
 
     let day: WidgetDaySnapshot
+    let previousStoredDay: WidgetDaySnapshot?
+    let nextStoredDay: WidgetDaySnapshot?
     if let days = stored.days, !days.isEmpty {
       let formatter = DateFormatter()
       formatter.calendar = calendar
@@ -80,6 +138,14 @@ enum WidgetShared {
       formatter.dateFormat = "yyyy-MM-dd"
       let todayKey = formatter.string(from: date)
       day = days.first(where: { $0.dateKey == todayKey }) ?? days[0]
+      previousStoredDay = days
+        .filter { $0.dateKey < day.dateKey }
+        .sorted { $0.dateKey > $1.dateKey }
+        .first
+      nextStoredDay = days
+        .filter { $0.dateKey > day.dateKey }
+        .sorted { $0.dateKey < $1.dateKey }
+        .first
     } else {
       day = WidgetDaySnapshot(
         dateKey: "",
@@ -95,23 +161,24 @@ enum WidgetShared {
         sunriseDisplayPashto: stored.sunriseDisplayPashto,
         prayers: stored.prayers
       )
+      previousStoredDay = nil
+      nextStoredDay = nil
     }
 
     let nowMs = date.timeIntervalSince1970 * 1000
-    let order = ["fajr", "dhuhr", "asr", "maghrib", "isha"]
     var current: String? = nil
-    for key in order {
+    for key in prayerOrder {
       if let entry = day.prayers.first(where: { $0.key == key }), entry.atMs <= nowMs {
         current = key
       }
     }
-    if current == nil, let previous = stored.days?.first(where: { $0.dateKey < day.dateKey }),
-       let previousIsha = previous.prayers.first(where: { $0.key == "isha" && $0.atMs <= nowMs }) {
+    if current == nil,
+       let previousIsha = previousStoredDay?.prayers.first(where: { $0.key == "isha" && $0.atMs <= nowMs }) {
       current = previousIsha.key
     }
+    let strip = resolveNextPrayerStrip(active: day, previous: previousStoredDay, nextDay: nextStoredDay, at: date)
     var nextRefresh = stored.nextRefreshAtMs
-    let future = day.prayers.map { $0.atMs }.filter { $0 > nowMs }.sorted()
-    if let first = future.first {
+    if let first = strip.atMs {
       nextRefresh = min(nextRefresh, first)
     }
 
@@ -147,6 +214,9 @@ enum WidgetShared {
       sunriseDisplayPashto: day.sunriseDisplayPashto ?? stored.sunriseDisplayPashto,
       currentPrayer: current,
       prayers: day.prayers,
+      nextPrayerKey: strip.key,
+      nextPrayerAtMs: strip.atMs,
+      prevPrayerAtMs: strip.prevAtMs,
       nextRefreshAtMs: nextRefresh
     )
   }
@@ -203,6 +273,20 @@ enum WidgetShared {
     return authoritativeDaySnapshot(snapshot: snapshot, date: previous)
   }
 
+  /// Fifteen-minute ticks keep the countdown strip and progress bar fresh
+  /// without flooding WidgetKit (prayer boundaries and midnights still win).
+  private static let countdownTickSeconds: TimeInterval = 15 * 60
+  private static let countdownTickHorizonSeconds: TimeInterval = 12 * 60 * 60
+
+  private static func insertCountdownTicks(into dates: inout Set<Date>, from now: Date) {
+    let horizon = now.addingTimeInterval(countdownTickHorizonSeconds)
+    var tick = now.addingTimeInterval(countdownTickSeconds)
+    while tick <= horizon {
+      dates.insert(tick)
+      tick = tick.addingTimeInterval(countdownTickSeconds)
+    }
+  }
+
   static func timelineDates(from stored: WidgetSnapshot, now: Date) -> [Date] {
     var dates = Set<Date>()
     dates.insert(now)
@@ -225,6 +309,7 @@ enum WidgetShared {
           dates.insert(midnight)
         }
       }
+      insertCountdownTicks(into: &dates, from: now)
       return dates.sorted()
     }
     for day in days {
@@ -243,6 +328,7 @@ enum WidgetShared {
         dates.insert(midnight)
       }
     }
+    insertCountdownTicks(into: &dates, from: now)
     return dates.sorted()
   }
 }
@@ -369,13 +455,16 @@ struct WidgetSnapshot: Codable {
   let sunriseDisplayPashto: String?
   let currentPrayer: String?
   let prayers: [WidgetPrayerEntry]
+  let nextPrayerKey: String?
+  let nextPrayerAtMs: Double?
+  let prevPrayerAtMs: Double?
   let nextRefreshAtMs: Double
 
   enum CodingKeys: String, CodingKey {
     case version, appLanguage, themeMode, dariFont, pashtoFont, updatedAt, cityName, timezone, policyVersion, sourceLabel, latitude, longitude, altitude
     case calculationMethod, asrMethod, maghribOffsetMinutes, hijriOffsetDays, fixedDhuhrLocalTime, days
     case weekdayDari, weekdayPashto, shamsiDisplay, shamsiDisplayPashto, hijriDisplay, hijriDisplayPashto, hijriDisplayTurkish, gregorianDisplay, sunriseDisplay, sunriseDisplayPashto
-    case currentPrayer, prayers, nextRefreshAtMs
+    case currentPrayer, prayers, nextPrayerKey, nextPrayerAtMs, prevPrayerAtMs, nextRefreshAtMs
   }
 
   init(
@@ -410,6 +499,9 @@ struct WidgetSnapshot: Codable {
     sunriseDisplayPashto: String? = nil,
     currentPrayer: String?,
     prayers: [WidgetPrayerEntry],
+    nextPrayerKey: String? = nil,
+    nextPrayerAtMs: Double? = nil,
+    prevPrayerAtMs: Double? = nil,
     nextRefreshAtMs: Double
   ) {
     self.version = version
@@ -443,6 +535,9 @@ struct WidgetSnapshot: Codable {
     self.sunriseDisplayPashto = sunriseDisplayPashto
     self.currentPrayer = currentPrayer
     self.prayers = prayers
+    self.nextPrayerKey = nextPrayerKey
+    self.nextPrayerAtMs = nextPrayerAtMs
+    self.prevPrayerAtMs = prevPrayerAtMs
     self.nextRefreshAtMs = nextRefreshAtMs
   }
 
@@ -484,6 +579,9 @@ struct WidgetSnapshot: Codable {
       ?? days?.first?.sunriseDisplayPashto
     currentPrayer = try container.decodeIfPresent(String.self, forKey: .currentPrayer)
     prayers = try container.decode([WidgetPrayerEntry].self, forKey: .prayers)
+    nextPrayerKey = try container.decodeIfPresent(String.self, forKey: .nextPrayerKey)
+    nextPrayerAtMs = try container.decodeIfPresent(Double.self, forKey: .nextPrayerAtMs)
+    prevPrayerAtMs = try container.decodeIfPresent(Double.self, forKey: .prevPrayerAtMs)
     nextRefreshAtMs = try container.decode(Double.self, forKey: .nextRefreshAtMs)
   }
 

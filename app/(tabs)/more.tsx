@@ -206,7 +206,6 @@ export default function MoreScreen() {
   const appActions = useMemo(() => [
     { icon: 'settings' as const, label: t('settings.title'), subtitle: t('more.tile.settings.sub'), route: '/settings' },
     { icon: 'access-alarm' as const, label: t('calendar.prayerSettings'), subtitle: t('more.tile.adhan.sub'), route: '/adhan-settings' },
-    { icon: 'admin-panel-settings' as const, label: t('more.tile.admin'), subtitle: t('more.tile.admin.sub'), route: '/admin/login' },
   ], [t]);
 
   const summaryCards = useMemo(() => [

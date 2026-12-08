@@ -19,9 +19,11 @@ object WidgetRefreshScheduler {
   private const val WIDGET_CLASS = "com.afghandev.ebadat.widget.PrayerTimesWidget"
   private const val MIN_DELAY_MS = 5_000L
   private const val MAX_DELAY_MS = 24L * 60L * 60L * 1000L
+  /** Keep the next-prayer countdown strip fresh between prayer boundaries. */
+  private const val COUNTDOWN_TICK_MS = 15L * 60L * 1000L
 
   fun scheduleFromSnapshotJson(context: Context, json: String) {
-    scheduleAt(context, nextBoundaryMs(json))
+    scheduleAt(context, nextRefreshMs(json))
   }
 
   fun scheduleAt(context: Context, nextRefreshAtMs: Long) {
@@ -53,7 +55,20 @@ object WidgetRefreshScheduler {
     val raw = WidgetDataStore.read(context.applicationContext) ?: return
     // Prefer the next future prayer from the multi-day payload — the stored
     // nextRefreshAtMs may already be in the past when this alarm fires.
-    scheduleAt(context, nextBoundaryMs(raw))
+    // Also re-arm a 15-minute tick so the countdown strip stays current.
+    scheduleAt(context, nextRefreshMs(raw))
+  }
+
+  /**
+   * Earlier of the next prayer boundary or a 15-minute countdown tick.
+   */
+  fun nextRefreshMs(json: String, nowMs: Long = System.currentTimeMillis()): Long {
+    val boundary = nextBoundaryMs(json, nowMs)
+    val tick = nowMs + COUNTDOWN_TICK_MS
+    return when {
+      boundary <= 0L -> tick
+      else -> minOf(boundary, tick)
+    }
   }
 
   /**

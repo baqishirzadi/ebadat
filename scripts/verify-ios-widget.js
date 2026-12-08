@@ -83,6 +83,9 @@ for (const fixture of fixtures) {
   assert(snapshot.calculationMethod === 'Karachi' && snapshot.asrMethod === 'Hanafi', `${fixture.name}: policy was not persisted`);
   assert(!('hadithText' in snapshot) && !('hadithSource' in snapshot), `${fixture.name}: new widget snapshot retained Hadith fields`);
   assert(snapshot.gregorianDisplay.endsWith(fixture.date.slice(5, 7) === '07' ? 'JUL 2026' : 'DEC 2026'), `${fixture.name}: widget Gregorian date must use compact uppercase month codes`);
+  assert(typeof snapshot.nextPrayerKey === 'string' && snapshot.nextPrayerKey.length > 0, `${fixture.name}: nextPrayerKey missing`);
+  assert(Number.isFinite(snapshot.nextPrayerAtMs) && snapshot.nextPrayerAtMs > anchor.getTime(), `${fixture.name}: nextPrayerAtMs must be in the future at noon`);
+  assert(Number.isFinite(snapshot.prevPrayerAtMs) && snapshot.prevPrayerAtMs <= anchor.getTime(), `${fixture.name}: prevPrayerAtMs must be at or before noon`);
   const entries = entryMap(snapshot);
   assert(entries.maghrib.atMs - calculated.maghrib.getTime() === 300000, `${fixture.name}: widget must use raw + 300 seconds`);
   for (const key of ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha']) {
@@ -233,7 +236,9 @@ assert(fajrSnapshot.currentPrayer === 'fajr', 'Android widget did not switch hig
 const androidWidgetSource = fs.readFileSync(path.join(root, 'widgets', 'PrayerTimesWidget.tsx'), 'utf8');
 assert(!androidWidgetSource.includes('snapshot.hadithText') && !androidWidgetSource.includes('حدیث روز'), 'Android widget still renders the daily Hadith strip');
 assert(androidWidgetSource.includes('prayer.labelDari'), 'Android widget does not render the policy-labelled Maghrib entry');
-assert(!androidWidgetSource.includes("justifyContent: 'space-between'"), 'Android widget still distributes a large sunrise/prayer gap');
+assert(androidWidgetSource.includes('SvgWidget') && androidWidgetSource.includes('SUN_SVG'), 'Android widget is missing the sunrise sun mark');
+assert(androidWidgetSource.includes('nextPrayerAtMs') && androidWidgetSource.includes('stripProgress'), 'Android widget is missing the next-prayer strip');
+assert(androidWidgetSource.includes("height / 152"), 'Android widget must scale from the taller four-band cell');
 
 const sharedPath = path.join(root, 'ios', 'EbadatPrayerWidget', 'WidgetShared.swift');
 const calculatorPath = path.join(root, 'ios', 'EbadatPrayerWidget', 'WidgetPrayerCalculator.swift');
@@ -244,6 +249,8 @@ assert(!widgetViewSource.includes('hadithText') && !widgetViewSource.includes('�
 assert(!sharedSource.includes('hadithText') && !sharedSource.includes('hadithSource'), 'iOS widget snapshot still stores Hadith fields');
 assert(sharedSource.includes('WidgetPrayerCalculator.daySnapshot'), 'WidgetShared does not calculate entries independently');
 assert(sharedSource.includes('for offset in 0...14'), 'Widget timeline horizon is not bounded');
+assert(sharedSource.includes('resolveNextPrayerStrip') && sharedSource.includes('insertCountdownTicks'), 'iOS widget is missing next-prayer strip data or 15-minute ticks');
+assert(widgetViewSource.includes('sunrise.fill') && widgetViewSource.includes('NextPrayerStripView'), 'iOS home widget is missing sun mark or next-prayer strip');
 assert(calculatorSource.includes('islamicUmmAlQura') && calculatorSource.includes('Calendar(identifier: .persian)'), 'native calendar conversion is incomplete');
 assert(!calculatorSource.includes(' +۳'), 'iOS fallback widget must not expose offset metadata in prayer labels');
 

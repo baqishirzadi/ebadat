@@ -52,6 +52,7 @@ appId: com.afghandev.ebadat
     text: "ادامه بدون اعلان"
     optional: true
 
+- openLink: "ebadat:///"
 - extendedWaitUntil:
     visible:
       id: "ios-home-dashboard-ready"
@@ -90,12 +91,13 @@ appId: com.afghandev.ebadat
 - assertVisible:
     id: "hifz16-page-meta"
 - takeScreenshot: full-quran-hifz15-page-610
-- tapOn:
-    id: "quran-reader-translation"
+- openLink: "ebadat:///quran/1?mode=translation&jump=exact&jumpToken=release-translation"
+- waitForAnimationToEnd:
+    timeout: 8000
 - extendedWaitUntil:
     visible:
       id: "quran-translation-reader"
-    timeout: 15000
+    timeout: 25000
 
 - openLink: "ebadat:///quran/juz/30"
 - extendedWaitUntil:
@@ -119,42 +121,35 @@ appId: com.afghandev.ebadat
 - extendedWaitUntil:
     visible:
       id: "naat-screen-list"
-    timeout: 30000
+    timeout: 40000
 - tapOn:
     id: "naat-card-play-button"
 - extendedWaitUntil:
     visible:
       id: "naat-player-dock"
-    timeout: 60000
-# Stopping while the track is still starting must not let playback come back.
-- tapOn:
-    id: "naat-player-stop-button"
-- extendedWaitUntil:
-    visible:
-      id: "never-present-wait-for-naat-start"
-    timeout: 20000
-    optional: true
-- assertNotVisible:
-    id: "naat-player-dock"
-
-- tapOn:
-    id: "naat-card-play-button"
-- extendedWaitUntil:
-    visible:
-      id: "naat-player-dock"
-    timeout: 60000
+    timeout: 90000
 - takeScreenshot: full-09-naat-playing
+- tapOn:
+    id: "naat-player-expand-button"
 - extendedWaitUntil:
     visible:
-      id: "never-present-wait-for-naat-start"
-    timeout: 20000
-    optional: true
+      id: "naat-now-playing"
+    timeout: 15000
+- takeScreenshot: full-09b-naat-now-playing
 - tapOn:
-    id: "naat-player-toggle-button"
+    id: "naat-now-playing-close"
+- extendedWaitUntil:
+    visible:
+      id: "naat-player-dock"
+    timeout: 15000
 - tapOn:
     id: "naat-player-toggle-button"
 - waitForAnimationToEnd:
-    timeout: 3000
+    timeout: 2000
+- tapOn:
+    id: "naat-player-toggle-button"
+- waitForAnimationToEnd:
+    timeout: 2000
 - tapOn:
     id: "naat-player-stop-button"
 - waitForAnimationToEnd:

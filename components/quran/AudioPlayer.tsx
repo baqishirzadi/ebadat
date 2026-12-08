@@ -1,12 +1,19 @@
 /**
  * AudioPlayer Component
- * Simple ayah-by-ayah controls with reciter switch
+ * Ayah-by-ayah controls with reciter switch, scope progress, and prev/next.
+ * Compact dock fills the reserved hifz bottom inset; full bar serves
+ * translation, tafsir, and juz readers.
  */
 
 import CenteredText from '@/components/CenteredText';
 import { BorderRadius, Spacing, Typography } from '@/constants/theme';
 import { useApp } from '@/context/AppContext';
+import { getSurah as getSurahName } from '@/data/surahNames';
+import { getQuranFontFamily } from '@/hooks/useFonts';
 import type { QuranReaderTokens } from '@/hooks/useQuranReaderSettings';
+import { isRtlLanguage } from '@/utils/i18n/languages';
+import { useI18n } from '@/utils/i18n/useI18n';
+import { toArabicNumerals } from '@/utils/numbers';
 import audioManager, {
   ReciterKey,
   RECITERS,
@@ -17,12 +24,13 @@ import audioManager, {
   getQuranPlaybackErrorMessage,
   DEFAULT_QURAN_RECITER,
 } from '@/utils/quranAudio';
-import { toArabicNumerals } from '@/utils/numbers';
 import { MaterialIcons } from '@expo/vector-icons';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Modal, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useI18n } from '@/utils/i18n/useI18n';
+
+/** Content height reserved under the 15-line mushaf (excludes safe-area inset). */
+export const QURAN_COMPACT_PLAYER_HEIGHT = 64;
 
 interface AudioPlayerProps {
   surahNumber: number;
@@ -67,7 +75,7 @@ export function AudioPlayer({
   onClose,
 }: AudioPlayerProps) {
   const { theme } = useApp();
-  const { t, language } = useI18n();
+  const { t, n, language } = useI18n();
   const insets = useSafeAreaInsets();
   const [currentReciter, setCurrentReciter] = useState<ReciterKey>(() => audioManager.getReciter() || DEFAULT_QURAN_RECITER);
   const [showReciterModal, setShowReciterModal] = useState(false);
@@ -84,6 +92,9 @@ export function AudioPlayer({
     accent: theme.tint,
     divider: theme.divider,
   };
+  const isRtl = isRtlLanguage(language);
+  const prevIcon: keyof typeof MaterialIcons.glyphMap = isRtl ? 'skip-next' : 'skip-previous';
+  const nextIcon: keyof typeof MaterialIcons.glyphMap = isRtl ? 'skip-previous' : 'skip-next';
 
   useEffect(() => {
     setCurrentReciter(audioManager.getReciter());
@@ -94,6 +105,29 @@ export function AudioPlayer({
     });
     return unsubscribe;
   }, []);
+
+  const resolvedScopeStart = playback.scopeStartAyah || scopeStartAyah || 1;
+  const resolvedScopeEnd = playback.scopeEndAyah || scopeEndAyah || totalAyahs;
+  const scopeSpan = Math.max(1, resolvedScopeEnd - resolvedScopeStart + 1);
+  const withinAyah =
+    playback.duration > 0 ? Math.min(Math.max(playback.position / playback.duration, 0), 1) : 0;
+  const scopeProgress = Math.min(
+    Math.max((ayahNumber - resolvedScopeStart + withinAyah) / scopeSpan, 0),
+    1,
+  );
+
+  const progressWidth = `${Math.round(scopeProgress * 1000) / 10}%` as const;
+
+  const surahArabic = useMemo(
+    () => getSurahName(surahNumber)?.arabic ?? toArabicNumerals(surahNumber),
+    [surahNumber],
+  );
+  const ayahOfLabel = t('quran.audio.ayahOf', {
+    ayah: n(ayahNumber),
+    total: n(resolvedScopeEnd),
+  });
+  const canSkipPrevious = ayahNumber > resolvedScopeStart || playback.position > 3;
+  const canSkipNext = ayahNumber < resolvedScopeEnd;
 
   const handleReciterChange = useCallback(
     async (reciter: ReciterKey) => {
@@ -117,7 +151,18 @@ export function AudioPlayer({
         Alert.alert(t('quran.audio.playAyah'), getQuranPlaybackErrorMessage(error, language));
       }
     },
-    [currentReciter, surahNumber, ayahNumber, totalAyahs, scopeType, scopeStartAyah, scopeEndAyah, juzNumber, t]
+    [
+      currentReciter,
+      surahNumber,
+      ayahNumber,
+      totalAyahs,
+      scopeType,
+      scopeStartAyah,
+      scopeEndAyah,
+      juzNumber,
+      t,
+      language,
+    ],
   );
 
   const handlePlayPause = useCallback(() => {
@@ -126,7 +171,6 @@ export function AudioPlayer({
       return;
     }
 
-    // If same ayah is loaded, resume; otherwise start continuous from current ayah
     if (audioManager.getCurrentSurah() === surahNumber && audioManager.getCurrentAyah() === ayahNumber) {
       onResume();
     } else {
@@ -138,6 +182,10 @@ export function AudioPlayer({
     setShowSpeedModal(false);
     setPlaybackRate(rate);
     await audioManager.setPlaybackRate(rate);
+  }, []);
+
+  const handleSkip = useCallback(async (delta: 1 | -1) => {
+    await audioManager.skipAyah(delta);
   }, []);
 
   const handleClose = useCallback(() => {
@@ -157,57 +205,50 @@ export function AudioPlayer({
     <View
       style={[
         styles.container,
-        compact && styles.containerCompact,
+        compact ? styles.containerCompact : styles.containerFull,
         {
           backgroundColor: palette.page,
           borderTopColor: palette.divider,
-          paddingBottom: compact ? insets.bottom : Math.max(insets.bottom - 6, 0),
+          paddingBottom: compact ? insets.bottom : Math.max(insets.bottom - 10, Spacing.sm),
+          height: compact ? QURAN_COMPACT_PLAYER_HEIGHT + insets.bottom : undefined,
         },
       ]}
       pointerEvents="box-none"
       onLayout={(event) => onHeightChange?.(event.nativeEvent.layout.height)}
     >
-      <View style={[styles.content, compact && styles.contentCompact]} pointerEvents="auto">
+      {compact ? (
+        <View
+          style={[styles.progressTrack, { backgroundColor: palette.divider }]}
+          pointerEvents="none"
+        >
+          <View
+            style={[
+              styles.progressFill,
+              { backgroundColor: palette.accent, width: progressWidth },
+            ]}
+          />
+        </View>
+      ) : null}
+
+      <View
+        style={[
+          styles.content,
+          compact
+            ? styles.contentCompact
+            : [styles.card, { backgroundColor: palette.surface, borderColor: palette.border }],
+        ]}
+        pointerEvents="auto"
+      >
         {compact ? (
           <View style={styles.compactRow}>
             <Pressable
-              testID="quran-audio-toggle"
-              onPress={handlePlayPause}
-              disabled={playback.status === 'preparing'}
-              style={({ pressed }) => [
-                styles.playButtonCompact,
-                { backgroundColor: palette.accent, opacity: playback.status === 'preparing' ? 0.75 : 1 },
-                pressed && styles.playButtonPressed,
-              ]}
+              testID="quran-audio-close"
+              accessibilityLabel={t('common.close')}
+              onPress={handleClose}
+              style={({ pressed }) => [styles.controlButtonCompact, pressed && styles.controlButtonPressed]}
             >
-              {isPreparing ? (
-                <ActivityIndicator size="small" color={onAccent} />
-              ) : (
-                <MaterialIcons name={isPlaying ? 'pause' : 'play-arrow'} size={22} color={onAccent} />
-              )}
+              <MaterialIcons name="close" size={20} color={palette.accent} />
             </Pressable>
-
-            <Pressable
-              onPress={() => setShowReciterModal(true)}
-              style={[styles.reciterButtonCompact, { backgroundColor: palette.surface }]}
-            >
-              <MaterialIcons name="person" size={15} color={palette.accent} />
-              <CenteredText
-                style={[styles.reciterNameCompact, { color: palette.text }]}
-                numberOfLines={1}
-              >
-                {RECITERS[currentReciter].name}
-              </CenteredText>
-              <MaterialIcons name="arrow-drop-down" size={16} color={palette.accent} />
-            </Pressable>
-
-            <CenteredText
-              testID="quran-audio-current-ayah"
-              style={[styles.ayahInfoCompact, { color: palette.textSecondary }]}
-              numberOfLines={1}
-            >
-              {toArabicNumerals(surahNumber)}:{toArabicNumerals(ayahNumber)}
-            </CenteredText>
 
             <Pressable
               testID="quran-playback-speed"
@@ -224,100 +265,222 @@ export function AudioPlayer({
             </Pressable>
 
             <Pressable
-              onPress={onStop}
-              style={({ pressed }) => [styles.controlButtonCompact, pressed && styles.controlButtonPressed]}
+              onPress={() => setShowReciterModal(true)}
+              accessibilityLabel={t('quran.audio.selectReciter')}
+              style={[styles.metaButtonCompact, { backgroundColor: palette.surface }]}
             >
-              <MaterialIcons name="stop" size={20} color={palette.accent} />
+              <CenteredText
+                testID="quran-audio-current-ayah"
+                style={[styles.metaTitleCompact, { color: palette.text }]}
+                numberOfLines={1}
+              >
+                {`سورة ${surahArabic} · ${ayahOfLabel}`}
+              </CenteredText>
+              <CenteredText
+                style={[styles.metaSubtitleCompact, { color: palette.textSecondary }]}
+                numberOfLines={1}
+              >
+                {RECITERS[currentReciter].name}
+              </CenteredText>
             </Pressable>
 
             <Pressable
-              testID="quran-audio-close"
-              onPress={handleClose}
-              style={({ pressed }) => [styles.controlButtonCompact, pressed && styles.controlButtonPressed]}
+              testID="quran-audio-prev"
+              accessibilityLabel={t('quran.audio.prevAyah')}
+              disabled={!canSkipPrevious}
+              onPress={() => void handleSkip(-1)}
+              style={({ pressed }) => [
+                styles.controlButtonCompact,
+                (!canSkipPrevious || pressed) && styles.controlButtonPressed,
+              ]}
             >
-              <MaterialIcons name="close" size={20} color={palette.accent} />
+              <MaterialIcons
+                name={prevIcon}
+                size={22}
+                color={canSkipPrevious ? palette.accent : palette.textSecondary}
+              />
+            </Pressable>
+
+            <Pressable
+              testID="quran-audio-toggle"
+              onPress={handlePlayPause}
+              disabled={playback.status === 'preparing'}
+              style={({ pressed }) => [
+                styles.playButtonCompact,
+                { backgroundColor: palette.accent, opacity: playback.status === 'preparing' ? 0.75 : 1 },
+                pressed && styles.playButtonPressed,
+              ]}
+            >
+              {isPreparing ? (
+                <ActivityIndicator size="small" color={onAccent} />
+              ) : (
+                <MaterialIcons name={isPlaying ? 'pause' : 'play-arrow'} size={24} color={onAccent} />
+              )}
+            </Pressable>
+
+            <Pressable
+              testID="quran-audio-next"
+              accessibilityLabel={t('quran.audio.nextAyah')}
+              disabled={!canSkipNext}
+              onPress={() => void handleSkip(1)}
+              style={({ pressed }) => [
+                styles.controlButtonCompact,
+                (!canSkipNext || pressed) && styles.controlButtonPressed,
+              ]}
+            >
+              <MaterialIcons
+                name={nextIcon}
+                size={22}
+                color={canSkipNext ? palette.accent : palette.textSecondary}
+              />
             </Pressable>
           </View>
         ) : (
           <>
             <Pressable
               onPress={() => setShowReciterModal(true)}
-              style={[styles.reciterButton, { backgroundColor: palette.surface }]}
+              accessibilityLabel={t('quran.audio.selectReciter')}
+              style={({ pressed }) => [styles.fullHeader, pressed && styles.controlButtonPressed]}
             >
-              <MaterialIcons name="person" size={15} color={palette.accent} />
-              <View style={styles.reciterTextWrap}>
+              <View style={[styles.ayahMedallion, { borderColor: palette.accent, backgroundColor: palette.page }]}>
                 <CenteredText
-                  style={[styles.reciterName, { color: palette.text }]}
+                  style={[styles.ayahMedallionText, { color: palette.accent }]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.6}
+                >
+                  {toArabicNumerals(ayahNumber)}
+                </CenteredText>
+              </View>
+              <View style={styles.fullMeta}>
+                <CenteredText
+                  style={[styles.fullSurahName, { color: palette.text, fontFamily: getQuranFontFamily() }]}
                   numberOfLines={1}
                   ellipsizeMode="tail"
                 >
-                  {RECITERS[currentReciter].name}
+                  {`سورة ${surahArabic}`}
                 </CenteredText>
+                <View style={styles.reciterLine}>
+                  <MaterialIcons name="person" size={14} color={palette.accent} />
+                  <CenteredText
+                    style={[styles.reciterLineText, { color: palette.textSecondary }]}
+                    numberOfLines={1}
+                    ellipsizeMode="tail"
+                  >
+                    {RECITERS[currentReciter].name}
+                  </CenteredText>
+                  <MaterialIcons name="expand-more" size={16} color={palette.accent} />
+                </View>
               </View>
-              <MaterialIcons name="arrow-drop-down" size={16} color={palette.accent} />
             </Pressable>
 
-            <View style={styles.bottomRow}>
-            <CenteredText
-              testID="quran-audio-current-ayah"
-              style={[styles.ayahInfo, { color: palette.textSecondary }]}
-                numberOfLines={1}
-                ellipsizeMode="tail"
-              >
-                سوره {toArabicNumerals(surahNumber)} · آیه {toArabicNumerals(ayahNumber)}
-              </CenteredText>
-
-              <View style={styles.controlsSection}>
-                <Pressable
-                  testID="quran-playback-speed"
-                  onPress={() => setShowSpeedModal(true)}
-                  style={({ pressed }) => [
-                    styles.speedButton,
-                    { borderColor: palette.divider, backgroundColor: palette.surface },
-                    pressed && styles.controlButtonPressed,
-                  ]}
+            <View style={styles.fullProgressBlock}>
+              <View style={[styles.fullProgressTrack, { backgroundColor: palette.divider }]}>
+                <View
+                  style={[styles.progressFill, { backgroundColor: palette.accent, width: progressWidth }]}
+                />
+              </View>
+              <View style={styles.fullProgressLabels}>
+                <CenteredText
+                  testID="quran-audio-current-ayah"
+                  style={[styles.fullProgressText, { color: palette.textSecondary }]}
+                  numberOfLines={1}
                 >
-                  <CenteredText style={[styles.speedButtonText, { color: palette.text }]}>
-                    {playbackRate === 1 ? '1x' : `${playbackRate}x`}
-                  </CenteredText>
-                </Pressable>
-
-                <Pressable
-                  testID="quran-audio-toggle"
-                  onPress={handlePlayPause}
-                  disabled={playback.status === 'preparing'}
-                  style={({ pressed }) => [
-                    styles.playButton,
-                    {
-                      backgroundColor: palette.accent,
-                      opacity: playback.status === 'preparing' ? 0.75 : 1,
-                    },
-                    pressed && styles.playButtonPressed,
-                  ]}
+                  سوره {toArabicNumerals(surahNumber)} · آیه {toArabicNumerals(ayahNumber)}
+                </CenteredText>
+                <CenteredText
+                  accessibilityLabel={ayahOfLabel}
+                  style={[styles.fullProgressText, { color: palette.textSecondary }]}
+                  numberOfLines={1}
                 >
-                  {isPreparing ? (
-                    <ActivityIndicator size="small" color={onAccent} />
-                  ) : (
-                    <MaterialIcons name={isPlaying ? 'pause' : 'play-arrow'} size={26} color={onAccent} />
-                  )}
-                </Pressable>
-
-                <Pressable
-                  onPress={onStop}
-                  style={({ pressed }) => [styles.controlButton, pressed && styles.controlButtonPressed]}
-                >
-                  <MaterialIcons name="stop" size={24} color={palette.accent} />
-                </Pressable>
-
-                <Pressable
-                  testID="quran-audio-close"
-                  onPress={handleClose}
-                  style={({ pressed }) => [styles.controlButton, pressed && styles.controlButtonPressed]}
-                >
-                  <MaterialIcons name="close" size={24} color={palette.accent} />
-                </Pressable>
+                  {toArabicNumerals(ayahNumber)} / {toArabicNumerals(resolvedScopeEnd)}
+                </CenteredText>
               </View>
             </View>
+
+            <View style={styles.controlsSection}>
+              <Pressable
+                testID="quran-playback-speed"
+                onPress={() => setShowSpeedModal(true)}
+                style={({ pressed }) => [
+                  styles.sideButton,
+                  { backgroundColor: palette.page, borderColor: palette.divider },
+                  pressed && styles.controlButtonPressed,
+                ]}
+              >
+                <CenteredText style={[styles.speedButtonText, { color: palette.text }]}>
+                  {playbackRate === 1 ? '1x' : `${playbackRate}x`}
+                </CenteredText>
+              </Pressable>
+
+              <Pressable
+                testID="quran-audio-prev"
+                accessibilityLabel={t('quran.audio.prevAyah')}
+                disabled={!canSkipPrevious}
+                onPress={() => void handleSkip(-1)}
+                style={({ pressed }) => [
+                  styles.skipButton,
+                  (!canSkipPrevious || pressed) && styles.controlButtonPressed,
+                ]}
+              >
+                <MaterialIcons
+                  name={prevIcon}
+                  size={30}
+                  color={canSkipPrevious ? palette.text : palette.divider}
+                />
+              </Pressable>
+
+              <Pressable
+                testID="quran-audio-toggle"
+                onPress={handlePlayPause}
+                disabled={playback.status === 'preparing'}
+                style={({ pressed }) => [
+                  styles.playButton,
+                  {
+                    backgroundColor: palette.accent,
+                    opacity: playback.status === 'preparing' ? 0.75 : 1,
+                  },
+                  pressed && styles.playButtonPressed,
+                ]}
+              >
+                {isPreparing ? (
+                  <ActivityIndicator size="small" color={onAccent} />
+                ) : (
+                  <MaterialIcons name={isPlaying ? 'pause' : 'play-arrow'} size={34} color={onAccent} />
+                )}
+              </Pressable>
+
+              <Pressable
+                testID="quran-audio-next"
+                accessibilityLabel={t('quran.audio.nextAyah')}
+                disabled={!canSkipNext}
+                onPress={() => void handleSkip(1)}
+                style={({ pressed }) => [
+                  styles.skipButton,
+                  (!canSkipNext || pressed) && styles.controlButtonPressed,
+                ]}
+              >
+                <MaterialIcons
+                  name={nextIcon}
+                  size={30}
+                  color={canSkipNext ? palette.text : palette.divider}
+                />
+              </Pressable>
+
+              <Pressable
+                testID="quran-audio-close"
+                accessibilityLabel={t('common.close')}
+                onPress={handleClose}
+                style={({ pressed }) => [
+                  styles.sideButton,
+                  { backgroundColor: palette.page, borderColor: palette.divider },
+                  pressed && styles.controlButtonPressed,
+                ]}
+              >
+                <MaterialIcons name="close" size={20} color={palette.textSecondary} />
+              </Pressable>
+            </View>
+
             {statusText ? (
               <CenteredText
                 style={[
@@ -341,9 +504,11 @@ export function AudioPlayer({
       >
         <Pressable style={styles.modalOverlay} onPress={() => setShowReciterModal(false)}>
           <View style={[styles.modalContent, { backgroundColor: palette.page }]}>
-            <CenteredText style={[styles.modalTitle, { color: palette.text }]}>انتخاب قاری</CenteredText>
+            <CenteredText style={[styles.modalTitle, { color: palette.text }]}>
+              {t('quran.audio.selectReciter')}
+            </CenteredText>
             <CenteredText style={[styles.modalSubtitle, { color: palette.textSecondary }]}>
-              برای تغییر قاری، یکی از گزینه‌ها را انتخاب کنید
+              {t('quran.audio.selectReciterHint')}
             </CenteredText>
 
             {Object.values(RECITERS).map((reciter) => (
@@ -356,9 +521,14 @@ export function AudioPlayer({
                   currentReciter === reciter.key && { backgroundColor: palette.surface },
                 ]}
               >
-                <CenteredText style={[styles.reciterOptionName, { color: palette.text }]}>
-                  {reciter.name}
-                </CenteredText>
+                <View style={styles.reciterOptionText}>
+                  <CenteredText style={[styles.reciterOptionName, { color: palette.text }]}>
+                    {reciter.name}
+                  </CenteredText>
+                  <CenteredText style={[styles.reciterOptionQuality, { color: palette.textSecondary }]}>
+                    {reciter.quality}
+                  </CenteredText>
+                </View>
                 {currentReciter === reciter.key && (
                   <MaterialIcons name="check" size={24} color={palette.accent} />
                 )}
@@ -376,7 +546,9 @@ export function AudioPlayer({
       >
         <Pressable style={styles.modalOverlay} onPress={() => setShowSpeedModal(false)}>
           <View style={[styles.modalContent, { backgroundColor: palette.page }]}>
-            <CenteredText style={[styles.modalTitle, { color: palette.text }]}>سرعت پخش</CenteredText>
+            <CenteredText style={[styles.modalTitle, { color: palette.text }]}>
+              {t('quran.audio.playbackSpeed')}
+            </CenteredText>
             <View style={styles.speedOptions}>
               {QURAN_PLAYBACK_RATES.map((rate) => (
                 <Pressable
@@ -391,7 +563,12 @@ export function AudioPlayer({
                     },
                   ]}
                 >
-                  <CenteredText style={[styles.speedOptionText, { color: rate === playbackRate ? palette.accent : palette.text }]}>
+                  <CenteredText
+                    style={[
+                      styles.speedOptionText,
+                      { color: rate === playbackRate ? palette.accent : palette.text },
+                    ]}
+                  >
                     {rate === 1 ? '1x' : `${rate}x`}
                   </CenteredText>
                 </Pressable>
@@ -416,51 +593,152 @@ const styles = StyleSheet.create({
     elevation: 24,
     zIndex: 200,
   },
+  containerFull: {
+    borderTopWidth: 0,
+    paddingHorizontal: Spacing.sm,
+    paddingTop: Spacing.xs,
+  },
+  progressTrack: {
+    height: 3,
+    width: '100%',
+    overflow: 'hidden',
+  },
+  progressFill: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    start: 0,
+    borderRadius: 2,
+  },
   content: {
     flexDirection: 'column',
+    minHeight: 122,
     paddingHorizontal: Spacing.md,
-    paddingTop: 2,
-    paddingBottom: 0,
-    gap: 2,
+    paddingTop: Spacing.sm,
+    paddingBottom: Spacing.xs,
+    gap: Spacing.sm,
+    justifyContent: 'center',
+  },
+  card: {
+    borderRadius: 22,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingTop: 12,
+    paddingBottom: 10,
+    gap: 10,
+    shadowColor: '#000',
+    shadowOpacity: 0.12,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 8,
+  },
+  fullHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  ayahMedallion: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+  },
+  ayahMedallionText: {
+    fontFamily: 'Vazirmatn',
+    fontSize: 15,
+    fontWeight: '800',
+    textAlign: 'center',
+  },
+  reciterLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    maxWidth: '100%',
+  },
+  reciterLineText: {
+    flexShrink: 1,
+    fontSize: 12,
+    fontFamily: 'Vazirmatn',
+    fontWeight: '600',
+    writingDirection: 'rtl',
+  },
+  fullProgressBlock: {
+    gap: 4,
+  },
+  fullProgressTrack: {
+    height: 4,
+    borderRadius: 2,
+    overflow: 'hidden',
+  },
+  fullProgressLabels: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  fullProgressText: {
+    fontFamily: 'Vazirmatn',
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  sideButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  skipButton: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   contentCompact: {
-    minHeight: 48,
+    flex: 1,
+    minHeight: 0,
     paddingTop: 4,
     paddingBottom: 4,
     gap: 0,
+    justifyContent: 'center',
   },
   compactRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    minHeight: 40,
+    minHeight: 52,
   },
-  reciterButtonCompact: {
+  metaButtonCompact: {
     flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
     minWidth: 0,
-    minHeight: 36,
+    minHeight: 44,
     paddingHorizontal: 8,
+    paddingVertical: 4,
     borderRadius: BorderRadius.sm,
-    gap: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 1,
   },
-  reciterNameCompact: {
-    flex: 1,
-    minWidth: 0,
-    fontSize: 14,
-    lineHeight: 20,
-    fontFamily: 'Vazirmatn',
-    fontWeight: '700',
-    textAlign: 'center',
-  },
-  ayahInfoCompact: {
-    flexShrink: 0,
+  metaTitleCompact: {
+    width: '100%',
     fontSize: 12,
+    lineHeight: 16,
     fontFamily: 'Vazirmatn',
     fontWeight: '700',
-    minWidth: 40,
     textAlign: 'center',
+    writingDirection: 'rtl',
+  },
+  metaSubtitleCompact: {
+    width: '100%',
+    fontSize: 11,
+    lineHeight: 14,
+    fontFamily: 'Vazirmatn',
+    fontWeight: '600',
+    textAlign: 'center',
+    writingDirection: 'rtl',
   },
   speedButtonCompact: {
     minWidth: 34,
@@ -472,9 +750,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
   },
   playButtonCompact: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -482,46 +760,23 @@ const styles = StyleSheet.create({
     padding: 4,
     borderRadius: BorderRadius.full,
   },
-  reciterButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    width: '100%',
-    minHeight: 36,
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 2,
-    borderRadius: BorderRadius.sm,
-    gap: Spacing.xs,
-  },
-  reciterTextWrap: {
+  fullMeta: {
     flex: 1,
     minWidth: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: 'flex-start',
+    gap: 2,
   },
-  reciterName: {
-    fontSize: 12,
-    fontFamily: 'Vazirmatn',
-    fontWeight: '600',
-    textAlign: 'center',
+  fullSurahName: {
+    fontSize: 20,
+    lineHeight: 32,
+    textAlign: 'left',
     writingDirection: 'rtl',
-  },
-  ayahInfo: {
-    flex: 1,
-    minWidth: 0,
-    fontSize: Typography.ui.caption,
-    fontWeight: '600',
-    fontFamily: 'Vazirmatn',
-  },
-  bottomRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
   },
   controlsSection: {
     flexDirection: 'row',
     alignItems: 'center',
-    flexShrink: 0,
-    gap: 5,
+    justifyContent: 'space-between',
+    paddingHorizontal: 4,
   },
   statusText: {
     fontFamily: 'Vazirmatn',
@@ -531,15 +786,6 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     writingDirection: 'rtl',
   },
-  speedButton: {
-    minWidth: 42,
-    height: 34,
-    borderRadius: 17,
-    borderWidth: StyleSheet.hairlineWidth,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 8,
-  },
   speedButtonText: {
     fontFamily: 'Vazirmatn',
     fontSize: 11,
@@ -547,18 +793,19 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   playButton: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
     justifyContent: 'center',
     alignItems: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.18,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 4,
   },
   playButtonPressed: {
     opacity: 0.8,
-  },
-  controlButton: {
-    padding: 8,
-    borderRadius: BorderRadius.full,
   },
   controlButtonPressed: {
     opacity: 0.7,
@@ -599,13 +846,24 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     gap: Spacing.sm,
   },
-  reciterOptionName: {
+  reciterOptionText: {
     flex: 1,
+    minWidth: 0,
+    alignItems: 'center',
+    gap: 2,
+  },
+  reciterOptionName: {
     fontSize: Typography.ui.body,
     fontWeight: '600',
     fontFamily: 'Vazirmatn',
     textAlign: 'center',
     writingDirection: 'rtl',
+  },
+  reciterOptionQuality: {
+    fontSize: 11,
+    fontFamily: 'Vazirmatn',
+    fontWeight: '500',
+    textAlign: 'center',
   },
   speedOptions: {
     flexDirection: 'row',
@@ -614,6 +872,7 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
     paddingHorizontal: Spacing.md,
     paddingBottom: Spacing.md,
+    paddingTop: Spacing.xs,
   },
   speedOption: {
     minWidth: 58,

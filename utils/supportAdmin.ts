@@ -1,4 +1,3 @@
-import { SUPPORT_ADMIN_PIN } from '@/constants/support';
 import type { AppSupporter } from '@/utils/appSupporters';
 import { getSupabaseAnonKey, getSupabaseUrl, isSupabaseConfigured } from '@/utils/supabase';
 
@@ -20,7 +19,13 @@ function assertConfigured(): void {
   }
 }
 
-async function callSupportAdmin<T>(body: Record<string, unknown>): Promise<T> {
+function assertPin(pin: string): string {
+  const cleaned = pin.trim();
+  if (!cleaned) throw new SupportAdminError('invalid_pin');
+  return cleaned;
+}
+
+async function callSupportAdmin<T>(pin: string, body: Record<string, unknown>): Promise<T> {
   assertConfigured();
   const url = getSupportAdminUrl();
   const response = await fetch(url, {
@@ -29,7 +34,7 @@ async function callSupportAdmin<T>(body: Record<string, unknown>): Promise<T> {
       'Content-Type': 'application/json',
       apikey: getSupabaseAnonKey(),
       Authorization: `Bearer ${getSupabaseAnonKey()}`,
-      'x-admin-pin': SUPPORT_ADMIN_PIN,
+      'x-admin-pin': assertPin(pin),
     },
     body: JSON.stringify(body),
   });
@@ -53,13 +58,22 @@ async function callSupportAdmin<T>(body: Record<string, unknown>): Promise<T> {
   return payload as T;
 }
 
-export async function addAppSupporter(displayName: string, sortOrder = 0): Promise<AppSupporter> {
+/** Confirms the entered PIN against the support-admin edge function (no client-side secret). */
+export async function verifySupportAdminPin(pin: string): Promise<void> {
+  await callSupportAdmin(pin, { action: 'verify' });
+}
+
+export async function addAppSupporter(
+  displayName: string,
+  sortOrder = 0,
+  pin = '',
+): Promise<AppSupporter> {
   const cleaned = displayName.trim();
   if (!cleaned) throw new SupportAdminError('invalid_display_name');
 
   const result = await callSupportAdmin<{
     supporter?: { id?: unknown; display_name?: unknown; sort_order?: unknown };
-  }>({
+  }>(pin, {
     action: 'add',
     display_name: cleaned,
     sort_order: sortOrder,
@@ -75,7 +89,7 @@ export async function addAppSupporter(displayName: string, sortOrder = 0): Promi
   };
 }
 
-export async function removeAppSupporter(id: string): Promise<void> {
+export async function removeAppSupporter(id: string, pin = ''): Promise<void> {
   if (!id.trim()) throw new SupportAdminError('invalid_id');
-  await callSupportAdmin({ action: 'remove', id: Number(id) });
+  await callSupportAdmin(pin, { action: 'remove', id: Number(id) });
 }

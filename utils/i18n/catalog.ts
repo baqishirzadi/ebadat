@@ -32,6 +32,8 @@ export const UI_MESSAGES = {
   'home.nextPrayer': { dari: 'نماز بعدی', pashto: 'راتلونکی لمونځ', english: 'Next prayer', turkish: 'Sonraki namaz', arabic: 'الصلاة التالية' },
   'home.adhan.enabled': { dari: 'اذان فعال است', pashto: 'اذان فعال دی', english: 'Adhan is on', turkish: 'Ezan açık', arabic: 'الأذان مفعّل' },
   'home.adhan.disabled': { dari: 'اذان غیرفعال است', pashto: 'اذان غیرفعال دی', english: 'Adhan is off', turkish: 'Ezan kapalı', arabic: 'الأذان معطّل' },
+  'home.adhan.on': { dari: 'اذان فعال', pashto: 'اذان فعال', english: 'Adhan on', turkish: 'Ezan açık', arabic: 'أذان مفعّل' },
+  'home.adhan.off': { dari: 'اذان خاموش', pashto: 'اذان بند', english: 'Adhan off', turkish: 'Ezan kapalı', arabic: 'أذان معطّل' },
   'home.prayerUnavailable': {
     dari: 'اوقات نماز در دسترس نیست',
     pashto: 'د لمانځه وختونه نه شته',

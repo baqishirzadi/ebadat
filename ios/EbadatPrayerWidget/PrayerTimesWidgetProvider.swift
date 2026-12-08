@@ -27,7 +27,9 @@ struct PrayerTimesWidgetProvider: TimelineProvider {
     }
 
     let dates = WidgetShared.timelineDates(from: stored, now: now)
-    let entries: [PrayerTimesWidgetEntry] = dates.prefix(40).map { date in
+    // Fifteen-minute countdown ticks expand the horizon; keep enough entries
+    // so the strip stays fresh for several hours between prayer boundaries.
+    let entries: [PrayerTimesWidgetEntry] = dates.prefix(64).map { date in
       PrayerTimesWidgetEntry(
         date: date,
         snapshot: WidgetShared.derivedSnapshot(from: stored, at: date)
@@ -69,12 +71,15 @@ struct PrayerTimesWidgetProvider: TimelineProvider {
       sunriseDisplay: "طلوع آفتاب ۶:۰۰",
       currentPrayer: "dhuhr",
       prayers: [
-        WidgetPrayerEntry(key: "fajr", labelDari: "صبح", time12h: "۴:۳۰", atMs: 0),
-        WidgetPrayerEntry(key: "dhuhr", labelDari: "ظهر", time12h: "۱۲:۳۰", atMs: 0),
-        WidgetPrayerEntry(key: "asr", labelDari: "عصر", time12h: "۳:۴۵", atMs: 0),
-        WidgetPrayerEntry(key: "maghrib", labelDari: "شام", time12h: "۶:۱۰", atMs: 0),
-        WidgetPrayerEntry(key: "isha", labelDari: "خفتن", time12h: "۷:۳۰", atMs: 0),
+        WidgetPrayerEntry(key: "fajr", labelDari: "صبح", time12h: "۴:۳۰", atMs: Date().addingTimeInterval(-4 * 3600).timeIntervalSince1970 * 1000),
+        WidgetPrayerEntry(key: "dhuhr", labelDari: "ظهر", time12h: "۱۲:۳۰", atMs: Date().addingTimeInterval(-1800).timeIntervalSince1970 * 1000),
+        WidgetPrayerEntry(key: "asr", labelDari: "عصر", time12h: "۳:۴۵", atMs: Date().addingTimeInterval(2 * 3600).timeIntervalSince1970 * 1000),
+        WidgetPrayerEntry(key: "maghrib", labelDari: "شام", time12h: "۶:۱۰", atMs: Date().addingTimeInterval(5 * 3600).timeIntervalSince1970 * 1000),
+        WidgetPrayerEntry(key: "isha", labelDari: "خفتن", time12h: "۷:۳۰", atMs: Date().addingTimeInterval(7 * 3600).timeIntervalSince1970 * 1000),
       ],
+      nextPrayerKey: "asr",
+      nextPrayerAtMs: Date().addingTimeInterval(2 * 3600).timeIntervalSince1970 * 1000,
+      prevPrayerAtMs: Date().addingTimeInterval(-1800).timeIntervalSince1970 * 1000,
       nextRefreshAtMs: Date().addingTimeInterval(3600).timeIntervalSince1970 * 1000
     )
   }

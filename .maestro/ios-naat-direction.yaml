@@ -43,6 +43,7 @@ appId: com.afghandev.ebadat
 - tapOn:
     text: "ادامه بدون اعلان"
     optional: true
+- openLink: "ebadat:///"
 - extendedWaitUntil:
     visible:
       id: "ios-home-dashboard-ready"

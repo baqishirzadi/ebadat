@@ -1,8 +1,9 @@
 import { useApp } from '@/context/AppContext';
+import { useNaatPlayer } from '@/context/NaatContext';
 import { getPersistedQuranResumeContext, type PersistedQuranResumeContext } from '@/utils/quranAudio';
 import { ensureSharedTrackPlayerReady } from '@/utils/sharedTrackPlayer';
 import { useRouter } from 'expo-router';
-import React, { useEffect } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import TrackPlayer from 'react-native-track-player';
 
@@ -54,7 +55,7 @@ async function getActiveTrack(): Promise<ActiveMediaTrack | null> {
       const queue = await TrackPlayer.getQueue();
       return (queue[activeTrack] as ActiveMediaTrack | undefined) ?? null;
     }
-  return (activeTrack as ActiveMediaTrack | null) ?? null;
+    return (activeTrack as ActiveMediaTrack | null) ?? null;
   } catch {
     return null;
   }
@@ -116,24 +117,49 @@ function routeToQuranReadingContext(
   return true;
 }
 
+function openNaatNowPlaying(router: ReturnType<typeof useRouter>) {
+  router.dismissTo('/naat');
+  router.push('/naat/now-playing' as never);
+}
+
 export default function NotificationClickRoute() {
   const router = useRouter();
   const { theme } = useApp();
+  const { player } = useNaatPlayer();
+  const redirectedRef = useRef(false);
+  const [showSpinner, setShowSpinner] = useState(false);
+
+  useLayoutEffect(() => {
+    if (redirectedRef.current) return;
+    if (player.current) {
+      redirectedRef.current = true;
+      openNaatNowPlaying(router);
+    }
+  }, [player.current, router]);
 
   useEffect(() => {
+    if (redirectedRef.current) return;
+
     let isMounted = true;
+    const spinnerTimer = setTimeout(() => {
+      if (isMounted && !redirectedRef.current) {
+        setShowSpinner(true);
+      }
+    }, 300);
 
     const redirectFromActiveMedia = async () => {
-      await ensureSharedTrackPlayerReady('notification-click').catch(() => {});
-
-      let activeTrack: ActiveMediaTrack | null = null;
-      for (let attempt = 0; attempt < 8; attempt += 1) {
-        activeTrack = await getActiveTrack();
-        if (activeTrack) {
-          break;
-        }
-        if (attempt < 7) {
-          await new Promise((resolve) => setTimeout(resolve, 250));
+      // Prefer an immediate track read before waiting on player setup.
+      let activeTrack = await getActiveTrack();
+      if (!activeTrack) {
+        await ensureSharedTrackPlayerReady('notification-click').catch(() => {});
+        for (let attempt = 0; attempt < 8; attempt += 1) {
+          activeTrack = await getActiveTrack();
+          if (activeTrack) {
+            break;
+          }
+          if (attempt < 7) {
+            await new Promise((resolve) => setTimeout(resolve, 250));
+          }
         }
       }
 
@@ -142,13 +168,14 @@ export default function NotificationClickRoute() {
           ? await getPersistedQuranResumeContext()
           : null;
 
-      if (!isMounted) return;
+      if (!isMounted || redirectedRef.current) return;
 
       if (isQuranTrack(activeTrack)) {
         const surah = toPositiveNumber(activeTrack.surah);
         const ayah = toPositiveNumber(activeTrack.ayah);
         const juzNumber = toPositiveNumber(activeTrack.juzNumber);
         if (surah && ayah) {
+          redirectedRef.current = true;
           routeToQuranReadingContext(router, {
             surah,
             ayah,
@@ -160,36 +187,36 @@ export default function NotificationClickRoute() {
       }
 
       if (persistedQuranContext) {
+        redirectedRef.current = true;
         routeToQuranReadingContext(router, persistedQuranContext);
         return;
       }
 
       if (isNaatTrack(activeTrack)) {
-        router.dismissTo('/naat');
+        redirectedRef.current = true;
+        openNaatNowPlaying(router);
         return;
       }
 
-      if (activeTrack?.mediaType === 'quran') {
-        router.replace('/(tabs)');
-        return;
-      }
-
+      redirectedRef.current = true;
       router.replace('/(tabs)');
     };
 
     redirectFromActiveMedia().catch(() => {
-      if (!isMounted) return;
+      if (!isMounted || redirectedRef.current) return;
+      redirectedRef.current = true;
       router.replace('/(tabs)');
     });
 
     return () => {
       isMounted = false;
+      clearTimeout(spinnerTimer);
     };
   }, [router]);
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
-      <ActivityIndicator size="small" color={theme.tint} />
+      {showSpinner ? <ActivityIndicator size="small" color={theme.tint} /> : null}
     </View>
   );
 }

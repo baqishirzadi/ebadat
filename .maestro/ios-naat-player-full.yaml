@@ -1,0 +1,167 @@
+appId: com.afghandev.ebadat
+---
+# Full Naat player pass: dock speed cycle, full-screen player, background resume.
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "onboarding-primary-button-1"
+    timeout: 45000
+- extendedWaitUntil:
+    notVisible:
+      id: "spiritual-splash-overlay"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn:
+    id: "onboarding-primary-button-1"
+- extendedWaitUntil:
+    visible:
+      id: "onboarding-madhhab"
+    timeout: 15000
+- tapOn:
+    id: "onboarding-primary-button-2"
+- extendedWaitUntil:
+    visible:
+      text: "انتخاب کشور و شهر"
+    timeout: 15000
+- tapOn:
+    text: "کابل"
+- tapOn:
+    id: "onboarding-primary-button-3"
+- extendedWaitUntil:
+    visible:
+      text: "اجازهٔ اطلاعیه‌ها"
+    timeout: 15000
+- tapOn:
+    text: "اجازه دادن"
+- tapOn:
+    text: "Allow"
+    optional: true
+- tapOn:
+    text: "OK"
+    optional: true
+- tapOn:
+    text: "ادامه بدون اعلان"
+    optional: true
+- openLink: "ebadat:///"
+- extendedWaitUntil:
+    visible:
+      id: "ios-home-dashboard-ready"
+    timeout: 40000
+
+- openLink: "ebadat:///naat"
+- extendedWaitUntil:
+    visible:
+      id: "naat-screen-list"
+    timeout: 40000
+- tapOn:
+    id: "naat-card-play-button"
+- extendedWaitUntil:
+    visible:
+      id: "naat-player-dock"
+    timeout: 60000
+- takeScreenshot: naat-full-01-dock
+
+# Speed cycles: 1x → 1.25x → 1.5x → 2x → 1x (label is drawn text; assert via id + screenshots)
+- assertVisible:
+    id: "naat-playback-speed"
+- tapOn:
+    id: "naat-playback-speed"
+- waitForAnimationToEnd:
+    timeout: 1000
+- takeScreenshot: naat-full-02a-speed-1-25
+- tapOn:
+    id: "naat-playback-speed"
+- waitForAnimationToEnd:
+    timeout: 1000
+- takeScreenshot: naat-full-02b-speed-1-5
+- tapOn:
+    id: "naat-playback-speed"
+- waitForAnimationToEnd:
+    timeout: 1000
+- takeScreenshot: naat-full-02c-speed-2
+- tapOn:
+    id: "naat-playback-speed"
+- waitForAnimationToEnd:
+    timeout: 1000
+- takeScreenshot: naat-full-02-speed-cycled
+
+# Open full-screen player from the expand control.
+- tapOn:
+    id: "naat-player-expand-button"
+- extendedWaitUntil:
+    visible:
+      id: "naat-now-playing"
+    timeout: 15000
+- takeScreenshot: naat-full-03-now-playing
+
+- tapOn:
+    id: "naat-playback-speed"
+- waitForAnimationToEnd:
+    timeout: 1000
+- takeScreenshot: naat-full-03b-now-playing-speed
+- tapOn:
+    id: "naat-now-playing-queue"
+- extendedWaitUntil:
+    visible:
+      id: "naat-queue-close-button"
+    timeout: 10000
+- tapOn:
+    id: "naat-queue-close-button"
+- waitForAnimationToEnd:
+    timeout: 2000
+
+- tapOn:
+    id: "naat-now-playing-close"
+- extendedWaitUntil:
+    visible:
+      id: "naat-player-dock"
+    timeout: 15000
+- tapOn:
+    id: "naat-player-next-button"
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn:
+    id: "naat-player-previous-button"
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn:
+    id: "naat-player-toggle-button"
+- waitForAnimationToEnd:
+    timeout: 2000
+- tapOn:
+    id: "naat-player-toggle-button"
+- waitForAnimationToEnd:
+    timeout: 2000
+
+# Background / foreground. Simulator often restores Home and may stop audio;
+# re-open the Naat tab and ensure the dock can be closed cleanly.
+- pressKey: Home
+- waitForAnimationToEnd:
+    timeout: 2000
+- launchApp
+- openLink: "ebadat:///naat"
+- extendedWaitUntil:
+    visible:
+      id: "naat-screen-list"
+    timeout: 30000
+- takeScreenshot: naat-full-04-foreground-resume
+- runFlow:
+    when:
+      notVisible:
+        id: "naat-player-dock"
+    commands:
+      - tapOn:
+          id: "naat-card-play-button"
+      - extendedWaitUntil:
+          visible:
+            id: "naat-player-dock"
+          timeout: 60000
+- tapOn:
+    id: "naat-player-stop-button"
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertNotVisible:
+    id: "naat-player-dock"
+- takeScreenshot: naat-full-05-stopped

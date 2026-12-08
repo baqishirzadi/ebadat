@@ -85,6 +85,11 @@ export interface WidgetSnapshot {
   sunriseDisplayEnglish?: string;
   currentPrayer: WidgetPrayerKey | null;
   prayers: WidgetPrayerEntry[];
+  /** Next upcoming prayer for the thin countdown strip (may be tomorrow's Fajr). */
+  nextPrayerKey?: WidgetPrayerKey | null;
+  nextPrayerAtMs?: number | null;
+  /** Previous boundary for progress: last prayer at or before now (may be yesterday's Isha). */
+  prevPrayerAtMs?: number | null;
   nextRefreshAtMs: number;
 }
 
@@ -231,6 +236,79 @@ function findPreviousDay(days: WidgetDaySnapshot[], active: WidgetDaySnapshot): 
     .sort((a, b) => b.dateKey.localeCompare(a.dateKey))[0] || null;
 }
 
+function findNextDay(days: WidgetDaySnapshot[], active: WidgetDaySnapshot): WidgetDaySnapshot | null {
+  return days
+    .filter((day) => day.dateKey > active.dateKey)
+    .sort((a, b) => a.dateKey.localeCompare(b.dateKey))[0] || null;
+}
+
+/**
+ * Next upcoming prayer + previous boundary for the widget countdown strip.
+ * After Isha, next is tomorrow's Fajr when a later day is stored; otherwise
+ * Fajr is projected +24h so progress still advances overnight.
+ */
+export function resolveNextPrayerStrip(
+  days: WidgetDaySnapshot[],
+  active: WidgetDaySnapshot,
+  now: Date = new Date(),
+): {
+  nextPrayerKey: WidgetPrayerKey | null;
+  nextPrayerAtMs: number | null;
+  prevPrayerAtMs: number | null;
+} {
+  const nowMs = now.getTime();
+  const previous = findPreviousDay(days, active);
+  const nextDay = findNextDay(days, active);
+
+  let nextEntry: WidgetPrayerEntry | null = null;
+  for (const key of PRAYER_ORDER) {
+    const entry = active.prayers.find((prayer) => prayer.key === key);
+    if (entry && entry.atMs > nowMs) {
+      nextEntry = entry;
+      break;
+    }
+  }
+  if (!nextEntry) {
+    const tomorrowFajr = nextDay?.prayers.find((prayer) => prayer.key === 'fajr');
+    if (tomorrowFajr && tomorrowFajr.atMs > nowMs) {
+      nextEntry = tomorrowFajr;
+    } else {
+      const todayFajr = active.prayers.find((prayer) => prayer.key === 'fajr');
+      if (todayFajr) {
+        nextEntry = {
+          ...todayFajr,
+          atMs: todayFajr.atMs + 24 * 60 * 60 * 1000,
+        };
+      }
+    }
+  }
+
+  let prevAtMs: number | null = null;
+  for (const key of PRAYER_ORDER) {
+    const entry = active.prayers.find((prayer) => prayer.key === key);
+    if (entry && entry.atMs <= nowMs) {
+      prevAtMs = entry.atMs;
+    }
+  }
+  if (prevAtMs == null) {
+    const previousIsha = previous?.prayers.find((prayer) => prayer.key === 'isha');
+    if (previousIsha && previousIsha.atMs <= nowMs) {
+      prevAtMs = previousIsha.atMs;
+    } else {
+      const todayIsha = active.prayers.find((prayer) => prayer.key === 'isha');
+      if (todayIsha) {
+        prevAtMs = todayIsha.atMs - 24 * 60 * 60 * 1000;
+      }
+    }
+  }
+
+  return {
+    nextPrayerKey: nextEntry?.key ?? null,
+    nextPrayerAtMs: nextEntry?.atMs ?? null,
+    prevPrayerAtMs: prevAtMs,
+  };
+}
+
 function computeNextRefreshAtMs(
   days: WidgetDaySnapshot[],
   timezone: string,
@@ -314,6 +392,7 @@ export function buildWidgetSnapshot(
   const active = selectDay(days, now, timezone) || days[0];
   const previous = findPreviousDay(days, active);
   const currentPrayer = getCurrentPrayerFromEntries(active.prayers, now, previous?.prayers);
+  const nextStrip = resolveNextPrayerStrip(days, active, now);
 
   return {
     version: 7,
@@ -351,6 +430,9 @@ export function buildWidgetSnapshot(
     sunriseDisplayEnglish: active.sunriseDisplayEnglish,
     currentPrayer,
     prayers: active.prayers,
+    nextPrayerKey: nextStrip.nextPrayerKey,
+    nextPrayerAtMs: nextStrip.nextPrayerAtMs,
+    prevPrayerAtMs: nextStrip.prevPrayerAtMs,
     nextRefreshAtMs: computeNextRefreshAtMs(days, timezone, now),
   };
 }
@@ -384,6 +466,7 @@ export function refreshWidgetSnapshot(snapshot: WidgetSnapshot, now: Date = new 
   const active = activeDay || days[0];
   const previous = findPreviousDay(days, active);
   const truth = getCalendarTruth(now, hijriOffsetDays);
+  const nextStrip = resolveNextPrayerStrip(days, active, now);
 
   return {
     ...cleanSnapshot,
@@ -417,6 +500,9 @@ export function refreshWidgetSnapshot(snapshot: WidgetSnapshot, now: Date = new 
     sunriseDisplayEnglish: active?.sunriseDisplayEnglish || snapshot.sunriseDisplayEnglish || '',
     currentPrayer: getCurrentPrayerFromEntries(active.prayers, now, previous?.prayers),
     prayers: active.prayers,
+    nextPrayerKey: nextStrip.nextPrayerKey,
+    nextPrayerAtMs: nextStrip.nextPrayerAtMs,
+    prevPrayerAtMs: nextStrip.prevPrayerAtMs,
     nextRefreshAtMs: computeNextRefreshAtMs(days, timezone, now),
   };
 }
@@ -551,6 +637,26 @@ export function parseWidgetSnapshot(raw: string | null | undefined): WidgetSnaps
     const migratedPrayers = migrateLegacyMaghribEntries(prayers, missingMaghribOffset, timezone)
       .map((entry) => ({ ...entry, labelPashto: entry.labelPashto || PRAYER_LABELS_PASHTO[entry.key] }));
 
+    const now = new Date();
+    const activeForStrip =
+      selectDay(days, now, timezone)
+      || (days[0]
+        ? days[0]
+        : {
+            dateKey: getDateKeyInTimezone(now, timezone),
+            weekdayDari: parsed.weekdayDari || '',
+            shamsiDisplay: parsed.shamsiDisplay || '',
+            hijriDisplay: parsed.hijriDisplay || '',
+            gregorianDisplay: parsed.gregorianDisplay || '',
+            sunriseDisplay: parsed.sunriseDisplay || '',
+            prayers: migratedPrayers,
+          });
+    const nextStrip = resolveNextPrayerStrip(
+      days.length > 0 ? days : [activeForStrip],
+      activeForStrip,
+      now,
+    );
+
     return {
       version: 7,
       appLanguage: parsed.appLanguage || 'dari',
@@ -588,6 +694,9 @@ export function parseWidgetSnapshot(raw: string | null | undefined): WidgetSnaps
           ? parsed.currentPrayer
           : null,
       prayers: migratedPrayers.length > 0 ? migratedPrayers : days[0]?.prayers || [],
+      nextPrayerKey: nextStrip.nextPrayerKey,
+      nextPrayerAtMs: nextStrip.nextPrayerAtMs,
+      prevPrayerAtMs: nextStrip.prevPrayerAtMs,
       nextRefreshAtMs: parsed.nextRefreshAtMs || Date.now() + 30 * 60 * 1000,
     };
   } catch {

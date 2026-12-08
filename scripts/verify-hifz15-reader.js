@@ -212,8 +212,13 @@ if (!iosView.includes('func spanInkBounds') || !iosView.includes('alpha: 0.55'))
 if (!iosView.includes('highlights.append(visual)') || !iosView.includes('previous.union(visual)')) {
   fail('iOS playback highlight must merge adjacent same-row spans');
 }
-if (!iosView.includes('ink.insetBy(dx: -7, dy: -4.5)') || !iosView.includes('rowH * 0.20')) {
-  fail('iOS playback highlight must keep taller/side pad so ayah ends are not flush');
+if (
+  !iosView.includes('let sidePad: CGFloat = 7') ||
+  !iosView.includes('let endTrim: CGFloat = 3') ||
+  !iosView.includes('ink.insetBy(dx: -sidePad, dy: -4.5)') ||
+  !iosView.includes('rowH * 0.20')
+) {
+  fail('iOS playback highlight must keep side pad with a slight end trim so it does not invade the next ayah');
 }
 if (!iosView.includes('func surahSideSlots') || !iosView.includes('func drawSurahCenterContent')) {
   fail('iOS surah banner must use measured side slots and a clipped center');
@@ -278,9 +283,11 @@ if (androidView.includes('top + drop,\n') && androidView.includes('visualBottom,
 }
 if (
   !androidView.includes('val side = 7f * density')
+  || !androidView.includes('val endTrim = 3f * density')
   || !androidView.includes('val vPad = 4.5f * density')
+  || !androidView.includes('ink.left - side + endTrim')
 ) {
-  fail('Android playback highlight must keep taller/side pad so ayah ends are not flush');
+  fail('Android playback highlight must keep side pad with a slight end trim so it does not invade the next ayah');
 }
 if (!androidView.includes('fun pauseFloorScale') || !androidView.includes('0.28f')) {
   fail('Android pause floor should follow iOS (~0.24–0.28)');

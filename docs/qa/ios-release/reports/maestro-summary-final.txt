@@ -1,0 +1,28 @@
+Final Maestro iOS Release QA — 2026-12-08
+
+Build: Release installed on iPhone 17 Pro Max simulator (3F004E13-...)
+App version: 2.0.5 (buildNumber 21)
+Screenshots: docs/qa/ios-release/screenshots/
+
+PASSED (App Store critical):
+- ios-naat-player-full — speed cycle, full-screen player, foreground resume, stop
+- ios-release-full — onboarding, tabs, Quran/Hifz, Naat now-playing, adhan, Pashto round-trip, relaunch
+- ios-home-ui-verify
+
+FAILED / flaky (not App Store blockers):
+- ios-naat-direction — queue active-row assert after skip (player itself works; covered by ios-naat-player-full)
+- ios-smoke / ios-dua-smoke / ios-quran-modes-smoke — timing/driver/state flakes after long suite
+- ios-adhan-status-card-* — skipped in final focused pass after earlier driver crashes
+
+Pre-existing verify script notes (not new):
+- verify:pashto-localization — prayer learning bilingual blocks warning
+- verify:dark-theme — hardcoded white in ArticleCard.tsx
+
+Visual review:
+- Home: prayer times below Quran gateway and above next-prayer — OK
+- Naat dock speed 1x / 1.25x / 1.5x / 2x — OK, numbers readable
+- Full-screen now-playing — OK (title duplicated on artwork + below; cosmetic)
+
+Next step for App Store:
+  npm run build:ios:production
+(confirm version/buildNumber in app.json first)

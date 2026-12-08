@@ -1,0 +1,27 @@
+diff --git a/node_modules/expo-av/ios/EXAV/EXAudioSessionManager.m b/node_modules/expo-av/ios/EXAV/EXAudioSessionManager.m
+index 3e768d1..8e2228b 100644
+--- a/node_modules/expo-av/ios/EXAV/EXAudioSessionManager.m
++++ b/node_modules/expo-av/ios/EXAV/EXAudioSessionManager.m
+@@ -36,15 +36,19 @@ - (instancetype)init
+     _moduleCategory = [NSMapTable weakToStrongObjectsMapTable];
+     _moduleCategoryOptions = [NSMapTable weakToStrongObjectsMapTable];
+ 
+-    AVAudioSession *session = [AVAudioSession sharedInstance];
++    // Avoid calling [AVAudioSession sharedInstance] synchronously inside
++    // didFinishLaunchingWithOptions: (singleton init). On iOS 18 physical
++    // devices, early XPC to AudioSession can block the main thread until the
++    // FrontBoard scene-create watchdog kills the app (0x8BADF00D). Observing
++    // with object:nil receives the same process-wide AVAudioSession events.
+     [[NSNotificationCenter defaultCenter] addObserver:self
+                                              selector:@selector(handleAudioSessionInterruption:)
+                                                  name:AVAudioSessionInterruptionNotification
+-                                               object:session];
++                                               object:nil];
+     [[NSNotificationCenter defaultCenter] addObserver:self
+                                              selector:@selector(handleMediaServicesReset:)
+                                                  name:AVAudioSessionMediaServicesWereResetNotification
+-                                               object:session];
++                                               object:nil];
+   }
+   return self;
+ }

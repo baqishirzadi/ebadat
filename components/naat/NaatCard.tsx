@@ -5,7 +5,6 @@ import { useApp } from '@/context/AppContext';
 import { Naat } from '@/types/naat';
 import type { AppLanguage } from '@/types/quran';
 import { BorderRadius, Spacing, Typography } from '@/constants/theme';
-import { NaatProgressBar } from '@/components/naat/NaatProgressBar';
 import { RtlText } from '@/components/ui/RtlText';
 import { shareDownloadedNaat } from '@/utils/naatShare';
 import { tUi } from '@/utils/i18n/ui';
@@ -16,10 +15,6 @@ type Props = {
   onDownload: () => void;
   isActive?: boolean;
   isPlaying?: boolean;
-  progress?: number;
-  positionMillis?: number;
-  durationMillis?: number;
-  onSeek?: (millis: number) => void;
 };
 
 function formatDuration(seconds?: number | string | null) {
@@ -42,10 +37,6 @@ export function NaatCard({
   onDownload,
   isActive = false,
   isPlaying = false,
-  progress = 0,
-  positionMillis = 0,
-  durationMillis = 0,
-  onSeek,
 }: Props) {
   const { theme, state } = useApp();
   const language = state.preferences.appLanguage;
@@ -107,19 +98,6 @@ export function NaatCard({
         </RtlText>
       </View>
       <RtlText align="center" style={[styles.reciter, { color: theme.textSecondary }]}>{naat.reciter_name}</RtlText>
-
-      {isActive && durationMillis > 0 && (
-        <View style={styles.seekSection}>
-          <NaatProgressBar
-            positionMillis={positionMillis}
-            durationMillis={durationMillis}
-            onSeek={onSeek}
-            fillColor={theme.bookmark}
-            trackColor={theme.backgroundSecondary}
-            textColor={theme.textSecondary}
-          />
-        </View>
-      )}
 
       <View style={[styles.metaPill, { backgroundColor: theme.backgroundSecondary }]}>
         <View style={styles.metaItem}>
@@ -298,10 +276,6 @@ const styles = StyleSheet.create({
     fontSize: Typography.ui.caption,
     fontFamily: 'Vazirmatn',
     textAlign: 'center',
-  },
-  seekSection: {
-    marginTop: Spacing.sm,
-    marginBottom: Spacing.sm,
   },
   metaPill: {
     marginTop: Spacing.md,

@@ -365,6 +365,28 @@ const ILLUM = {
   ink: '#1A2E28',
 };
 
+/** Light-on-dark companions for ayah numbers, page meta, and margin marks. */
+const ILLUM_ON_DARK = {
+  green: '#77D5AB',
+  greenSoft: '#A7E4C8',
+  gold: '#D4B86A',
+  fill: '#17201C',
+  markerWash: 'rgba(119,213,171,0.18)',
+  markerHighlight: 'rgba(119,213,171,0.40)',
+};
+
+function illumAccent(onDarkPage: boolean): string {
+  return onDarkPage ? ILLUM_ON_DARK.green : ILLUM.greenDark;
+}
+
+function illumMeta(onDarkPage: boolean): string {
+  return onDarkPage ? ILLUM_ON_DARK.greenSoft : ILLUM.greenDark;
+}
+
+function illumMarkerFill(onDarkPage: boolean): string {
+  return onDarkPage ? ILLUM_ON_DARK.fill : 'rgba(255,255,255,0.96)';
+}
+
 type Props = {
   surahNumber: number;
   initialAyah?: number;
@@ -551,12 +573,15 @@ const FloralOpeningBorder = memo(function FloralOpeningBorder({
   height,
   slim = false,
   sparse = false,
+  /** Opening overlay over native pages 1–2: thinner band so ayah text stays clear. */
+  narrowBand = false,
 }: {
   width: number;
   height: number;
   slim?: boolean;
   /** Dedication page: corners + sparse band flowers, no dense side garden. */
   sparse?: boolean;
+  narrowBand?: boolean;
 }) {
   if (width <= 0 || height <= 0) return null;
 
@@ -640,14 +665,14 @@ const FloralOpeningBorder = memo(function FloralOpeningBorder({
     );
   }
 
-  const outer = 6;
-  const bandOuter = 12;
-  const bandInner = 34;
-  const tip = 8;
-  const step = 14;
-  const unitStep = sparse ? 56 : 24;
-  const flowerScale = sparse ? 0.72 : 0.92;
-  const cornerScale = sparse ? 0.85 : 1;
+  const outer = narrowBand ? 4 : 6;
+  const bandOuter = narrowBand ? 8 : 12;
+  const bandInner = narrowBand ? 14 : 34;
+  const tip = narrowBand ? 5 : 8;
+  const step = narrowBand ? 12 : 14;
+  const unitStep = sparse || narrowBand ? 56 : 24;
+  const flowerScale = narrowBand ? 0.55 : sparse ? 0.72 : 0.92;
+  const cornerScale = narrowBand ? 0.7 : sparse ? 0.85 : 1;
 
   // Scalloped outer path
   const scallopOuter: string[] = [`M ${outer},${outer + tip}`];
@@ -827,22 +852,23 @@ const OpeningMetaBand = memo(function OpeningMetaBand({
   surahName?: string;
   onDarkPage?: boolean;
 }) {
+  const metaColor = illumMeta(onDarkPage);
   return (
-    <View style={[styles.openingMetaBand, onDarkPage && styles.illumPlaque]}>
+    <View style={styles.openingMetaBand}>
       <View style={styles.metaThird}>
-        <Text style={[styles.openingMetaText, androidFontPad, styles.metaJuzLeft]}>
+        <Text style={[styles.openingMetaText, androidFontPad, styles.metaJuzLeft, { color: metaColor }]}>
           الجزء {toArabicNumerals(juz)}
         </Text>
       </View>
       <View style={styles.metaThird}>
-        <Text style={[styles.openingMetaText, androidFontPad, styles.metaCenter]}>
+        <Text style={[styles.openingMetaText, androidFontPad, styles.metaCenter, { color: metaColor }]}>
           {toArabicNumerals(pageNumber)}
         </Text>
       </View>
       <View style={styles.metaThird}>
         {surahName ? (
           <Text
-            style={[styles.openingMetaText, androidFontPad, styles.metaSurahRight]}
+            style={[styles.openingMetaText, androidFontPad, styles.metaSurahRight, { color: metaColor }]}
             numberOfLines={1}
           >
             {surahName}
@@ -859,19 +885,23 @@ function renderMarkerOrnaments(
   color: string,
   highlightAyah: number | null | undefined,
   onAyahPress?: (ayah: number) => void,
+  fillColor?: string,
 ) {
   const parts = [...markers.matchAll(/﴿([٠-٩۰-۹0-9]+)﴾/gu)];
   if (parts.length === 0) return markers;
   return parts.map((match, index) => {
     const digits = match[1];
     const ayah = parseAyahMarkerDigits(digits);
+    const highlight = highlightAyah != null && ayah === highlightAyah && ayah > 0;
     return (
       <AyahNumberOrnament
         key={`${ayah}-${index}`}
         digits={digits}
         fontSize={fontSize}
-        color={color}
-        highlight={highlightAyah != null && ayah === highlightAyah && ayah > 0}
+        // Highlight fill stays mint; keep digits dark so they stay readable.
+        color={highlight ? ILLUM.greenDark : color}
+        fillColor={fillColor}
+        highlight={highlight}
         onPress={onAyahPress && ayah > 0 ? () => onAyahPress(ayah) : undefined}
       />
     );
@@ -1316,17 +1346,20 @@ function MushafRun({
   color,
   highlightAyah,
   onAyahPress,
+  onDarkPage = false,
 }: {
   text: string;
   fontSize: number;
   color: string;
   highlightAyah?: number | null;
   onAyahPress?: (ayah: number) => void;
+  onDarkPage?: boolean;
 }) {
   // Mid-line terminal ﴿n﴾ must not go through the mushaf face — digits vanish.
   // Stay Text-nested (no Pressable) so this can live inside a parent Text run.
   const markerSplit = text.split(/(﴿[٠-٩۰-۹0-9]+﴾)/gu);
   if (markerSplit.length > 1) {
+    const markerColor = illumAccent(onDarkPage);
     return (
       <>
         {markerSplit.map((chunk, index) => {
@@ -1346,10 +1379,12 @@ function MushafRun({
                 key={`m-${index}`}
                 onPress={onAyahPress && ayah > 0 ? () => onAyahPress(ayah) : undefined}
                 style={{
-                  color: ILLUM.greenDark,
+                  color: markerColor,
                   fontSize: digitSize,
                   fontWeight: '700',
-                  backgroundColor: active ? 'rgba(184,230,204,0.45)' : 'rgba(14,107,79,0.10)',
+                  backgroundColor: active
+                    ? (onDarkPage ? ILLUM_ON_DARK.markerHighlight : 'rgba(184,230,204,0.45)')
+                    : (onDarkPage ? ILLUM_ON_DARK.markerWash : 'rgba(14,107,79,0.10)'),
                 }}
               >
                 {`\u25EF${digits}`}
@@ -1358,7 +1393,13 @@ function MushafRun({
           }
           if (!chunk) return null;
           return (
-            <MushafRun key={`c-${index}`} text={chunk} fontSize={fontSize} color={color} />
+            <MushafRun
+              key={`c-${index}`}
+              text={chunk}
+              fontSize={fontSize}
+              color={color}
+              onDarkPage={onDarkPage}
+            />
           );
         })}
       </>
@@ -1393,6 +1434,7 @@ function WawGapPieces({
   color,
   highlight,
   onPress,
+  onDarkPage = false,
 }: {
   text: string;
   textStyle: object | object[];
@@ -1401,6 +1443,7 @@ function WawGapPieces({
   color: string;
   highlight?: object;
   onPress?: () => void;
+  onDarkPage?: boolean;
 }) {
   const parts = splitWawGapParts(text);
   return (
@@ -1419,10 +1462,10 @@ function WawGapPieces({
           >
             {highlight ? (
               <Text style={highlight}>
-                <MushafRun text={part.text} fontSize={fontSize} color={color} />
+                <MushafRun text={part.text} fontSize={fontSize} color={color} onDarkPage={onDarkPage} />
               </Text>
             ) : (
-              <MushafRun text={part.text} fontSize={fontSize} color={color} />
+              <MushafRun text={part.text} fontSize={fontSize} color={color} onDarkPage={onDarkPage} />
             )}
           </Text>
         ),
@@ -1446,6 +1489,7 @@ const JustifiedAyahText = memo(function JustifiedAyahText({
   lineNumber,
   longestChars,
   onAyahPress,
+  onDarkPage = false,
 }: {
   text: string;
   fontSize: number;
@@ -1463,7 +1507,10 @@ const JustifiedAyahText = memo(function JustifiedAyahText({
   longestChars: number;
   /** Play the ayah under the tap (not the line's ayahStart). */
   onAyahPress?: (ayah: number) => void;
+  onDarkPage?: boolean;
 }) {
+  const markerColor = illumAccent(onDarkPage);
+  const markerFill = illumMarkerFill(onDarkPage);
   const { id: hifzFontId, family, metrics } = useHifzMushafFont();
   const { body, markers } = useMemo(
     () => splitLineBodyAndMarkers(text),
@@ -1919,11 +1966,12 @@ const JustifiedAyahText = memo(function JustifiedAyahText({
             color={color}
             highlightAyah={highlightAyah}
             onAyahPress={onAyahPress}
+            onDarkPage={onDarkPage}
           />
         </Text>
       );
     },
-    [color, fontSize, highlightAyah, onAyahPress],
+    [color, fontSize, highlightAyah, onAyahPress, onDarkPage],
   );
 
   if (treatCentered || !stretch) {
@@ -1964,6 +2012,7 @@ const JustifiedAyahText = memo(function JustifiedAyahText({
               gap={wawGap}
               fontSize={fontSize}
               color={color}
+              onDarkPage={onDarkPage}
               highlight={
                 highlightAyah != null && span.ayah === highlightAyah && span.ayah > 0
                   ? styles.ayahHighlight
@@ -1976,7 +2025,7 @@ const JustifiedAyahText = memo(function JustifiedAyahText({
           <Text style={[lineStyle, styles.centeredLineText]} numberOfLines={1} ellipsizeMode="clip">
             {onAyahPress || highlightAyah != null
               ? fullSpans.map(renderSpan)
-              : <MushafRun text={source} fontSize={fontSize} color={color} />}
+              : <MushafRun text={source} fontSize={fontSize} color={color} onDarkPage={onDarkPage} />}
           </Text>
         )}
       </View>
@@ -2035,6 +2084,7 @@ const JustifiedAyahText = memo(function JustifiedAyahText({
                       gap={wawGap}
                       fontSize={fontSize}
                       color={color}
+                      onDarkPage={onDarkPage}
                       highlight={
                         highlightAyah != null && span.ayah === highlightAyah && span.ayah > 0
                           ? styles.ayahHighlight
@@ -2052,6 +2102,7 @@ const JustifiedAyahText = memo(function JustifiedAyahText({
                       gap={wawGap}
                       fontSize={fontSize}
                       color={color}
+                      onDarkPage={onDarkPage}
                     />
                   )}
             </View>
@@ -2063,7 +2114,7 @@ const JustifiedAyahText = memo(function JustifiedAyahText({
             >
               {bodySpans && (onAyahPress || highlightAyah != null)
                 ? bodySpans.map(renderSpan)
-                : <MushafRun text={bodyDisplay} fontSize={fontSize} color={color} />}
+                : <MushafRun text={bodyDisplay} fontSize={fontSize} color={color} onDarkPage={onDarkPage} />}
             </Text>
           )}
         </View>
@@ -2075,9 +2126,10 @@ const JustifiedAyahText = memo(function JustifiedAyahText({
             {renderMarkerOrnaments(
               markers,
               fontSize,
-              ILLUM.greenDark,
+              markerColor,
               highlightAyah,
               onAyahPress,
+              markerFill,
             )}
           </View>
         ) : null}
@@ -2191,7 +2243,7 @@ const ARABIC_LINE_RATIO = 1.7;
  */
 const OPENING_TEXT_TOP = 60;
 const OPENING_TEXT_BOTTOM = 46;
-const OPENING_SIDE_INSET = 44;
+const OPENING_SIDE_INSET = 58;
 const OPENING_BASMALLAH_GAP = 0.5;
 /** Page 2 is the taller opening page: surah, bismillah, half-row gap, five ayahs. */
 const OPENING_SHARED_ROWS = 7.5;
@@ -2221,8 +2273,15 @@ function OpeningFlowerRow({ cx, y }: { cx: number; y: number }) {
 }
 
 /**
- * Floral frame for Android pages 1–2, drawn over the native page. It uses the
- * dedication page's frame, border and paper so turning between them is seamless.
+ * Empty strips so native meta / manzil / muanaqa sit outside the floral frame.
+ * Sides are symmetric; the frame's inner wall (side + 14) stays outside the
+ * OPENING_SIDE_INSET text column, and margin marks use the strip left of it.
+ */
+const OPENING_ORNAMENT_INSET = { top: 28, bottom: 28, left: 30, right: 30 } as const;
+
+/**
+ * Floral frame for native pages 1–2, drawn over the page. Insets leave the
+ * juz/page header, left margin marks (معانقة), and المنزل readable.
  */
 const HifzOpeningOrnament = memo(function HifzOpeningOrnament({
   pageWidth,
@@ -2235,25 +2294,34 @@ const HifzOpeningOrnament = memo(function HifzOpeningOrnament({
   contentPaddingTop: number;
   contentPaddingBottom: number;
 }) {
-  const frameWidth = Math.floor(pageWidth);
-  const frameHeight = Math.floor(pageHeight - contentPaddingTop - contentPaddingBottom);
-  if (frameWidth <= 0 || frameHeight <= 0) return null;
+  const boardHeight = Math.floor(pageHeight - contentPaddingTop - contentPaddingBottom);
+  const frameWidth = Math.floor(pageWidth - OPENING_ORNAMENT_INSET.left - OPENING_ORNAMENT_INSET.right);
+  const frameHeight = Math.floor(boardHeight - OPENING_ORNAMENT_INSET.top - OPENING_ORNAMENT_INSET.bottom);
+  if (frameWidth <= 0 || frameHeight <= 0 || boardHeight <= 0) return null;
 
-  const rowHeight = (pageHeight - contentPaddingTop - contentPaddingBottom - NATIVE_ROW_CHROME) / HIFZ16_LINES_PER_PAGE;
-  // Same block on page 1 and page 2, so the flowers do not move when the page turns.
-  const areaTop = OPENING_TEXT_TOP;
-  const areaBottom = frameHeight - OPENING_TEXT_BOTTOM;
+  const rowHeight = (boardHeight - NATIVE_ROW_CHROME) / HIFZ16_LINES_PER_PAGE;
+  // Position flower sprays relative to the inset frame so they track the text block.
+  const areaTop = Math.max(0, OPENING_TEXT_TOP - OPENING_ORNAMENT_INSET.top);
+  const areaBottom = frameHeight - Math.max(0, OPENING_TEXT_BOTTOM - OPENING_ORNAMENT_INSET.bottom);
   const blockTop = areaTop + (areaBottom - areaTop - OPENING_SHARED_ROWS * rowHeight) / 2;
   const blockBottom = blockTop + OPENING_SHARED_ROWS * rowHeight;
-  const showFlowers = blockTop - areaTop >= OPENING_FLOWER_MIN_GAP;
+  const showFlowers = blockTop - areaTop >= OPENING_FLOWER_MIN_GAP * 0.55;
 
   return (
     <View
       pointerEvents="none"
-      style={[StyleSheet.absoluteFill, { paddingTop: contentPaddingTop, paddingBottom: contentPaddingBottom }]}
+      style={[
+        StyleSheet.absoluteFill,
+        {
+          paddingTop: contentPaddingTop + OPENING_ORNAMENT_INSET.top,
+          paddingBottom: contentPaddingBottom + OPENING_ORNAMENT_INSET.bottom,
+          paddingLeft: OPENING_ORNAMENT_INSET.left,
+          paddingRight: OPENING_ORNAMENT_INSET.right,
+        },
+      ]}
     >
       <View style={[styles.ltr, styles.openingFrame, { backgroundColor: 'transparent' }]}>
-        <FloralOpeningBorder width={frameWidth} height={frameHeight} sparse />
+        <FloralOpeningBorder width={frameWidth} height={frameHeight} sparse narrowBand />
         {showFlowers ? (
           <Svg width={frameWidth} height={frameHeight} style={StyleSheet.absoluteFill} pointerEvents="none">
             <OpeningFlowerRow cx={frameWidth / 2} y={(areaTop + blockTop) / 2} />
@@ -2449,9 +2517,10 @@ const HifzDedicationPage = memo(function HifzDedicationPage({
 
 /** Printed dua of completing the Quran, with the same harakat as the fixed-line mushaf. */
 const KHATM_TITLE = 'دُعَآءُ خَتْمِ الْقُرْاٰنِ';
+// Keep the salawat as one run. Splitting «وَصَلّٰی …» from «وَسَلِّمْ …»
+// across two Text nodes left a broken last line on iPhone.
 const KHATM_BODY =
-  'صَدَقَ اللّٰهُ الْعَلِیُّ الْعَظِیْمُ ○ وَصَدَقَ رَسُوْلُهُ النَّبِیُّ الْكَرِیْمُ ○ وَنَحْنُ عَلَیْ ذٰلِكَ مِنَ الشّٰهِدِیْنَ ○ رَبَّنَا تَقَبَّلْ مِنَّا اِنَّكَ اَنْتَ السَّمِیْعُ الْعَلِیْمُ ○ اَللّٰهُمَّ ارْزُقْنَا بِكُلِّ حَرْفٍ مِّنَ الْقُرْاٰنِ حَلَاوَةً وَبِكُلِّ جُزْءٍ مِّنَ الْقُرْاٰنِ جَزَآءً اَللّٰهُمَّ ارْزُقْنَا بِالْاَلِفِ اُلْفَةً وَبِالْبَآءِ بَرَكَةً وَبِالتَّآءِ تَوْبَةً وَبِالثَّآءِ ثَوَابًا وَبِالْجِیْمِ جَمَالًا وَبِالْحَآءِ حِكْمَةً وَبِالْخَآءِ خَیْرًا وَبِالدَّالِ دَلِیْلًا وَبِالذَّالِ ذَكَآءً وَبِالرَّآءِ رَحْمَةً وَبِالزَّایِ زَكٰوةً وَبِالسِّیْنِ سَعَادَةً وَبِالشِّیْنِ شِفَآءً وَبِالصَّادِ صِدْقًا وَبِالضَّادِ ضِیَآءً وَبِالطَّآءِ طَرَاوَةً وَبِالظَّآءِ ظَفَرًا وَبِالْعَیْنِ عِلْمًا وَبِالْغَیْنِ غِنًی وَبِالْفَآءِ فَلَاحًا وَبِالْقَافِ قُرْبَةً وَبِالْكَافِ كَرَامَةً وَبِاللَّامِ لُطْفًا وَبِالْمِیْمِ مَوْعِظَةً وَبِالنُّوْنِ نُوْرًا وَبِالْوَاوِ وُصْلَةً وَبِالْهَآءِ هِدَایَةً وَبِالْیَآءِ یَقِیْنًا ○ اَللّٰهُمَّ انْفَعْنَا بِالْقُرْاٰنِ الْعَظِیْمِ ○ وَارْفَعْنَا بِالْاٰیَاتِ وَالذِّكْرِ الْحَكِیْمِ ○ وَتَقَبَّلْ مِنَّا قِرَآءَتَنَا وَتَجَاوَزْ عَنَّا مَا كَانَ فِیْ تِلَاوَةِ الْقُرْاٰنِ مِنْ خَطَاٍ اَوْ نِسْیَانٍ اَوْ تَحْرِیْفِ كَلِمَةٍ عَنْ مَّوَاضِعِهَا اَوْ تَقْدِیْمٍ اَوْ تَاْخِیْرٍ اَوْ زِیَادَةٍ اَوْ نُقْصَانٍ اَوْ تَاْوِیْلٍ عَلَیْ غَیْرِ مَا اَنْزَلْتَهُ عَلَیْهِ اَوْ شَكٍّ اَوْ سَهْوٍ اَوْ سُوْٓءِ اِلْحَانٍ اَوْ تَعْجِیْلٍ عِنْدَ تِلَاوَةِ الْقُرْاٰنِ اَوْ كَسَلٍ اَوْ سُرْعَةٍ اَوْ وَقْفٍ بِغَیْرِ وُقُوْفٍ اَوْ اِدْغَامٍ بِغَیْرِ مُدْغَمٍ اَوْ اِظْهَارٍ بِغَیْرِ بَیَانٍ اَوْ مَدٍّ اَوْ تَقْدِیْمٍ اَوْ هَمْزَةٍ اَوْ جَزْمٍ اَوْ اِعْرَابٍ بِغَیْرِ مَا كَتَبَهُ اَوْ قِلَّةِ رَغْبَةٍ وَّرَهْبَةٍ عِنْدَ اٰیَةِ الرَّحْمَةِ وَاٰیَةِ الْعَذَابِ فَاغْفِرْ لَنَا رَبَّنَا وَاكْتُبْنَا مَعَ الشّٰهِدِیْنَ ○ اَللّٰهُمَّ نَوِّرْ قُلُوْبَنَا بِالْقُرْاٰنِ وَزَیِّنْ اَخْلَاقَنَا بِالْقُرْاٰنِ وَنَجِّنَا مِنَ النَّارِ بِالْقُرْاٰنِ وَاَدْخِلْنَا فِی الْجَنَّةِ بِالْقُرْاٰنِ اَللّٰهُمَّ اجْعَلِ الْقُرْاٰنَ لَنَا فِی الدُّنْیَا قَرِیْنًا وَفِی الْقَبْرِ مُؤْنِسًا وَعَلَی الصِّرَاطِ نُوْرًا وَفِی الْجَنَّةِ رَفِیْقًا وَمِنَ النَّارِ سِتْرًا وَّحِجَابًا وَاِلَی الْخَیْرَاتِ كُلِّهَا دَلِیْلًا فَاكْتُبْنَا عَلَی الرَّشَادِ وَارْزُقْنَا اَدَآءَهُ بِالْقَلْبِ وَاللِّسَانِ وَحُبَّ الْخَیْرِ وَالسَّعَادَةِ وَالْبِشَارَةِ مِنَ الْاِیْمَانِ ○ وَصَلّٰی اللّٰهُ تَعَالٰی عَلٰی خَیْرِ خَلْقِهٖ مُحَمَّدٍ وَّاٰلِهٖ وَاَصْحٰبِهٖ وَاَتْبَاعِهٖ اَجْمَعِیْنَ ○ اٰمِیْنَ ○';
-const KHATM_CLOSING = 'وَسَلِّمْ تَسْلِیْمًا كَثِیْرًا كَثِیْرًا اَبَدًا ○';
+  'صَدَقَ اللّٰهُ الْعَلِیُّ الْعَظِیْمُ ○ وَصَدَقَ رَسُوْلُهُ النَّبِیُّ الْكَرِیْمُ ○ وَنَحْنُ عَلَیْ ذٰلِكَ مِنَ الشّٰهِدِیْنَ ○ رَبَّنَا تَقَبَّلْ مِنَّا اِنَّكَ اَنْتَ السَّمِیْعُ الْعَلِیْمُ ○ اَللّٰهُمَّ ارْزُقْنَا بِكُلِّ حَرْفٍ مِّنَ الْقُرْاٰنِ حَلَاوَةً وَبِكُلِّ جُزْءٍ مِّنَ الْقُرْاٰنِ جَزَآءً اَللّٰهُمَّ ارْزُقْنَا بِالْاَلِفِ اُلْفَةً وَبِالْبَآءِ بَرَكَةً وَبِالتَّآءِ تَوْبَةً وَبِالثَّآءِ ثَوَابًا وَبِالْجِیْمِ جَمَالًا وَبِالْحَآءِ حِكْمَةً وَبِالْخَآءِ خَیْرًا وَبِالدَّالِ دَلِیْلًا وَبِالذَّالِ ذَكَآءً وَبِالرَّآءِ رَحْمَةً وَبِالزَّایِ زَكٰوةً وَبِالسِّیْنِ سَعَادَةً وَبِالشِّیْنِ شِفَآءً وَبِالصَّادِ صِدْقًا وَبِالضَّادِ ضِیَآءً وَبِالطَّآءِ طَرَاوَةً وَبِالظَّآءِ ظَفَرًا وَبِالْعَیْنِ عِلْمًا وَبِالْغَیْنِ غِنًی وَبِالْفَآءِ فَلَاحًا وَبِالْقَافِ قُرْبَةً وَبِالْكَافِ كَرَامَةً وَبِاللَّامِ لُطْفًا وَبِالْمِیْمِ مَوْعِظَةً وَبِالنُّوْنِ نُوْرًا وَبِالْوَاوِ وُصْلَةً وَبِالْهَآءِ هِدَایَةً وَبِالْیَآءِ یَقِیْنًا ○ اَللّٰهُمَّ انْفَعْنَا بِالْقُرْاٰنِ الْعَظِیْمِ ○ وَارْفَعْنَا بِالْاٰیَاتِ وَالذِّكْرِ الْحَكِیْمِ ○ وَتَقَبَّلْ مِنَّا قِرَآءَتَنَا وَتَجَاوَزْ عَنَّا مَا كَانَ فِیْ تِلَاوَةِ الْقُرْاٰنِ مِنْ خَطَاٍ اَوْ نِسْیَانٍ اَوْ تَحْرِیْفِ كَلِمَةٍ عَنْ مَّوَاضِعِهَا اَوْ تَقْدِیْمٍ اَوْ تَاْخِیْرٍ اَوْ زِیَادَةٍ اَوْ نُقْصَانٍ اَوْ تَاْوِیْلٍ عَلَیْ غَیْرِ مَا اَنْزَلْتَهُ عَلَیْهِ اَوْ شَكٍّ اَوْ سَهْوٍ اَوْ سُوْٓءِ اِلْحَانٍ اَوْ تَعْجِیْلٍ عِنْدَ تِلَاوَةِ الْقُرْاٰنِ اَوْ كَسَلٍ اَوْ سُرْعَةٍ اَوْ وَقْفٍ بِغَیْرِ وُقُوْفٍ اَوْ اِدْغَامٍ بِغَیْرِ مُدْغَمٍ اَوْ اِظْهَارٍ بِغَیْرِ بَیَانٍ اَوْ مَدٍّ اَوْ تَقْدِیْمٍ اَوْ هَمْزَةٍ اَوْ جَزْمٍ اَوْ اِعْرَابٍ بِغَیْرِ مَا كَتَبَهُ اَوْ قِلَّةِ رَغْبَةٍ وَّرَهْبَةٍ عِنْدَ اٰیَةِ الرَّحْمَةِ وَاٰیَةِ الْعَذَابِ فَاغْفِرْ لَنَا رَبَّنَا وَاكْتُبْنَا مَعَ الشّٰهِدِیْنَ ○ اَللّٰهُمَّ نَوِّرْ قُلُوْبَنَا بِالْقُرْاٰنِ وَزَیِّنْ اَخْلَاقَنَا بِالْقُرْاٰنِ وَنَجِّنَا مِنَ النَّارِ بِالْقُرْاٰنِ وَاَدْخِلْنَا فِی الْجَنَّةِ بِالْقُرْاٰنِ اَللّٰهُمَّ اجْعَلِ الْقُرْاٰنَ لَنَا فِی الدُّنْیَا قَرِیْنًا وَفِی الْقَبْرِ مُؤْنِسًا وَعَلَی الصِّرَاطِ نُوْرًا وَفِی الْجَنَّةِ رَفِیْقًا وَمِنَ النَّارِ سِتْرًا وَّحِجَابًا وَاِلَی الْخَیْرَاتِ كُلِّهَا دَلِیْلًا فَاكْتُبْنَا عَلَی الرَّشَادِ وَارْزُقْنَا اَدَآءَهُ بِالْقَلْبِ وَاللِّسَانِ وَحُبَّ الْخَیْرِ وَالسَّعَادَةِ وَالْبِشَارَةِ مِنَ الْاِیْمَانِ ○ وَصَلّٰی اللّٰهُ تَعَالٰی عَلٰی خَیْرِ خَلْقِهٖ مُحَمَّدٍ وَّاٰلِهٖ وَاَصْحٰبِهٖ وَاَتْبَاعِهٖ اَجْمَعِیْنَ وَسَلِّمْ تَسْلِیْمًا كَثِیْرًا كَثِیْرًا اَبَدًا ○ اٰمِیْنَ ○';
 
 /** Gold rectangle used on ordinary mushaf pages (pages 3–548). */
 function MushafGoldFrame({ width, height }: { width: number; height: number }) {
@@ -2526,7 +2595,8 @@ const HifzKhatmPage = memo(function HifzKhatmPage({
 
   const baseFont = pageHeight > 0 ? Math.min(15, Math.max(12, pageHeight / 48)) : 13;
   const fontSize = Math.max(7, baseFont * fit);
-  const lineHeight = Math.round(fontSize * 2.2);
+  // Indopak + full tashkeel needs extra leading on iOS or «اللهم اجعل / وصلی الله» clips.
+  const lineHeight = Math.round(fontSize * (Platform.OS === 'ios' ? 2.45 : 2.2));
   const titleLine = Math.round(20 * BASMALLAH_LINE_HEIGHT_RATIO);
   const khatmInkPad = Platform.OS === 'android' ? { includeFontPadding: false as const } : null;
 
@@ -2593,20 +2663,6 @@ const HifzKhatmPage = memo(function HifzKhatmPage({
               {KHATM_BODY}
             </Text>
           </View>
-          <Text
-            style={[
-              styles.khatmClosing,
-              {
-                fontFamily: family,
-                fontSize,
-                lineHeight,
-                color: ink,
-              },
-              khatmInkPad,
-            ]}
-          >
-            {KHATM_CLOSING}
-          </Text>
           <View style={styles.khatmMedallion}>
             <KhatmMedallion color={ink} paper={background} />
           </View>
@@ -2636,12 +2692,12 @@ const CREDITS_BY_LANGUAGE: Record<AppLanguage, CreditsCopy> = {
   dari: {
     title: 'التماس دعا',
     intro: 'الحمد لله الذي بنعمته تتم الصالحات.\n\nاین قرآن شریف را این برادران گرامی تهیه و طراحی کرده‌اند و هزینهٔ آن را نیز پرداخته‌اند.',
-    closing: 'از کسانی که این قرآن را می‌خوانند التماس دعا است که این برادران را در دعای خیر فراموش نکنند و ثواب تلاوت خود را به ایشان هدیه کنند. خداوند این خدمت را بپذیرد و ثواب آن را به آنان برساند. آمین.',
+    closing: 'از کسانی که این قرآن را می‌خوانند التماس دعا است که این برادران را در دعای خیر فراموش نکنند. خداوند این خدمت را بپذیرد و ثواب آن را به آنان برساند. آمین.',
   },
   pashto: {
     title: 'د خیر دعا غوښتنه',
     intro: 'حمد هغه الله لره دی چې نیک کارونه په نعمت یې پای ته رسېږي.\n\nدا مبارک قرآن دغو ګرانو وروڼو برابر او طرحه کړی او لګښت یې هم ورکړی دی.',
-    closing: 'له لوستونکو التماس دی چې دا وروڼه په خیر دعا کې هېر نه کړي او د دې تلاوت ثواب دې ورته ډالۍ کړي. الله دې دا خدمت قبول کړي او ثواب دې ورته ورسوي. آمین.',
+    closing: 'له لوستونکو التماس دی چې دا وروڼه په خیر دعا کې هېر نه کړي. الله دې دا خدمت قبول کړي او ثواب دې ورته ورسوي. آمین.',
   },
   arabic: {
     title: 'التماس الدعاء',
@@ -2682,14 +2738,20 @@ const HifzCreditsPage = memo(function HifzCreditsPage({
   const { family: mushafFamily } = useHifzMushafFont();
   const copy = CREDITS_BY_LANGUAGE[language] ?? CREDITS_BY_LANGUAGE.dari;
   const latin = isLatinLanguage(language);
-  // Arabic-script locales use the mushaf face throughout; Latin keeps system for prose.
-  const proseFamily = latin ? undefined : mushafFamily;
+  // Persian/Pashto prose uses the standard UI face (Vazirmatn). Names stay mushaf.
+  const proseFamily = latin
+    ? undefined
+    : language === 'pashto'
+      ? getPashtoFontFamily()
+      : language === 'arabic'
+        ? getArabicFontFamily()
+        : getDariFontFamily();
   const direction = latin ? ('ltr' as const) : ('rtl' as const);
   const baseFont = pageHeight > 0 ? Math.min(15, Math.max(12, pageHeight / 48)) : 13;
-  const bodySize = latin ? Math.max(14, baseFont) : baseFont;
-  const bodyLine = Math.round(bodySize * (latin ? 1.45 : 2.0));
-  const titleSize = Math.round(bodySize * (latin ? 1.35 : 1.35));
-  const titleLine = Math.round(titleSize * (latin ? 1.35 : 2.0));
+  const bodySize = latin ? Math.max(14, baseFont) : Math.max(13, baseFont);
+  const bodyLine = Math.round(bodySize * (latin ? 1.45 : 1.75));
+  const titleSize = Math.round(bodySize * 1.35);
+  const titleLine = Math.round(titleSize * (latin ? 1.35 : 1.7));
   const nameSize = Math.round(bodySize * 1.05);
   const nameLine = Math.round(nameSize * (latin ? 1.4 : 2.05));
   const inkPad = Platform.OS === 'android' ? { includeFontPadding: false as const } : null;
@@ -3777,6 +3839,9 @@ const HifzPageCard = memo(function HifzPageCard({
   const lastAyahLine = openingFill
     ? regularLines.reduce((last, l) => (l.type === 'ayah' && l.text ? l.line : last), 0)
     : 0;
+  const boardColor = onDarkPage ? background : ILLUM.cream;
+  const metaColor = illumMeta(onDarkPage);
+  const accentColor = illumAccent(onDarkPage);
 
   return (
     <Pressable
@@ -3805,29 +3870,29 @@ const HifzPageCard = memo(function HifzPageCard({
                     if (mark.kind === 'ruku') {
                       return (
                         <View key={`ruku-${markIndex}`} style={styles.rukuMark}>
-                          <Text style={styles.rukuMarkDigit}>{toArabicNumerals(mark.rukuInSurah)}</Text>
-                          <Text style={styles.rukuMarkAin}>ع</Text>
-                          <Text style={styles.rukuMarkDigit}>{toArabicNumerals(mark.ayahCount)}</Text>
-                          <Text style={styles.rukuMarkDigit}>{toArabicNumerals(mark.rukuInJuz)}</Text>
+                          <Text style={[styles.rukuMarkDigit, { color: metaColor }]}>{toArabicNumerals(mark.rukuInSurah)}</Text>
+                          <Text style={[styles.rukuMarkAin, { color: accentColor }]}>ع</Text>
+                          <Text style={[styles.rukuMarkDigit, { color: metaColor }]}>{toArabicNumerals(mark.ayahCount)}</Text>
+                          <Text style={[styles.rukuMarkDigit, { color: metaColor }]}>{toArabicNumerals(mark.rukuInJuz)}</Text>
                         </View>
                       );
                     }
                     if (mark.kind === 'sajdah') {
                       return (
-                        <Text key={`sajdah-${markIndex}`} style={styles.rubMark}>
+                        <Text key={`sajdah-${markIndex}`} style={[styles.rubMark, { color: metaColor }]}>
                           {`سجدة ${toArabicNumerals(mark.index)}`}
                         </Text>
                       );
                     }
                     if (mark.kind === 'muanaqa') {
                       return (
-                        <Text key={`muanaqa-${markIndex}`} style={styles.rubMark}>
+                        <Text key={`muanaqa-${markIndex}`} style={[styles.rubMark, { color: metaColor }]}>
                           {mark.label}
                         </Text>
                       );
                     }
                     return (
-                      <Text key={`rub-${markIndex}`} style={styles.rubMark}>
+                      <Text key={`rub-${markIndex}`} style={[styles.rubMark, { color: metaColor }]}>
                         {mark.label}
                       </Text>
                     );
@@ -3837,7 +3902,7 @@ const HifzPageCard = memo(function HifzPageCard({
             })}
           </View>
         {opening ? (
-          <View style={[styles.openingFrame, { width: frameWidth }]}>
+          <View style={[styles.openingFrame, { width: frameWidth, backgroundColor: boardColor }]}>
             <FloralOpeningBorder width={frameSize.width} height={frameSize.height} sparse />
             <View style={styles.openingInner}>
               <OpeningMetaBand
@@ -3886,6 +3951,7 @@ const HifzPageCard = memo(function HifzPageCard({
                           ayahEnd={line.ayahEnd}
                           highlightAyah={highlightAyah}
                           longestChars={longestChars}
+                          onDarkPage={onDarkPage}
                           onAyahPress={
                             surah
                               ? (ayah) => onAyahPress(surah, ayah)
@@ -3901,22 +3967,22 @@ const HifzPageCard = memo(function HifzPageCard({
             </View>
           </View>
         ) : (
-          <View style={styles.slimFrame}>
+          <View style={[styles.slimFrame, { backgroundColor: boardColor }]}>
             <FloralOpeningBorder width={frameSize.width} height={frameSize.height} slim />
             <View style={styles.slimInner}>
               <View style={styles.slimMetaBand}>
                 <View style={styles.metaThird}>
-                  <Text style={[styles.slimMetaText, styles.metaJuzLeft, androidFontPad]}>
+                  <Text style={[styles.slimMetaText, styles.metaJuzLeft, androidFontPad, { color: metaColor }]}>
                     الجزء {toArabicNumerals(page.juz)}
                   </Text>
                 </View>
                 <View style={styles.metaThird}>
-                  <Text style={[styles.slimMetaText, styles.metaCenter, androidFontPad]}>
+                  <Text style={[styles.slimMetaText, styles.metaCenter, androidFontPad, { color: metaColor }]}>
                     {toArabicNumerals(page.page)}
                   </Text>
                 </View>
                 <View style={styles.metaThird}>
-                  <Text style={[styles.slimMetaText, styles.metaSurahRight, androidFontPad]} numberOfLines={1}>
+                  <Text style={[styles.slimMetaText, styles.metaSurahRight, androidFontPad, { color: metaColor }]} numberOfLines={1}>
                     {headerName}
                   </Text>
                 </View>
@@ -3996,6 +4062,7 @@ const HifzPageCard = memo(function HifzPageCard({
                           ayahEnd={line.ayahEnd}
                           highlightAyah={highlightAyah}
                           longestChars={longestChars}
+                          onDarkPage={onDarkPage}
                           onAyahPress={
                             line.surahNumber
                               ? (ayah) => onAyahPress(line.surahNumber!, ayah)
@@ -4540,17 +4607,13 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: 0,
     justifyContent: 'center',
-    overflow: 'hidden',
+    // Avoid clipping the last salawat line (اللهم اجعل / وصلی الله) on iPhone.
+    overflow: 'visible',
     direction: 'rtl',
   },
   khatmBody: {
-    textAlign: 'justify',
+    textAlign: Platform.OS === 'ios' ? 'right' : 'justify',
     writingDirection: 'rtl',
-  },
-  khatmClosing: {
-    textAlign: 'center',
-    writingDirection: 'rtl',
-    marginTop: 2,
   },
   khatmMedallion: {
     alignItems: 'center',

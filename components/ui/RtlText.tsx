@@ -31,9 +31,15 @@ interface RtlTextProps extends TextProps {
  * The app was authored right-to-left, so `right` means "the reading start
  * edge" and `left` means "the reading end edge". Resolving them per language
  * lets every existing call site flip correctly in English.
+ *
+ * On iOS, an explicit `left`/`right` is swapped again when the text node's
+ * layout direction is RTL (see RCTTextAttributes). That pins Dari, Pashto,
+ * and Arabic names to the left edge of a card. Natural alignment follows
+ * `writingDirection` and stays on the reading-start edge.
  */
 function resolveAlign(align: 'right' | 'center' | 'left', language: AppLanguage): TextStyle['textAlign'] {
   if (align === 'center') return 'center';
+  if (align === 'right' && Platform.OS === 'ios') return 'auto';
   return align === 'right' ? textAlignStart(language) : textAlignEnd(language);
 }
 

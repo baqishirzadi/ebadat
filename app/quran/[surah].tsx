@@ -16,7 +16,7 @@ import { useApp } from '@/context/AppContext';
 import { useQuranData } from '@/hooks/useQuranData';
 import { pinSurahInCache } from '@/hooks/useSurahData';
 import { getQuranFontFamily } from '@/hooks/useFonts';
-import { MushafView, AudioPlayer, Hifz15View, QuranDownloadCard, TafsirView } from '@/components/quran';
+import { MushafView, AudioPlayer, Hifz15View, QuranDownloadCard, TafsirView, QURAN_COMPACT_PLAYER_HEIGHT } from '@/components/quran';
 import type { QuranReadingMode } from '@/types/quran';
 import audioManager, { getQuranPlaybackErrorMessage } from '@/utils/quranAudio';
 import {
@@ -777,7 +777,7 @@ export default function QuranReaderScreen() {
 
   const contentPaddingTop = insets.top + SURAH_TOP_BAR_HEIGHT + Spacing.sm;
   const contentPaddingBottom = hifz16Line
-    ? insets.bottom + 64
+    ? insets.bottom + QURAN_COMPACT_PLAYER_HEIGHT
     : showAudioPlayer
       ? playerHeight
       : Spacing.xxl;

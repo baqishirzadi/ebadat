@@ -1,6 +1,6 @@
 /**
  * Admin Login Screen
- * Authentication for reviewers/admins
+ * PIN is validated by the support-admin edge function — never hardcoded in the client.
  */
 
 import React, { useState } from 'react';
@@ -13,6 +13,7 @@ import { useApp } from '@/context/AppContext';
 import { Typography, Spacing, BorderRadius } from '@/constants/theme';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import CenteredText from '@/components/CenteredText';
+import { SupportAdminError, verifySupportAdminPin } from '@/utils/supportAdmin';
 
 const ADMIN_STORAGE_KEY = '@ebadat/admin_session';
 
@@ -21,12 +22,9 @@ export default function AdminLoginScreen() {
   const router = useRouter();
   const navigation = useNavigation();
 
-  const [email, setEmail] = useState('');
   const [pin, setPin] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [showPin, setShowPin] = useState(false);
-
-  const ADMIN_PIN = '0852';
 
   const handleBack = () => {
     if (navigation.canGoBack()) {
@@ -44,9 +42,7 @@ export default function AdminLoginScreen() {
 
     setIsLoading(true);
     try {
-      if (pin.trim() !== ADMIN_PIN) {
-        throw new Error('INVALID_PIN');
-      }
+      await verifySupportAdminPin(pin.trim());
 
       await AsyncStorage.setItem(
         ADMIN_STORAGE_KEY,
@@ -56,17 +52,12 @@ export default function AdminLoginScreen() {
         })
       );
 
-      // Navigate to admin dashboard
       router.replace('/admin/dashboard');
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Login error:', error);
-      let errorMessage = 'خطا در ورود';
-      
-      if (error.message?.includes('INVALID_PIN')) {
-        errorMessage = 'PIN اشتباه است';
-      }
-      
-      Alert.alert('خطا', errorMessage);
+      const isInvalidPin =
+        error instanceof SupportAdminError && error.message === 'invalid_pin';
+      Alert.alert('خطا', isInvalidPin ? 'PIN اشتباه است' : 'خطا در ورود');
     } finally {
       setIsLoading(false);
     }
@@ -77,13 +68,11 @@ export default function AdminLoginScreen() {
       style={[styles.container, { backgroundColor: theme.background }]}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
-      {/* Header */}
       <View style={[styles.header, { backgroundColor: theme.surahHeader }]}>
         <CenteredText style={styles.headerTitle}>ورود مدیر</CenteredText>
         <CenteredText style={styles.headerSubtitle}>پنل مدیریت درخواست‌ها</CenteredText>
       </View>
 
-      {/* Login Form */}
       <View style={styles.form}>
         <View style={styles.inputGroup}>
           <CenteredText style={[styles.label, { color: theme.text }]}>PIN</CenteredText>
@@ -157,65 +146,63 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 28,
     fontWeight: '700',
-    color: '#fff',
-    fontFamily: 'Vazirmatn',
+    color: '#FFFFFF',
+    marginBottom: Spacing.xs,
   },
   headerSubtitle: {
-    fontSize: Typography.ui.body,
-    color: 'rgba(255,255,255,0.8)',
-    marginTop: Spacing.xs,
-    fontFamily: 'Vazirmatn',
+    fontSize: 14,
+    color: 'rgba(255,255,255,0.85)',
   },
   form: {
     flex: 1,
     padding: Spacing.lg,
+    justifyContent: 'center',
   },
   inputGroup: {
     marginBottom: Spacing.lg,
   },
   label: {
-    fontSize: Typography.ui.body,
+    fontSize: Typography.ui.subtitle,
     fontWeight: '600',
     marginBottom: Spacing.sm,
-    fontFamily: 'Vazirmatn',
+    textAlign: 'center',
   },
   inputContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.sm,
-    padding: Spacing.md,
-    borderRadius: BorderRadius.lg,
     borderWidth: 1,
+    borderRadius: BorderRadius.lg,
+    paddingHorizontal: Spacing.md,
+    gap: Spacing.sm,
   },
   input: {
     flex: 1,
-    fontSize: Typography.ui.body,
-    fontFamily: 'Vazirmatn',
+    paddingVertical: Spacing.md,
+    fontSize: Typography.ui.title,
+    letterSpacing: 4,
   },
   loginButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: Spacing.sm,
-    padding: Spacing.md,
+    paddingVertical: Spacing.md,
     borderRadius: BorderRadius.lg,
     marginTop: Spacing.md,
   },
-  loginButtonText: {
-    color: '#fff',
-    fontSize: Typography.ui.body,
-    fontWeight: '600',
-    fontFamily: 'Vazirmatn',
-  },
   buttonPressed: {
-    opacity: 0.8,
+    opacity: 0.85,
+  },
+  loginButtonText: {
+    fontSize: Typography.ui.subtitle,
+    fontWeight: '700',
   },
   backButton: {
-    marginTop: Spacing.md,
-    padding: Spacing.sm,
+    alignItems: 'center',
+    marginTop: Spacing.lg,
+    padding: Spacing.md,
   },
   backButtonText: {
-    fontSize: Typography.ui.body,
-    fontFamily: 'Vazirmatn',
+    fontSize: Typography.ui.caption,
   },
 });

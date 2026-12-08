@@ -5,7 +5,7 @@
 
 import React, { useMemo, useState, useRef, useCallback } from 'react';
 
-import { View, StyleSheet, Pressable, ActivityIndicator, FlatList, ScrollView, Modal } from 'react-native';
+import { View, StyleSheet, Pressable, ActivityIndicator, FlatList, ScrollView } from 'react-native';
 import { LocalizedTextInput } from '@/components/ui/LocalizedText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -15,7 +15,6 @@ import { useApp } from '@/context/AppContext';
 import {
   useNaatCatalog,
   useNaatPlayer,
-  NAAT_PLAYBACK_RATES,
   type NaatPlaybackRate,
   type NaatQueueSource,
 } from '@/context/NaatContext';
@@ -29,6 +28,7 @@ import { NaatDhikrTicker } from '@/components/naat/NaatDhikrTicker';
 import { TabHeaderMotif, TabHeaderOrnament } from '@/components/ui/TabHeaderDecor';
 import { NaatProgressBar } from '@/components/naat/NaatProgressBar';
 import { NaatQueueSheet } from '@/components/naat/NaatQueueSheet';
+import { NaatSpeedButton } from '@/components/naat/NaatSpeedButton';
 import { RtlText } from '@/components/ui/RtlText';
 import { tUi } from '@/utils/i18n/ui';
 
@@ -186,18 +186,12 @@ export default function NaatScreen() {
 
   const renderNaatItem = useCallback(({ item }: { item: Naat }) => {
     const isActive = player.current?.id === item.id;
-    const durationMillis = isActive
-      ? player.durationMillis || (item.duration_seconds ? item.duration_seconds * 1000 : 0)
-      : 0;
     return (
       <View style={styles.section}>
         <NaatCard
           naat={item}
           isActive={isActive}
           isPlaying={isActive ? player.isPlaying : false}
-          positionMillis={isActive ? player.positionMillis : 0}
-          durationMillis={durationMillis}
-          onSeek={isActive && durationMillis > 0 ? seek : undefined}
           onPlay={() => {
             if (isActive) {
               togglePlayPause().catch(() => {});
@@ -209,7 +203,7 @@ export default function NaatScreen() {
         />
       </View>
     );
-  }, [player.current?.id, player.isPlaying, player.positionMillis, player.durationMillis, togglePlayPause, playFromQueue, filtered, download, seek]);
+  }, [player.current?.id, player.isPlaying, togglePlayPause, playFromQueue, filtered, download]);
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
@@ -392,6 +386,9 @@ export default function NaatScreen() {
         togglePlayPause={togglePlayPause}
         skipNext={skipNext}
         stop={stop}
+        onOpenNowPlaying={() => {
+          router.push('/naat/now-playing' as never);
+        }}
       />
 
       <NaatQueueSheet
@@ -424,6 +421,7 @@ const NaatPlayerDock = React.memo(function NaatPlayerDock({
   skipNext,
   stop,
   gradient,
+  onOpenNowPlaying,
 }: {
   player: ReturnType<typeof useNaatPlayer>['player'];
   session: ReturnType<typeof useNaatPlayer>['session'];
@@ -442,159 +440,120 @@ const NaatPlayerDock = React.memo(function NaatPlayerDock({
   togglePlayPause: ReturnType<typeof useNaatPlayer>['togglePlayPause'];
   skipNext: ReturnType<typeof useNaatPlayer>['skipNext'];
   stop: ReturnType<typeof useNaatPlayer>['stop'];
+  onOpenNowPlaying: () => void;
 }) {
-  const [showSpeedModal, setShowSpeedModal] = useState(false);
-
-  const handleRateChange = useCallback((rate: NaatPlaybackRate) => {
-    setShowSpeedModal(false);
-    void setPlaybackRate(rate);
-  }, [setPlaybackRate]);
-
   if (!player.current) return null;
   return (
-    <>
-      <View
-        testID="naat-player-dock"
-        style={[
-          styles.playerDock,
-          {
-            bottom: bottomInset + 82,
-            borderColor: `${theme.bookmark}88`,
-            shadowColor: '#000',
-          },
-        ]}
-        onLayout={(event) => onHeightChange(event.nativeEvent.layout.height)}
-      >
-        <LinearGradient
-          colors={[...gradient]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.playerDockGradient}
-        />
-        <NaatProgressBar
-          positionMillis={player.positionMillis}
-          durationMillis={player.durationMillis || (player.current.duration_seconds ? player.current.duration_seconds * 1000 : 0)}
-          onSeek={(millis) => seek(millis)}
-          fillColor={theme.bookmark}
-          trackColor="rgba(255,255,255,0.28)"
-          textColor="rgba(255,255,255,0.75)"
-          showTimeLabels={false}
-        />
-        <View style={styles.playerHeaderRow}>
-          <Pressable
-            testID="naat-player-queue-button"
-            accessibilityLabel={tUi('صف پخش نعت', language)}
-            onPress={() => setQueueVisible(true)}
-            style={[styles.playerIconButton, { backgroundColor: 'rgba(255,255,255,0.14)' }]}
-          >
-            <MaterialIcons name="queue-music" size={22} color={theme.bookmark} />
-          </Pressable>
-          <View style={styles.playerInfo}>
-            <RtlText align="center" style={[styles.playerTitle, { color: '#ffffff' }]} numberOfLines={1}>
-              {isPashto ? player.current.title_ps : player.current.title_fa}
-            </RtlText>
-            <RtlText align="center" style={[styles.playerSubtitle, { color: 'rgba(255,255,255,0.78)' }]} numberOfLines={1}>
-              {player.current.reciter_name} • {queueLabel}
-            </RtlText>
-          </View>
-          <Pressable
-            testID="naat-player-stop-button"
-            accessibilityLabel={tUi('بستن پلیر نعت', language)}
-            onPress={() => {
-              stop().catch(() => {});
-            }}
-            style={[styles.playerIconButton, { backgroundColor: 'rgba(255,255,255,0.14)' }]}
-          >
-            <MaterialIcons name="close" size={21} color="rgba(255,255,255,0.85)" />
-          </Pressable>
-        </View>
-        <View style={styles.playerControls}>
-            <Pressable
-              testID="naat-playback-speed"
-              accessibilityLabel={tUi('سرعت پخش نعت', language)}
-              onPress={() => setShowSpeedModal(true)}
-              style={[styles.playerSpeedButton, { backgroundColor: 'rgba(255,255,255,0.14)' }]}
-            >
-              <RtlText align="center" style={styles.playerSpeedText}>
-                {playbackRate === 1 ? '1x' : `${playbackRate}x`}
-              </RtlText>
-            </Pressable>
-            <Pressable
-              testID="naat-player-next-button"
-              accessibilityLabel="نعت بعدی"
-              onPress={() => {
-                skipNext().catch(() => {});
-              }}
-              disabled={!session.canSkipNext}
-              style={[styles.playerIconButton, { backgroundColor: 'rgba(255,255,255,0.14)', opacity: session.canSkipNext ? 1 : 0.42 }]}
-            >
-              <MaterialIcons name="skip-next" size={22} color="#ffffff" />
-            </Pressable>
-            <Pressable
-              testID="naat-player-toggle-button"
-              accessibilityLabel={player.isPlaying ? 'توقف نعت' : 'پخش نعت'}
-              onPress={() => {
-                togglePlayPause().catch(() => {});
-              }}
-              style={[styles.playerPlayButton, { backgroundColor: theme.bookmark }]}
-            >
-              <MaterialIcons name={player.isPlaying ? 'pause' : 'play-arrow'} size={30} color="#173f33" />
-            </Pressable>
-            <Pressable
-              testID="naat-player-previous-button"
-              accessibilityLabel="نعت قبلی"
-              onPress={() => {
-                skipPrevious().catch(() => {});
-              }}
-              disabled={!session.canSkipPrevious}
-              style={[styles.playerIconButton, { backgroundColor: 'rgba(255,255,255,0.14)', opacity: session.canSkipPrevious ? 1 : 0.42 }]}
-            >
-              <MaterialIcons name="skip-previous" size={22} color="#ffffff" />
-            </Pressable>
-        </View>
-      </View>
-
-      <Modal
-        visible={showSpeedModal}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setShowSpeedModal(false)}
-      >
-        <Pressable style={styles.speedModalOverlay} onPress={() => setShowSpeedModal(false)}>
-          <View style={[styles.speedModalContent, { backgroundColor: theme.card }]}>
-            <RtlText align="center" style={[styles.speedModalTitle, { color: theme.text }]}>
-              {tUi('سرعت پخش', language)}
-            </RtlText>
-            <View style={styles.speedOptions}>
-              {NAAT_PLAYBACK_RATES.map((rate) => (
-                <Pressable
-                  key={rate}
-                  testID={`naat-playback-speed-${rate}`}
-                  onPress={() => handleRateChange(rate)}
-                  style={[
-                    styles.speedOption,
-                    {
-                      borderColor: rate === playbackRate ? theme.bookmark : `${theme.text}22`,
-                      backgroundColor: rate === playbackRate ? `${theme.bookmark}22` : theme.background,
-                    },
-                  ]}
-                >
-                  <RtlText
-                    align="center"
-                    style={[
-                      styles.speedOptionText,
-                      { color: rate === playbackRate ? theme.bookmark : theme.text },
-                    ]}
-                  >
-                    {rate === 1 ? '1x' : `${rate}x`}
-                  </RtlText>
-                </Pressable>
-              ))}
-            </View>
-          </View>
+    <View
+      testID="naat-player-dock"
+      style={[
+        styles.playerDock,
+        {
+          bottom: bottomInset + 82,
+          borderColor: `${theme.bookmark}88`,
+          shadowColor: '#000',
+        },
+      ]}
+      onLayout={(event) => onHeightChange(event.nativeEvent.layout.height)}
+    >
+      <LinearGradient
+        colors={[...gradient]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.playerDockGradient}
+      />
+      <NaatProgressBar
+        positionMillis={player.positionMillis}
+        durationMillis={player.durationMillis || (player.current.duration_seconds ? player.current.duration_seconds * 1000 : 0)}
+        onSeek={(millis) => seek(millis)}
+        fillColor={theme.bookmark}
+        trackColor="rgba(255,255,255,0.28)"
+        textColor="rgba(255,255,255,0.75)"
+        showTimeLabels={false}
+      />
+      <View style={styles.playerHeaderRow}>
+        <Pressable
+          testID="naat-player-queue-button"
+          accessibilityLabel={tUi('صف پخش نعت', language)}
+          onPress={() => setQueueVisible(true)}
+          style={[styles.playerIconButton, { backgroundColor: 'rgba(255,255,255,0.14)' }]}
+        >
+          <MaterialIcons name="queue-music" size={22} color={theme.bookmark} />
         </Pressable>
-      </Modal>
-    </>
+        <Pressable
+          testID="naat-player-expand-info"
+          accessibilityLabel={tUi('باز کردن پلیر نعت', language)}
+          onPress={onOpenNowPlaying}
+          style={styles.playerInfo}
+        >
+          <RtlText align="center" style={[styles.playerTitle, { color: '#ffffff' }]} numberOfLines={1}>
+            {isPashto ? player.current.title_ps : player.current.title_fa}
+          </RtlText>
+          <RtlText align="center" style={[styles.playerSubtitle, { color: 'rgba(255,255,255,0.78)' }]} numberOfLines={1}>
+            {player.current.reciter_name} • {queueLabel}
+          </RtlText>
+        </Pressable>
+        <Pressable
+          testID="naat-player-expand-button"
+          accessibilityLabel={tUi('باز کردن پلیر نعت', language)}
+          onPress={onOpenNowPlaying}
+          style={[styles.playerIconButton, { backgroundColor: 'rgba(255,255,255,0.14)' }]}
+        >
+          <MaterialIcons name="keyboard-arrow-up" size={24} color="rgba(255,255,255,0.9)" />
+        </Pressable>
+        <Pressable
+          testID="naat-player-stop-button"
+          accessibilityLabel={tUi('بستن پلیر نعت', language)}
+          onPress={() => {
+            stop().catch(() => {});
+          }}
+          style={[styles.playerIconButton, { backgroundColor: 'rgba(255,255,255,0.14)' }]}
+        >
+          <MaterialIcons name="close" size={21} color="rgba(255,255,255,0.85)" />
+        </Pressable>
+      </View>
+      <View style={styles.playerControls}>
+        <NaatSpeedButton
+          rate={playbackRate}
+          onChange={(rate) => {
+            void setPlaybackRate(rate);
+          }}
+          language={language}
+        />
+        <Pressable
+          testID="naat-player-next-button"
+          accessibilityLabel="نعت بعدی"
+          onPress={() => {
+            skipNext().catch(() => {});
+          }}
+          disabled={!session.canSkipNext}
+          style={[styles.playerIconButton, { backgroundColor: 'rgba(255,255,255,0.14)', opacity: session.canSkipNext ? 1 : 0.42 }]}
+        >
+          <MaterialIcons name="skip-next" size={22} color="#ffffff" />
+        </Pressable>
+        <Pressable
+          testID="naat-player-toggle-button"
+          accessibilityLabel={player.isPlaying ? 'توقف نعت' : 'پخش نعت'}
+          onPress={() => {
+            togglePlayPause().catch(() => {});
+          }}
+          style={[styles.playerPlayButton, { backgroundColor: theme.bookmark }]}
+        >
+          <MaterialIcons name={player.isPlaying ? 'pause' : 'play-arrow'} size={30} color="#173f33" />
+        </Pressable>
+        <Pressable
+          testID="naat-player-previous-button"
+          accessibilityLabel="نعت قبلی"
+          onPress={() => {
+            skipPrevious().catch(() => {});
+          }}
+          disabled={!session.canSkipPrevious}
+          style={[styles.playerIconButton, { backgroundColor: 'rgba(255,255,255,0.14)', opacity: session.canSkipPrevious ? 1 : 0.42 }]}
+        >
+          <MaterialIcons name="skip-previous" size={22} color="#ffffff" />
+        </Pressable>
+      </View>
+    </View>
   );
 });
 
@@ -888,58 +847,5 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.25,
     shadowRadius: 8,
     elevation: 6,
-  },
-  playerSpeedButton: {
-    minWidth: 42,
-    height: 38,
-    paddingHorizontal: Spacing.sm,
-    borderRadius: 19,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  playerSpeedText: {
-    fontFamily: 'Vazirmatn',
-    fontSize: Typography.ui.caption,
-    fontWeight: '700',
-    color: '#ffffff',
-  },
-  speedModalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: Spacing.lg,
-  },
-  speedModalContent: {
-    width: '100%',
-    maxWidth: 360,
-    borderRadius: BorderRadius.xl,
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.lg,
-    gap: Spacing.md,
-  },
-  speedModalTitle: {
-    fontFamily: 'Vazirmatn',
-    fontSize: Typography.ui.subtitle,
-    fontWeight: '800',
-  },
-  speedOptions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    gap: Spacing.sm,
-  },
-  speedOption: {
-    minWidth: 72,
-    paddingVertical: Spacing.sm,
-    paddingHorizontal: Spacing.md,
-    borderRadius: BorderRadius.lg,
-    borderWidth: 1,
-    alignItems: 'center',
-  },
-  speedOptionText: {
-    fontFamily: 'Vazirmatn',
-    fontSize: Typography.ui.body,
-    fontWeight: '700',
   },
 });

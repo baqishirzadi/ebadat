@@ -4,7 +4,6 @@
  */
 
 import hifzMeta from '@/data/hifz15-meta.json';
-import hifzPages from '@/data/hifz15-pages.json';
 import hifzStructure from '@/data/hifz15-structure.json';
 import { getSurah } from '@/data/surahNames';
 import { parseAyahMarkerDigits, splitAyahSpans, visibleLength } from '@/utils/hifzKashida';
@@ -146,7 +145,6 @@ type HifzMeta = {
   surahFirstPage: Record<string, number>;
 };
 
-const payload = hifzPages as HifzPayload;
 const meta = hifzMeta as HifzMeta;
 const structure = hifzStructure as {
   version: number;
@@ -155,17 +153,18 @@ const structure = hifzStructure as {
   rubs: HifzRub[];
 };
 
-indexHifzMarkerEnds(payload.pages);
-
 /**
  * The fixed 15-line reader navigates these relationships constantly while audio is
  * playing. Build them once with the bundled data instead of walking all 610
  * pages for every position update.
+ *
+ * The 2.3 MB pages JSON is required lazily so home / cold start do not parse it.
  */
 const pageByNumber = new Map<number, HifzPage>();
 const pagesByAyah = new Map<string, number[]>();
 const firstPageBySurah = new Map<number, number>();
 const juzPageRanges = new Map<number, { start: number; end: number }>();
+let hifzPagesReady = false;
 
 function ayahKey(surahNumber: number, ayahNumber: number): string {
   return `${surahNumber}:${ayahNumber}`;
@@ -175,6 +174,48 @@ const SAJDAH_BY_AYAH = new Map(
   HIFZ_SAJDAH_LOCI.map((locus) => [ayahKey(locus.surah, locus.ayah), locus]),
 );
 
+function ensureHifzPagesLoaded(): void {
+  if (hifzPagesReady) return;
+
+  // Metro keeps this behind inlineRequires until the mushaf actually opens.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const payload = require('@/data/hifz15-pages.json') as HifzPayload;
+  indexHifzMarkerEnds(payload.pages);
+
+  for (const page of payload.pages) {
+    pageByNumber.set(page.page, page);
+    const juzRange = juzPageRanges.get(page.juz);
+    if (juzRange) {
+      juzRange.end = page.page;
+    } else {
+      juzPageRanges.set(page.juz, { start: page.page, end: page.page });
+    }
+
+    for (const line of page.lines) {
+      if (
+        line.type !== 'ayah' ||
+        line.surahNumber == null ||
+        line.ayahStart == null ||
+        line.ayahEnd == null
+      ) {
+        continue;
+      }
+      if (!firstPageBySurah.has(line.surahNumber)) {
+        firstPageBySurah.set(line.surahNumber, page.page);
+      }
+      for (let ayah = line.ayahStart; ayah <= line.ayahEnd; ayah += 1) {
+        const key = ayahKey(line.surahNumber, ayah);
+        const pages = pagesByAyah.get(key);
+        if (pages?.[pages.length - 1] !== page.page) {
+          (pages ?? pagesByAyah.set(key, []).get(key)!).push(page.page);
+        }
+      }
+    }
+  }
+
+  hifzPagesReady = true;
+}
+
 /** Inject U+06E9 before the terminal ﴿n﴾ of a sajdah ayah; strip decorative 06EA–06ED. */
 function injectSajdahAndStripDecorative(
   text: string,
@@ -182,6 +223,7 @@ function injectSajdahAndStripDecorative(
   page: number,
   lineNumber: number,
 ): string {
+  ensureHifzPagesLoaded();
   let out = text.replace(DECORATIVE_STOP_RE, '');
   if (surah == null || !out.includes('﴿')) return out;
   AYAH_MARKER_INJECT_RE.lastIndex = 0;
@@ -210,58 +252,33 @@ function injectSajdahAndStripDecorative(
   return out;
 }
 
-for (const page of payload.pages) {
-  pageByNumber.set(page.page, page);
-  const juzRange = juzPageRanges.get(page.juz);
-  if (juzRange) {
-    juzRange.end = page.page;
-  } else {
-    juzPageRanges.set(page.juz, { start: page.page, end: page.page });
-  }
-
-  for (const line of page.lines) {
-    if (
-      line.type !== 'ayah' ||
-      line.surahNumber == null ||
-      line.ayahStart == null ||
-      line.ayahEnd == null
-    ) {
-      continue;
-    }
-    if (!firstPageBySurah.has(line.surahNumber)) {
-      firstPageBySurah.set(line.surahNumber, page.page);
-    }
-    for (let ayah = line.ayahStart; ayah <= line.ayahEnd; ayah += 1) {
-      const key = ayahKey(line.surahNumber, ayah);
-      const pages = pagesByAyah.get(key);
-      if (pages?.[pages.length - 1] !== page.page) {
-        (pages ?? pagesByAyah.set(key, []).get(key)!).push(page.page);
-      }
-    }
-  }
-}
-
-export const HIFZ16_PAGE_COUNT = payload.pageCount;
-export const HIFZ16_LINES_PER_PAGE = payload.linesPerPage;
+export const HIFZ16_PAGE_COUNT = meta.pageCount;
+export const HIFZ16_LINES_PER_PAGE = meta.linesPerPage;
 /** Preferred names for the Qudratullah 15-line layout. */
-export const HIFZ15_PAGE_COUNT = payload.pageCount;
-export const HIFZ15_LINES_PER_PAGE = payload.linesPerPage;
+export const HIFZ15_PAGE_COUNT = meta.pageCount;
+export const HIFZ15_LINES_PER_PAGE = meta.linesPerPage;
 
 export function getHifzPage(pageNumber: number): HifzPage | null {
+  ensureHifzPagesLoaded();
   return pageByNumber.get(pageNumber) ?? null;
 }
 
 export function getHifzSurahStartPage(surahNumber: number): number {
-  return firstPageBySurah.get(surahNumber) ?? meta.surahFirstPage[String(surahNumber)] ?? 1;
+  const fromMeta = meta.surahFirstPage[String(surahNumber)];
+  if (fromMeta != null) return fromMeta;
+  ensureHifzPagesLoaded();
+  return firstPageBySurah.get(surahNumber) ?? 1;
 }
 
 /** First page of a juz in the fixed 15-line mushaf (1–30). */
 export function findHifzJuzStartPage(juzNumber: number): number | null {
+  ensureHifzPagesLoaded();
   return juzPageRanges.get(juzNumber)?.start ?? null;
 }
 
 /** First and last fixed 15-line page of a juz (1–30). */
 export function getHifzJuzPageRange(juzNumber: number): { start: number; end: number } | null {
+  ensureHifzPagesLoaded();
   return juzPageRanges.get(juzNumber) ?? null;
 }
 
@@ -357,6 +374,7 @@ export function findHifzPageForAyah(surahNumber: number, ayahNumber: number): nu
 
 /** Every hifz page that contains this ayah, in mushaf order. */
 export function listHifzPagesForAyah(surahNumber: number, ayahNumber: number): number[] {
+  ensureHifzPagesLoaded();
   return pagesByAyah.get(ayahKey(surahNumber, ayahNumber)) ?? [];
 }
 

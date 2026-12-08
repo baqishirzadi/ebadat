@@ -12,13 +12,16 @@ struct EbadatPrayerWidget: Widget {
   let kind: String = "EbadatPrayerWidget"
 
   var body: some WidgetConfiguration {
+    // One opaque configuration type only. Branching on
+    // `.contentMarginsDisabled()` (iOS 17+) made the if/else return
+    // mismatched `some WidgetConfiguration` types and broke the build.
+    // Edge-to-edge margins are handled inside PrayerTimesWidgetView.
     StaticConfiguration(kind: kind, provider: PrayerTimesWidgetProvider()) { entry in
       PrayerTimesWidgetView(entry: entry)
     }
     .configurationDisplayName("اوقات نماز")
     .description("طلوع آفتاب و اوقات نماز")
     .supportedFamilies(Self.supportedFamilies)
-    .contentMarginsDisabled()
   }
 
   private static var supportedFamilies: [WidgetFamily] {

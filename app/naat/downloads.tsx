@@ -18,7 +18,7 @@ export default function NaatDownloadsScreen() {
   const { theme, state } = useApp();
   const language = state.preferences.appLanguage;
   const router = useRouter();
-  const { naats, player, play, playFromQueue, togglePlayPause, download, seek } = useNaat();
+  const { naats, player, play, playFromQueue, togglePlayPause, download } = useNaat();
 
   const downloaded = useMemo(() => naats.filter((n) => n.isDownloaded), [naats]);
   const inProgress = useMemo(
@@ -59,19 +59,12 @@ export default function NaatDownloadsScreen() {
             <RtlText align="center" style={[styles.sectionTitle, { color: theme.textSecondary }]}>{tUi('در حال دانلود', state.preferences.appLanguage)}</RtlText>
             {inProgress.map((naat) => {
               const isActive = player.current?.id === naat.id;
-              const durationMillis = isActive
-                ? player.durationMillis || (naat.duration_seconds ? naat.duration_seconds * 1000 : 0)
-                : 0;
               return (
                 <NaatCard
                   key={naat.id}
                   naat={naat}
                   isActive={isActive}
                   isPlaying={isActive ? player.isPlaying : false}
-                  progress={isActive && durationMillis > 0 ? player.positionMillis / durationMillis : 0}
-                  positionMillis={isActive ? player.positionMillis : 0}
-                  durationMillis={durationMillis}
-                  onSeek={isActive && durationMillis > 0 ? (millis) => seek(Math.max(0, Math.min(durationMillis, millis))) : undefined}
                   onPlay={() => {
                     if (isActive) {
                       togglePlayPause().catch(() => {});
@@ -93,19 +86,12 @@ export default function NaatDownloadsScreen() {
           ) : (
             downloaded.map((naat) => {
               const isActive = player.current?.id === naat.id;
-              const durationMillis = isActive
-                ? player.durationMillis || (naat.duration_seconds ? naat.duration_seconds * 1000 : 0)
-                : 0;
               return (
                 <NaatCard
                   key={naat.id}
                   naat={naat}
                   isActive={isActive}
                   isPlaying={isActive ? player.isPlaying : false}
-                  progress={isActive && durationMillis > 0 ? player.positionMillis / durationMillis : 0}
-                  positionMillis={isActive ? player.positionMillis : 0}
-                  durationMillis={durationMillis}
-                  onSeek={isActive && durationMillis > 0 ? (millis) => seek(Math.max(0, Math.min(durationMillis, millis))) : undefined}
                   onPlay={() => {
                     if (isActive) {
                       togglePlayPause().catch(() => {});
@@ -129,7 +115,7 @@ export default function NaatDownloadsScreen() {
           onPlayPause={() => {
             togglePlayPause().catch(() => {});
           }}
-          onOpen={() => router.push('/naat')}
+          onOpen={() => router.push('/naat/now-playing' as never)}
         />
       )}
     </View>

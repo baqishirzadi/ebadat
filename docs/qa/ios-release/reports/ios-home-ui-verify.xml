@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<testsuites>
+  <testsuite name="Test Suite" device="iPhone 17 Pro Max - iOS 26.3 - 3F004E13-F441-42BD-8656-19635B856CA7" tests="1" failures="0" time="16.0">
+    <testcase id="ios-home-ui-verify" name="ios-home-ui-verify" classname="ios-home-ui-verify" file=".maestro/ios-home-ui-verify.yaml" time="16.0" status="SUCCESS"/>
+  </testsuite>
+</testsuites>

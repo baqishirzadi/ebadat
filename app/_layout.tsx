@@ -412,6 +412,18 @@ function RootLayoutNav() {
         <Stack.Screen name="counter" options={{ presentation: 'modal' }} />
         <Stack.Screen name="calendar" options={{ headerShown: true }} />
         <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'اطلاعات' }} />
+        <Stack.Screen
+          name="naat/now-playing"
+          options={{
+            headerShown: false,
+            presentation: Platform.OS === 'ios' ? 'modal' : 'card',
+            animation: Platform.OS === 'android' ? 'slide_from_bottom' : 'default',
+          }}
+        />
+        <Stack.Screen
+          name="notification.click"
+          options={{ headerShown: false, animation: 'none' }}
+        />
         {/* Rely on file-based routing for the rest (dua-request, admin, articles, scholar).
             Removing explicit Stack.Screen entries prevents \"No route named ...\" warnings
             when Expo Router regenerates routes. */}

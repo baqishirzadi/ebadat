@@ -15,11 +15,15 @@ import { LocalizedTextInput } from '@/components/ui/LocalizedText';
 import { RtlText } from '@/components/ui/RtlText';
 import { RtlView } from '@/components/ui/RtlView';
 import { BorderRadius, Spacing, Typography, type ThemeColors } from '@/constants/theme';
-import { SUPPORT_ADMIN_PIN } from '@/constants/support';
 import type { AppSupporter } from '@/utils/appSupporters';
 import { useI18n } from '@/utils/i18n/useI18n';
 import { sendBroadcastNotificationAdmin } from '@/utils/broadcastAdmin';
-import { addAppSupporter, removeAppSupporter, SupportAdminError } from '@/utils/supportAdmin';
+import {
+  addAppSupporter,
+  removeAppSupporter,
+  SupportAdminError,
+  verifySupportAdminPin,
+} from '@/utils/supportAdmin';
 
 export type SupportersAdminStage = 'closed' | 'pin' | 'manage';
 
@@ -42,6 +46,7 @@ export function SupportersAdminModal({
 }: SupportersAdminModalProps) {
   const { t } = useI18n();
   const [pin, setPin] = useState('');
+  const [sessionPin, setSessionPin] = useState('');
   const [pinError, setPinError] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [broadcastTitle, setBroadcastTitle] = useState('');
@@ -57,6 +62,7 @@ export function SupportersAdminModal({
 
   const handleClose = useCallback(() => {
     resetPinState();
+    setSessionPin('');
     setName('');
     setBroadcastTitle('');
     setBroadcastBody('');
@@ -66,18 +72,26 @@ export function SupportersAdminModal({
     onClose();
   }, [onClose, resetPinState]);
 
-  const handlePinSubmit = useCallback(() => {
+  const handlePinSubmit = useCallback(async () => {
     const normalized = pin.trim();
     if (!normalized) {
       setPinError(t('support.admin.pinRequired'));
       return;
     }
-    if (normalized !== SUPPORT_ADMIN_PIN) {
+
+    try {
+      setBusy(true);
+      setPinError(null);
+      await verifySupportAdminPin(normalized);
+      setSessionPin(normalized);
+      resetPinState();
+      onUnlock();
+    } catch (error) {
       setPinError(t('support.admin.pinWrong'));
-      return;
+      if (__DEV__) console.warn('[SupportAdmin] pin verify failed', error);
+    } finally {
+      setBusy(false);
     }
-    resetPinState();
-    onUnlock();
   }, [onUnlock, pin, resetPinState, t]);
 
   const handleAdd = useCallback(async () => {
@@ -92,12 +106,14 @@ export function SupportersAdminModal({
       setActionError(null);
       const nextSort =
         supporters.reduce((max, item) => Math.max(max, item.sortOrder), 0) + 10;
-      await addAppSupporter(cleaned, nextSort);
+      await addAppSupporter(cleaned, nextSort, sessionPin);
       setName('');
       await onSupportersChanged();
     } catch (error) {
       if (error instanceof SupportAdminError && error.message === 'invalid_display_name') {
         setActionError(t('support.admin.nameRequired'));
+      } else if (error instanceof SupportAdminError && error.message === 'invalid_pin') {
+        setActionError(t('support.admin.pinWrong'));
       } else {
         setActionError(t('support.admin.saveFailed'));
       }
@@ -105,14 +121,14 @@ export function SupportersAdminModal({
     } finally {
       setBusy(false);
     }
-  }, [name, onSupportersChanged, supporters, t]);
+  }, [name, onSupportersChanged, sessionPin, supporters, t]);
 
   const handleRemove = useCallback(
     async (id: string) => {
       try {
         setBusy(true);
         setActionError(null);
-        await removeAppSupporter(id);
+        await removeAppSupporter(id, sessionPin);
         await onSupportersChanged();
       } catch (error) {
         setActionError(t('support.admin.saveFailed'));
@@ -121,7 +137,7 @@ export function SupportersAdminModal({
         setBusy(false);
       }
     },
-    [onSupportersChanged, t],
+    [onSupportersChanged, sessionPin, t],
   );
 
   const runBroadcast = useCallback(async () => {
@@ -129,7 +145,11 @@ export function SupportersAdminModal({
       setBusy(true);
       setActionError(null);
       setBroadcastStatus(null);
-      const result = await sendBroadcastNotificationAdmin(broadcastTitle, broadcastBody);
+      const result = await sendBroadcastNotificationAdmin(
+        broadcastTitle,
+        broadcastBody,
+        sessionPin,
+      );
       if (result.tokenCount === 0) {
         setActionError(t('support.admin.broadcastEmptyAudience'));
         return;
@@ -149,7 +169,7 @@ export function SupportersAdminModal({
     } finally {
       setBusy(false);
     }
-  }, [broadcastBody, broadcastTitle, t]);
+  }, [broadcastBody, broadcastTitle, sessionPin, t]);
 
   const handleBroadcast = useCallback(() => {
     if (!broadcastTitle.trim() || !broadcastBody.trim()) {
@@ -214,7 +234,9 @@ export function SupportersAdminModal({
             <View style={styles.actions}>
               <Pressable
                 testID="support-admin-pin-confirm"
-                onPress={handlePinSubmit}
+                onPress={() => {
+                  void handlePinSubmit();
+                }}
                 style={[styles.primaryButton, { backgroundColor: theme.tint }]}
               >
                 <CenteredText style={[styles.primaryButtonText, { color: theme.onTint }]}>

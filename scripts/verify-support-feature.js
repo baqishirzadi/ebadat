@@ -22,7 +22,7 @@ assert.equal(whatsapp.SUPPORT_WHATSAPP_DISPLAY_NUMBER, '+93 787 50 66 66');
 assert.equal(whatsapp.SUPPORT_WHATSAPP_LOCAL_DISPLAY, '0787 50 66 66');
 assert.equal(whatsapp.SADAQAH_WHATSAPP_NUMBER, '93786865350');
 assert.equal(whatsapp.SADAQAH_WHATSAPP_DISPLAY_NUMBER, '0786 86 5350');
-assert.equal(whatsapp.SUPPORT_ADMIN_PIN, '0852');
+assert.equal(whatsapp.SUPPORT_ADMIN_PIN, undefined);
 assert.equal(whatsapp.isolateLtrPhone('0787 50 66 66'), '\u20660787 50 66 66\u2069');
 const message = '  سلام؛ حمایت از برنامه  ';
 const link = new URL(whatsapp.buildSupportWhatsAppUrl(message));
@@ -177,19 +177,24 @@ assert.match(adminMigration, /GRANT EXECUTE ON FUNCTION public\.admin_remove_app
 const supportAdmin = read('utils/supportAdmin.ts');
 assert.match(supportAdmin, /functions\/v1\/support-admin/);
 assert.match(supportAdmin, /x-admin-pin/);
-assert.match(supportAdmin, /SUPPORT_ADMIN_PIN/);
+assert.match(supportAdmin, /verifySupportAdminPin/);
+assert.doesNotMatch(supportAdmin, /SUPPORT_ADMIN_PIN/);
+assert.doesNotMatch(supportAdmin, /['"]0852['"]/);
 assert.doesNotMatch(supportAdmin, /\.rpc\(/);
 assert.doesNotMatch(supportAdmin, /\.from\('app_supporters'\)\.(insert|update|delete)/);
 
 const supportAdminFn = read('supabase/functions/support-admin/index.ts');
+assert.match(supportAdminFn, /action === "verify"/);
 assert.match(supportAdminFn, /action === "add"/);
 assert.match(supportAdminFn, /action === "remove"/);
 assert.match(supportAdminFn, /x-admin-pin/);
+assert.doesNotMatch(supportAdminFn, /\?\? "0852"/);
 
 const broadcastAdminFn = read('supabase/functions/broadcast-admin/index.ts');
 assert.match(broadcastAdminFn, /exp\.host\/--\/api\/v2\/push\/send/);
 assert.match(broadcastAdminFn, /user_metadata/);
 assert.match(broadcastAdminFn, /type: "broadcast"/);
+assert.doesNotMatch(broadcastAdminFn, /\?\? "0852"/);
 
 const broadcastAdmin = read('utils/broadcastAdmin.ts');
 assert.match(broadcastAdmin, /functions\/v1\/broadcast-admin/);

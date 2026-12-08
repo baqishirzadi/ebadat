@@ -147,6 +147,8 @@ function HomeDashboardScreen() {
             <HomeHeader onCityPress={() => setCityPickerVisible(true)} />
             <TodayDateCard />
             <QuranGateway />
+            <SectionHeader title={t('home.section.prayerTimes')} />
+            <PrayerTimesRow prayerTimes={state.prayerTimes} />
             <NextPrayerCard prayerTimes={state.prayerTimes} variant="compact" />
             <View
               ref={greenSectionRef}
@@ -155,8 +157,6 @@ function HomeDashboardScreen() {
                 onMuftiInputFocus={handleMuftiInputFocus}
               />
             </View>
-            <SectionHeader title={t('home.section.prayerTimes')} />
-            <PrayerTimesRow prayerTimes={state.prayerTimes} />
             <QiblaCard />
             <ContinueReadingCard />
             <AdhanStatusCard />

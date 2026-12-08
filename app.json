@@ -50,8 +50,10 @@
           "ar"
         ],
         "NSLocationWhenInUseUsageDescription": "برای محاسبه اوقات نماز و جهت قبله به موقعیت شما نیاز داریم",
-        "NSLocationAlwaysUsageDescription": "برای یادآوری نماز به موقعیت شما نیاز داریم",
-        "NSLocationAlwaysAndWhenInUseUsageDescription": "برای یادآوری نماز به موقعیت شما نیاز داریم",
+        "NSLocalNetworkUsageDescription": "برای اتصال به سرور توسعه و بارگذاری اپ در حالت دیباگ به شبکهٔ محلی نیاز داریم",
+        "NSBonjourServices": [
+          "_expo._tcp"
+        ],
         "ITSAppUsesNonExemptEncryption": false,
         "CFBundleShortVersionString": "2.0.5"
       },
@@ -144,10 +146,10 @@
               "label": "اوقات نماز",
               "description": "تاریخ امروز، طلوع آفتاب و اوقات نماز",
               "minWidth": "320dp",
-              "minHeight": "40dp",
+              "minHeight": "110dp",
               "targetCellWidth": 4,
-              "targetCellHeight": 1,
-              "resizeMode": "horizontal",
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
               "previewImage": "./assets/images/android-widget-preview.png",
               "updatePeriodMillis": 1800000
             }
