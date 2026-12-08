@@ -5,7 +5,7 @@
 
 import React, { useMemo, useState, useRef, useCallback } from 'react';
 
-import { View, StyleSheet, Pressable, ActivityIndicator, FlatList, ScrollView } from 'react-native';
+import { View, StyleSheet, Pressable, ActivityIndicator, SectionList, ScrollView } from 'react-native';
 import { LocalizedTextInput } from '@/components/ui/LocalizedText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -20,7 +20,7 @@ import {
 } from '@/context/NaatContext';
 import { BorderRadius, Spacing, Typography, NAAT_GRADIENT } from '@/constants/theme';
 import { getDariFontFamily } from '@/hooks/useFonts';
-import { Naat } from '@/types/naat';
+import { Naat, type NaatLanguage } from '@/types/naat';
 import type { AppLanguage } from '@/types/quran';
 import { isLatinLanguage } from '@/utils/i18n/languages';
 import { NaatCard } from '@/components/naat/NaatCard';
@@ -31,6 +31,7 @@ import { NaatQueueSheet } from '@/components/naat/NaatQueueSheet';
 import { NaatSpeedButton } from '@/components/naat/NaatSpeedButton';
 import { RtlText } from '@/components/ui/RtlText';
 import { tUi } from '@/utils/i18n/ui';
+import { getNaatCatalogLanguage } from '@/utils/naatCatalogApi';
 
 const HEADER_TITLE = 'نعت و مناجات — یادگار لنگر شیرزاد';
 const HEADER_DESCRIPTION =
@@ -55,7 +56,17 @@ const HEADER_SUBTITLE_ARABIC = 'في ذكرى خان آقا شيرزاد';
 const HEADER_DESCRIPTION_ARABIC =
   'هذا القسم مستلهم من مجالس النعت والذكر عند خان آقا شيرزاد، ببركة الخليفة السيد عبدالباقي جان رحمه الله. هذه الأصوات امتداد لتلك الطريق، لطمأنينة القلوب وذكر الله.';
 const ALL_RECITER_FILTER = 'همه';
+const ALL_LANGUAGE_FILTER = 'all';
 const TAB_BAR_CLEARANCE = 82;
+
+/** Preferred language chip order; app language is promoted to the front at runtime. */
+const NAAT_LANGUAGE_ORDER: NaatLanguage[] = ['fa', 'ps', 'tr', 'ar', 'en', 'ur'];
+
+type NaatLanguageSection = {
+  key: string;
+  title: string;
+  data: Naat[];
+};
 
 function normalizeText(input: string) {
   return input
@@ -72,6 +83,46 @@ function normalizeText(input: string) {
 function filterQueueItems(ids: string[], naats: Naat[]) {
   const byId = new Map(naats.map((item) => [item.id, item]));
   return ids.map((id) => byId.get(id)).filter((item): item is Naat => Boolean(item));
+}
+
+function resolveNaatLanguage(naat: Naat): string {
+  return typeof naat.language === 'string' && naat.language.trim()
+    ? naat.language.trim()
+    : 'fa';
+}
+
+function naatLanguageLabel(code: string, uiLanguage: AppLanguage): string {
+  switch (code) {
+    case 'fa':
+      return tUi('دری', uiLanguage);
+    case 'ps':
+      return tUi('پشتو', uiLanguage);
+    case 'tr':
+      return tUi('ترکی', uiLanguage);
+    case 'ar':
+      return tUi('عربی', uiLanguage);
+    case 'en':
+      return tUi('انگلیسی', uiLanguage);
+    case 'ur':
+      return tUi('اردو', uiLanguage);
+    default:
+      return code;
+  }
+}
+
+function sortNaatLanguages(codes: string[], appLanguage: AppLanguage): string[] {
+  const preferred = getNaatCatalogLanguage(appLanguage);
+  const rank = new Map<string, number>();
+  rank.set(preferred, -1);
+  NAAT_LANGUAGE_ORDER.forEach((code, index) => {
+    if (!rank.has(code)) rank.set(code, index);
+  });
+  return [...codes].sort((a, b) => {
+    const aRank = rank.has(a) ? rank.get(a)! : NAAT_LANGUAGE_ORDER.length + a.localeCompare(b);
+    const bRank = rank.has(b) ? rank.get(b)! : NAAT_LANGUAGE_ORDER.length + b.localeCompare(a);
+    if (aRank !== bRank) return aRank - bRank;
+    return a.localeCompare(b);
+  });
 }
 
 export default function NaatScreen() {
@@ -132,29 +183,65 @@ export default function NaatScreen() {
     }, [refresh]),
   );
 
+  const [selectedLanguage, setSelectedLanguage] = useState(ALL_LANGUAGE_FILTER);
   const [selectedReciter, setSelectedReciter] = useState(ALL_RECITER_FILTER);
   const [queueVisible, setQueueVisible] = useState(false);
   const [playerDockHeight, setPlayerDockHeight] = useState(0);
 
+  const catalogLanguages = useMemo(() => {
+    const present = Array.from(new Set(naats.map(resolveNaatLanguage)));
+    return sortNaatLanguages(present, language);
+  }, [naats, language]);
+
+  const languageScoped = useMemo(() => {
+    if (selectedLanguage === ALL_LANGUAGE_FILTER) return naats;
+    return naats.filter((item) => resolveNaatLanguage(item) === selectedLanguage);
+  }, [naats, selectedLanguage]);
+
   const reciters = useMemo(() => {
-    const names = Array.from(new Set(naats.map((item) => item.reciter_name).filter(Boolean)));
+    const names = Array.from(new Set(languageScoped.map((item) => item.reciter_name).filter(Boolean)));
     return [ALL_RECITER_FILTER, ...names];
-  }, [naats]);
+  }, [languageScoped]);
 
   const filtered = useMemo(() => {
     const q = normalizeText(query);
-    return naats.filter((item) => {
+    return languageScoped.filter((item) => {
       const matchesReciter = selectedReciter === ALL_RECITER_FILTER || item.reciter_name === selectedReciter;
       if (!q) return matchesReciter;
       const hay = normalizeText(`${item.title_fa} ${item.title_ps} ${item.reciter_name}`);
       return matchesReciter && hay.includes(q);
     });
-  }, [naats, query, selectedReciter]);
+  }, [languageScoped, query, selectedReciter]);
+
+  const sections = useMemo((): NaatLanguageSection[] => {
+    if (selectedLanguage !== ALL_LANGUAGE_FILTER) {
+      return [{ key: selectedLanguage, title: '', data: filtered }];
+    }
+
+    const byLanguage = new Map<string, Naat[]>();
+    for (const item of filtered) {
+      const code = resolveNaatLanguage(item);
+      const bucket = byLanguage.get(code);
+      if (bucket) bucket.push(item);
+      else byLanguage.set(code, [item]);
+    }
+
+    return sortNaatLanguages(Array.from(byLanguage.keys()), language).map((code) => ({
+      key: code,
+      title: `${naatLanguageLabel(code, language)} • ${String(byLanguage.get(code)?.length ?? 0)}`,
+      data: byLanguage.get(code) ?? [],
+    }));
+  }, [filtered, selectedLanguage, language]);
 
   const queueItems = useMemo(
     () => filterQueueItems(session.queueIds, naats),
     [naats, session.queueIds],
   );
+
+  const handleLanguageSelect = useCallback((nextLanguage: string) => {
+    setSelectedLanguage(nextLanguage);
+    setSelectedReciter(ALL_RECITER_FILTER);
+  }, []);
 
   const queueLabel =
     player.current && session.totalCount > 0 && session.currentIndex >= 0
@@ -205,6 +292,19 @@ export default function NaatScreen() {
     );
   }, [player.current?.id, player.isPlaying, togglePlayPause, playFromQueue, filtered, download]);
 
+  const renderSectionHeader = useCallback(({ section }: { section: NaatLanguageSection }) => {
+    if (!section.title) return null;
+    return (
+      <View testID={`naat-language-section-${section.key}`} style={styles.sectionHeading}>
+        <View style={[styles.listHeadingLine, { backgroundColor: `${theme.bookmark}55` }]} />
+        <RtlText align="center" wrap={false} style={[styles.listHeadingText, { color: theme.text }]}>
+          {section.title}
+        </RtlText>
+        <View style={[styles.listHeadingLine, { backgroundColor: `${theme.bookmark}55` }]} />
+      </View>
+    );
+  }, [theme.bookmark, theme.text]);
+
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
       {loading ? (
@@ -215,10 +315,11 @@ export default function NaatScreen() {
           </RtlText>
         </View>
       ) : (
-        <FlatList
+        <SectionList
           testID="naat-screen-list"
-          data={filtered}
+          sections={sections}
           keyExtractor={(item) => item.id}
+          stickySectionHeadersEnabled={false}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={[styles.listContent, { paddingBottom: listBottomPadding }]}
           ListHeaderComponent={(
@@ -322,6 +423,43 @@ export default function NaatScreen() {
                   />
                 </View>
 
+                {catalogLanguages.length > 0 ? (
+                  <ScrollView
+                    testID="naat-language-filters"
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.reciterRow}
+                  >
+                    {[ALL_LANGUAGE_FILTER, ...catalogLanguages].map((code) => {
+                      const selected = selectedLanguage === code;
+                      return (
+                        <Pressable
+                          key={code}
+                          testID={`naat-language-chip-${code}`}
+                          onPress={() => handleLanguageSelect(code)}
+                          style={[
+                            styles.reciterChip,
+                            {
+                              backgroundColor: selected ? theme.tint : theme.card,
+                              borderColor: selected ? theme.bookmark : theme.cardBorder,
+                            },
+                          ]}
+                        >
+                          <RtlText
+                            align="center"
+                            wrap={false}
+                            style={[styles.reciterText, { color: selected ? theme.onTint : theme.text }]}
+                          >
+                            {code === ALL_LANGUAGE_FILTER
+                              ? tUi('همه', language)
+                              : naatLanguageLabel(code, language)}
+                          </RtlText>
+                        </Pressable>
+                      );
+                    })}
+                  </ScrollView>
+                ) : null}
+
                 <ScrollView
                   testID="naat-reciter-filters"
                   horizontal
@@ -364,6 +502,7 @@ export default function NaatScreen() {
               </View>
             </View>
           )}
+          renderSectionHeader={renderSectionHeader}
           renderItem={renderNaatItem}
         />
       )}
@@ -668,6 +807,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: Spacing.md,
     marginBottom: Spacing.md,
+  },
+  sectionHeading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.md,
+    marginTop: Spacing.sm,
+    marginBottom: Spacing.md,
+    paddingHorizontal: Spacing.lg,
   },
   listHeadingText: {
     fontFamily: 'Vazirmatn',

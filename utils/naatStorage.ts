@@ -7,6 +7,12 @@ const CATALOG_KEY_PREFIX = '@ebadat/naat_catalog_v3_';
 const LOCAL_KEY = '@ebadat/naat_local_v2';
 const NAAT_DIR = `${FileSystem.documentDirectory ?? ''}naats/`;
 
+/** Shared cache key for the full multi-language catalog. */
+export const NAAT_CATALOG_ALL_KEY = 'all';
+
+/** Older per-language cache keys that may exist before the shared `all` cache. */
+const LEGACY_LANGUAGE_CACHE_KEYS = ['fa', 'ps', 'en', 'ar', 'tr', 'ur', 'default'] as const;
+
 type StoredCatalog = Omit<Naat, 'localFileUri' | 'isDownloaded' | 'downloadProgress' | 'lastPositionMillis'>[];
 type StoredLocal = {
   [id: string]: {
@@ -18,6 +24,17 @@ type StoredLocal = {
     file_size_mb?: number | null;
   };
 };
+
+function mergeCatalogEntries(...lists: StoredCatalog[]): StoredCatalog {
+  const byId = new Map<string, StoredCatalog[number]>();
+  for (const list of lists) {
+    for (const item of list) {
+      if (!item?.id || byId.has(item.id)) continue;
+      byId.set(item.id, item);
+    }
+  }
+  return Array.from(byId.values());
+}
 
 export async function ensureNaatDirectory(): Promise<void> {
   if (!NAAT_DIR) return;
@@ -44,6 +61,27 @@ export async function loadCatalog(language = 'default'): Promise<StoredCatalog> 
   } catch {
     return [];
   }
+}
+
+/**
+ * Load the shared multi-language catalog. When the `all` cache is empty,
+ * merge any older per-language caches so offline devices keep Dari + Pashto etc.
+ */
+export async function loadMergedCatalog(): Promise<StoredCatalog> {
+  try {
+    const raw = await AsyncStorage.getItem(`${CATALOG_KEY_PREFIX}${NAAT_CATALOG_ALL_KEY}`);
+    if (raw) {
+      const shared = JSON.parse(raw) as StoredCatalog;
+      if (Array.isArray(shared) && shared.length > 0) return shared;
+    }
+  } catch {
+    // Fall through and merge older per-language caches.
+  }
+
+  const legacyLists = await Promise.all(
+    LEGACY_LANGUAGE_CACHE_KEYS.map((key) => loadCatalog(key)),
+  );
+  return mergeCatalogEntries(...legacyLists);
 }
 
 export async function saveCatalog(items: StoredCatalog, language = 'default'): Promise<void> {

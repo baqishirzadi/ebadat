@@ -11,15 +11,16 @@ import type { AppLanguage } from '@/types/quran';
 import {
   ensureNaatDirectory,
   getNaatDirectory,
-  loadCatalog,
+  loadMergedCatalog,
   loadLocalMeta,
   mergeCatalogWithLocal,
+  NAAT_CATALOG_ALL_KEY,
   saveCatalog,
   upsertLocalMeta,
   verifyDownloads,
 } from '@/utils/naatStorage';
 import { getSupabaseRequestHeaders, isSupabaseConfigured } from '@/utils/supabase';
-import { fetchNaatCatalog, getNaatCatalogLanguage } from '@/utils/naatCatalogApi';
+import { fetchNaatCatalog } from '@/utils/naatCatalogApi';
 import fallbackNaatsData from '@/data/naats.fallback.json';
 import { ensureSharedTrackPlayerReady } from '@/utils/sharedTrackPlayer';
 import { shouldAutoDownloadCompletedNaat } from '@/utils/naatCompletion';
@@ -129,7 +130,7 @@ const EMPTY_SESSION: NaatSessionState = {
   canSkipPrevious: false,
 };
 
-type StoredCatalog = Awaited<ReturnType<typeof loadCatalog>>;
+type StoredCatalog = Awaited<ReturnType<typeof loadMergedCatalog>>;
 type ResolvedAudioSource = {
   uri: string;
   isOffline: boolean;
@@ -389,9 +390,9 @@ export function NaatProvider({ children }: { children: React.ReactNode }) {
         await verifyDownloads();
       }
 
-      const catalogLanguage = getNaatCatalogLanguage(language);
+      // Full multi-language catalog — independent of app UI language.
       const [cachedCatalog, localMeta] = await Promise.all([
-        loadCatalog(catalogLanguage),
+        loadMergedCatalog(),
         loadLocalMeta(),
       ]);
 
@@ -406,10 +407,10 @@ export function NaatProvider({ children }: { children: React.ReactNode }) {
 
       if (isSupabaseConfigured()) {
         try {
-          const data = await fetchNaatCatalog(catalogLanguage);
+          const data = await fetchNaatCatalog();
           catalog = data;
           source = 'remote';
-          await saveCatalog(catalog, catalogLanguage);
+          await saveCatalog(catalog, NAAT_CATALOG_ALL_KEY);
         } catch (remoteError) {
           // A provider error can contain an internal URL or database detail.
           // The catalogue has already fallen back safely, so give the listener
@@ -439,7 +440,7 @@ export function NaatProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setLoading(false);
     }
-  }, [language]);
+  }, []);
 
   useEffect(() => {
     if (!isAdhanSettled) {

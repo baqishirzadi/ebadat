@@ -56,13 +56,16 @@ export function getNaatCatalogLanguage(language: AppLanguage): NaatLanguage {
   return LANGUAGE_BY_APP_LANGUAGE[language];
 }
 
-export async function fetchNaatCatalog(language: NaatLanguage): Promise<Naat[]> {
+/** Fetch the full catalog, or a single language slice when `language` is provided. */
+export async function fetchNaatCatalog(language?: NaatLanguage): Promise<Naat[]> {
   if (!CATALOG_URL || !isSupabaseConfigured()) {
     throw new Error('NAAT_CATALOG_NOT_CONFIGURED');
   }
 
   const url = new URL(CATALOG_URL);
-  url.searchParams.set('language', language);
+  if (language) {
+    url.searchParams.set('language', language);
+  }
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timeout = setTimeout(() => controller?.abort(), 8000);
 
