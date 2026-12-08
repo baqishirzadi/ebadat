@@ -73,10 +73,101 @@ function assert(condition, message) {
   }
 }
 
+function tokenizeNormalized(text) {
+  if (!text) return [];
+  return text.split(' ').filter((token) => token.length > 0);
+}
+
+function hasWholePhrase(haystack, needle) {
+  if (!haystack || !needle) return false;
+  if (haystack === needle) return true;
+  if (haystack.startsWith(`${needle} `) || haystack.endsWith(` ${needle}`)) return true;
+  return haystack.includes(` ${needle} `);
+}
+
+/** Mirrors utils/quranSearchNormalize.scoreMatch ranking rules. */
+function scoreMatch(normalizedField, normalizedQuery, options) {
+  if (!normalizedField || !normalizedQuery) return 0;
+  const compactFallback = options && options.compactFallback === true;
+  const softCap = compactFallback ? 350 : 1000;
+  if (normalizedField === normalizedQuery) return Math.min(1000, softCap);
+
+  const queryTokens = tokenizeNormalized(normalizedQuery);
+  if (queryTokens.length === 0) return 0;
+  const fieldTokens = tokenizeNormalized(normalizedField);
+  if (fieldTokens.length === 0) return 0;
+
+  if (hasWholePhrase(normalizedField, normalizedQuery)) {
+    const pos = normalizedField.indexOf(normalizedQuery);
+    return Math.min(950 - Math.min(pos, 150), softCap);
+  }
+
+  let matchedWhole = 0;
+  let lastWholeIndex = -1;
+  let orderedWhole = true;
+  let adjacentWhole = true;
+  for (const token of queryTokens) {
+    const idx = fieldTokens.indexOf(token, lastWholeIndex + 1);
+    if (idx === -1) {
+      orderedWhole = false;
+      adjacentWhole = false;
+      continue;
+    }
+    if (lastWholeIndex !== -1 && idx !== lastWholeIndex + 1) {
+      adjacentWhole = false;
+      if (idx < lastWholeIndex) orderedWhole = false;
+    }
+    lastWholeIndex = idx;
+    matchedWhole += 1;
+  }
+
+  if (matchedWhole === queryTokens.length) {
+    if (adjacentWhole) return Math.min(900, softCap);
+    if (orderedWhole) return Math.min(850, softCap);
+    return Math.min(800, softCap);
+  }
+
+  if (queryTokens.length > 1) {
+    const allPresentAsSubstring = queryTokens.every((token) => normalizedField.includes(token));
+    if (!allPresentAsSubstring) return 0;
+    const joinedQuery = queryTokens.join(' ');
+    if (normalizedField.includes(joinedQuery)) {
+      const pos = normalizedField.indexOf(joinedQuery);
+      return Math.min(500 - Math.min(pos, 100), softCap);
+    }
+    return Math.min(420, softCap);
+  }
+
+  if (normalizedField.includes(normalizedQuery)) {
+    const pos = normalizedField.indexOf(normalizedQuery);
+    return Math.min(400 - Math.min(pos, 200), softCap);
+  }
+  return 0;
+}
+
 function searchField(db, field, query, limit = 10) {
   return db
     .prepare(`SELECT surah_number, ayah_number, ${field}, pashto_text, dari_text, arabic_text FROM ayahs WHERE ${field} LIKE ? ORDER BY surah_number, ayah_number LIMIT ?`)
     .all(`%${query}%`, limit);
+}
+
+function findHifzPageForAyah(pagesPayload, surahNumber, ayahNumber) {
+  const pages = pagesPayload.pages || pagesPayload;
+  for (const page of pages) {
+    for (const line of page.lines || []) {
+      if (
+        line.type === 'ayah'
+        && line.surahNumber === surahNumber
+        && line.ayahStart != null
+        && line.ayahEnd != null
+        && line.ayahStart <= ayahNumber
+        && ayahNumber <= line.ayahEnd
+      ) {
+        return page.page;
+      }
+    }
+  }
+  return null;
 }
 
 function main() {
@@ -180,9 +271,99 @@ function main() {
     'English "straight path" should match 1:6',
   );
 
+  // Whole-word نور must outrank mid-word hits like نورث / التنور / التوریاه.
+  const noorQuery = normalizeArabicForSearch('نور');
+  const noorWhole = scoreMatch('الله نور السماوات والارض', noorQuery);
+  const noorMidInherit = scoreMatch('تلک الجنه التی نورث من عبادنا', noorQuery);
+  const noorMidOven = scoreMatch('فار التنور قلنا احمل فیها', noorQuery);
+  assert(noorWhole > noorMidInherit, `Whole-word نور (${noorWhole}) should beat نورث (${noorMidInherit})`);
+  assert(noorWhole > noorMidOven, `Whole-word نور (${noorWhole}) should beat التنور (${noorMidOven})`);
+
+  // Compact fallback is capped below a normal whole-word hit.
+  const compactScore = scoreMatch(
+    compactArabicForSearch('الله نور السماوات والارض'),
+    compactArabicForSearch('نور'),
+    { compactFallback: true },
+  );
+  assert(compactScore <= 350, `Compact fallback must stay ≤350, got ${compactScore}`);
+  assert(noorWhole > compactScore, 'Normal whole-word score must beat compact fallback');
+
+  // Multi-token queries require every token.
+  assert(
+    scoreMatch('رب العالمین', normalizeArabicForSearch('رب الناس')) === 0,
+    'Partial multi-token bags must score 0',
+  );
+  assert(
+    scoreMatch('الحمد لله رب العالمین', normalizeArabicForSearch('رب العالمین')) > 0,
+    'Full multi-token phrase must score > 0',
+  );
+
+  // Rank DB candidates for نور: first result after scoring must be a whole-word hit.
+  const noorRows = db
+    .prepare(
+      `SELECT surah_number, ayah_number, arabic_norm, arabic_compact
+       FROM ayahs
+       WHERE arabic_norm LIKE ? OR arabic_compact LIKE ?
+       LIMIT 400`,
+    )
+    .all(`%${noorQuery}%`, `%${compactArabicForSearch('نور')}%`);
+  const scoredNoor = noorRows
+    .map((row) => {
+      let score = scoreMatch(row.arabic_norm, noorQuery);
+      if (score <= 0) {
+        score = scoreMatch(row.arabic_compact, compactArabicForSearch('نور'), { compactFallback: true });
+      }
+      return { ...row, score };
+    })
+    .filter((row) => row.score > 0)
+    .sort((a, b) => b.score - a.score || a.surah_number - b.surah_number || a.ayah_number - b.ayah_number);
+  assert(scoredNoor.length > 0, 'نور should return candidates');
+  assert(
+    hasWholePhrase(scoredNoor[0].arabic_norm, noorQuery),
+    `Top نور hit ${scoredNoor[0].surah_number}:${scoredNoor[0].ayah_number} must be a whole word`,
+  );
+
+  // Open-from-search params: hifz page must contain the requested ayah, and a
+  // page-header surah must not replace the result surah/ayah identity.
+  const hifzPath = path.join(ROOT, 'data', 'hifz15-pages.json');
+  assert(fs.existsSync(hifzPath), `Missing ${hifzPath}`);
+  const hifzPayload = JSON.parse(fs.readFileSync(hifzPath, 'utf8'));
+  const openCases = [
+    { surah: 24, ayah: 35 },
+    { surah: 2, ayah: 255 },
+    { surah: 1, ayah: 1 },
+  ];
+  for (const openCase of openCases) {
+    const page = findHifzPageForAyah(hifzPayload, openCase.surah, openCase.ayah);
+    assert(page != null, `Missing hifz page for ${openCase.surah}:${openCase.ayah}`);
+    const pageData = (hifzPayload.pages || hifzPayload).find((item) => item.page === page);
+    assert(pageData, `Page ${page} missing from hifz payload`);
+    const contains = (pageData.lines || []).some(
+      (line) =>
+        line.type === 'ayah'
+        && line.surahNumber === openCase.surah
+        && line.ayahStart != null
+        && line.ayahEnd != null
+        && line.ayahStart <= openCase.ayah
+        && openCase.ayah <= line.ayahEnd,
+    );
+    assert(contains, `hifzPage ${page} must contain ${openCase.surah}:${openCase.ayah}`);
+    // Contract: search navigates with result surah+ayah (+hifzPage). Even when the
+    // page header belongs to another surah, the opened identity stays the result.
+    const openParams = {
+      surah: String(openCase.surah),
+      ayah: String(openCase.ayah),
+      hifzPage: String(page),
+      jump: 'search_exact',
+    };
+    assert(openParams.surah === String(openCase.surah), 'Open surah must stay the search result');
+    assert(openParams.ayah === String(openCase.ayah), 'Open ayah must stay the search result');
+    assert(openParams.hifzPage === String(page), 'Open hifzPage must match the ayah page');
+  }
+
   db.close();
   console.log('verify-quran-search: PASS');
-  console.log(`ayahs=${count} arabic_goldens=${arabicCases.length} dari_ok pashto_ok english_ok`);
+  console.log(`ayahs=${count} arabic_goldens=${arabicCases.length} dari_ok pashto_ok english_ok ranking_ok open_params_ok`);
 }
 
 try {

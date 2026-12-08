@@ -37,9 +37,8 @@ interface MushafViewProps {
   readerTokens?: QuranReaderTokens;
 }
 
-// The target row plus a few rows of context are always inside the rendered
-// window, so scrollToIndex lands on measured rows instead of estimating an
-// offset from an average row height (which drifts on variable-height rows).
+// Extra context rows for casual follow. Exact / search jumps start at the
+// target itself so a late scrollToIndex still leaves the right ayah on top.
 const JUMP_CONTEXT_ROWS = 3;
 const WINDOW_PREPEND_CHUNK = 20;
 // A row already pinned under the top bar can sit a few pixels off the safe edge.
@@ -51,8 +50,8 @@ const STABLE_LIST_RENDER_CONFIG = {
   removeClippedSubviews: true,
 } as const;
 
-function windowStartForAyah(ayahNumber: number): number {
-  return Math.max(0, ayahNumber - 1 - JUMP_CONTEXT_ROWS);
+function windowStartForAyah(ayahNumber: number, contextRows = JUMP_CONTEXT_ROWS): number {
+  return Math.max(0, ayahNumber - 1 - contextRows);
 }
 
 // Regex pattern to match Bismillah structure: بِسْمِ followed by 3 word groups (الله, الرحمن, الرحيم)
@@ -99,9 +98,14 @@ export const MushafView = React.memo(function MushafView({
   const [isLoading, setIsLoading] = useState(true);
   const [jumpFailureAyah, setJumpFailureAyah] = useState<number | null>(null);
   const [isSearchJumping, setIsSearchJumping] = useState(false);
-  // Index of the first ayah rendered. Starting the window at the target means
-  // the destination row is measured on the first layout pass.
-  const [windowStart, setWindowStart] = useState(() => windowStartForAyah(initialAyah));
+  // Index of the first ayah rendered. Exact/search jumps start at the target
+  // so the destination row is topmost even before scrollToIndex settles.
+  const [windowStart, setWindowStart] = useState(() =>
+    windowStartForAyah(
+      initialAyah,
+      jumpMode === 'exact' || jumpMode === 'search_exact' ? 0 : JUMP_CONTEXT_ROWS,
+    ),
+  );
 
   const { viewMode, arabicFontSize } = state.preferences;
   const quranFontFamily = getQuranFontFamily(state.preferences.quranFont);
@@ -109,6 +113,8 @@ export const MushafView = React.memo(function MushafView({
     jumpMode === 'exact' || jumpMode === 'continue' || jumpMode === 'search_exact'
       ? 'scroll'
       : viewMode;
+  const exactJump = jumpMode === 'exact' || jumpMode === 'search_exact';
+  const jumpContextRows = exactJump ? 0 : JUMP_CONTEXT_ROWS;
   // The top bar floats over the list, so the target row is pinned just under it.
   const ayahFollowViewOffset = Math.max(0, contentPaddingTop);
   const typographyFollowKey = `${state.preferences.quranFont}:${arabicFontSize}:${readerTokens?.lineHeightRatio ?? ''}:${contentPaddingTop}:${contentPaddingBottom}`;
@@ -320,7 +326,7 @@ export const MushafView = React.memo(function MushafView({
       if (activePlayingAyahRef.current !== ayahNumber) return;
       if (effectiveViewMode === 'scroll' && ayahNumber - 1 < windowStart) {
         pendingFollowScrollRef.current = ayahNumber;
-        setWindowStart(windowStartForAyah(ayahNumber));
+        setWindowStart(windowStartForAyah(ayahNumber, JUMP_CONTEXT_ROWS));
         return;
       }
       scrollToAyahIndex(ayahNumber, true);
@@ -382,8 +388,9 @@ export const MushafView = React.memo(function MushafView({
   );
 
   // The destination row is rendered from the first frame, so one scroll after
-  // layout plus a single confirmation is enough. The confirmation repeats only
-  // while the row is not yet reported visible.
+  // layout plus a single confirmation is enough. Exact/search jumps also require
+  // the row to sit under the top bar — 50% viewability alone can accept a
+  // neighboring ayah that only partly overlaps the viewport.
   const startWindowedJump = useCallback((ayahNumber: number, showSearchOverlay: boolean) => {
     const sessionId = ++activeJumpSessionIdRef.current;
     resetJumpSessionState();
@@ -396,8 +403,29 @@ export const MushafView = React.memo(function MushafView({
       if (activeJumpSessionIdRef.current !== sessionId) return;
       if (pendingTargetAyahRef.current !== ayahNumber) return;
 
-      if (viewableAyahNumbersRef.current.has(ayahNumber)) {
+      const settleIfPinned = () => {
+        if (exactJump) {
+          void ayahFitsAbovePlayer(ayahNumber).then((fits) => {
+            if (activeJumpSessionIdRef.current !== sessionId) return;
+            if (pendingTargetAyahRef.current !== ayahNumber) return;
+            if (fits) {
+              completeJumpSession(ayahNumber);
+              return;
+            }
+            if (remaining <= 0) {
+              markJumpFailed(ayahNumber, 'not_visible');
+              return;
+            }
+            scrollToAyahIndex(ayahNumber, false);
+            retryTimerRef.current = setTimeout(() => confirm(remaining - 1), 200);
+          });
+          return;
+        }
         completeJumpSession(ayahNumber);
+      };
+
+      if (viewableAyahNumbersRef.current.has(ayahNumber)) {
+        settleIfPinned();
         return;
       }
 
@@ -415,14 +443,24 @@ export const MushafView = React.memo(function MushafView({
     };
 
     requestAnimationFrame(() => confirm(10));
-  }, [completeJumpSession, jumpMode, jumpToken, logJumpDev, markJumpFailed, resetJumpSessionState, scrollToAyahIndex]);
+  }, [
+    ayahFitsAbovePlayer,
+    completeJumpSession,
+    exactJump,
+    jumpMode,
+    jumpToken,
+    logJumpDev,
+    markJumpFailed,
+    resetJumpSessionState,
+    scrollToAyahIndex,
+  ]);
 
   const handleJumpRetryPress = useCallback(() => {
     if (!surah || jumpFailureAyah === null) return;
     const clampedAyah = Math.min(Math.max(jumpFailureAyah, 1), surah.ayahs.length);
-    setWindowStart(windowStartForAyah(clampedAyah));
+    setWindowStart(windowStartForAyah(clampedAyah, jumpContextRows));
     startWindowedJump(clampedAyah, jumpMode === 'search_exact');
-  }, [jumpFailureAyah, jumpMode, startWindowedJump, surah]);
+  }, [jumpContextRows, jumpFailureAyah, jumpMode, startWindowedJump, surah]);
 
   // Deterministic initial scroll for deep-link ayah (supports both scroll and mushaf modes)
   useEffect(() => {
@@ -442,7 +480,7 @@ export const MushafView = React.memo(function MushafView({
     notificationResumeTargetAyahRef.current = isNotificationResume ? clampedTarget : null;
 
     // Render the destination first, then scroll to a row that already exists.
-    setWindowStart(windowStartForAyah(clampedTarget));
+    setWindowStart(windowStartForAyah(clampedTarget, jumpContextRows));
 
     if (jumpMode === 'exact' || jumpMode === 'search_exact' || jumpMode === 'continue') {
       startWindowedJump(clampedTarget, jumpMode === 'search_exact');
@@ -454,6 +492,7 @@ export const MushafView = React.memo(function MushafView({
     scheduleBasicScroll(clampedTarget, true);
   }, [
     initialAyah,
+    jumpContextRows,
     jumpMode,
     jumpToken,
     resumeSource,
@@ -527,7 +566,14 @@ export const MushafView = React.memo(function MushafView({
         .map((token) => token.item)
         .filter((item): item is Ayah => Boolean(item && Number.isFinite(item.number) && item.number > 0))
         .sort((left, right) => left.number - right.number)[0];
-      if (effectiveViewMode === 'scroll' && pendingTargetAyahRef.current) {
+      // Exact/search jumps settle only after the row is measured under the top
+      // bar (startWindowedJump). Completing on 50% viewability alone accepted
+      // neighboring ayahs that merely overlapped the viewport.
+      if (
+        effectiveViewMode === 'scroll'
+        && pendingTargetAyahRef.current
+        && !exactJump
+      ) {
         const targetAyah = pendingTargetAyahRef.current;
         if (visible.has(targetAyah)) {
           logJumpDev('visible', { token: jumpToken, target: targetAyah, firstVisible: firstVisible?.number });
@@ -565,6 +611,7 @@ export const MushafView = React.memo(function MushafView({
     [
       completeJumpSession,
       effectiveViewMode,
+      exactJump,
       getPage,
       jumpToken,
       logJumpDev,
@@ -611,18 +658,8 @@ export const MushafView = React.memo(function MushafView({
         highestMeasuredFrameIndex: info.highestMeasuredFrameIndex,
       });
 
-      // The window keeps jump targets within the first rendered rows, so this
-      // only fires while rows are still being measured. Reveal what is measured
-      // and retry the exact index once.
-      try {
-        flatListRef.current.scrollToIndex({
-          index: Math.max(0, info.highestMeasuredFrameIndex),
-          animated: false,
-        });
-      } catch {
-        // The retry below runs after the next layout pass.
-      }
-
+      // Do not scroll to highestMeasuredFrameIndex — that lands on a wrong
+      // neighboring ayah. Wait one layout pass and retry the exact target.
       if (targetAyah === null || scrollFailedOnceRef.current) return;
       scrollFailedOnceRef.current = true;
       clearScrollRetryTimers();
@@ -868,7 +905,11 @@ export const MushafView = React.memo(function MushafView({
           windowSize={STABLE_LIST_RENDER_CONFIG.windowSize}
           extraData={typographyFollowKey}
           onContentSizeChange={handleTypographyContentSizeChange}
-          removeClippedSubviews={STABLE_LIST_RENDER_CONFIG.removeClippedSubviews}
+          removeClippedSubviews={
+            exactJump || isSearchJumping
+              ? false
+              : STABLE_LIST_RENDER_CONFIG.removeClippedSubviews
+          }
           onScrollToIndexFailed={handleScrollToIndexFailed}
         />
         {jumpMode === 'search_exact' && isSearchJumping && (

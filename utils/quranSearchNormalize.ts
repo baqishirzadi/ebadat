@@ -135,10 +135,12 @@ export function normalizeForLanguage(text: string, language: SearchLanguage): st
     case 'arabic':
       return normalizeArabicForSearch(text);
     case 'dari':
+    case 'arabicMeaning':
       return normalizeDariForSearch(text);
     case 'pashto':
       return normalizePashtoForSearch(text);
     case 'english':
+    case 'turkish':
       return normalizeEnglishForSearch(text);
     default:
       return normalizeArabicForSearch(text);
@@ -161,17 +163,16 @@ export function findHighlightRanges(
 ): Array<{ start: number; end: number }> {
   if (!original || !normalizedQuery) return [];
 
-  const ranges: Array<{ start: number; end: number }> = [];
   const queryTokens = tokenizeNormalized(normalizedQuery);
-  if (queryTokens.length === 0) return ranges;
+  if (queryTokens.length === 0) return [];
 
-  // Build map from original indices → normalized stream
+  // Map each normalized character back to its source index so diacritic-stripped
+  // queries can highlight the real Uthmani / translation span.
   const normChars: string[] = [];
   const origIndexForNorm: number[] = [];
 
   for (let i = 0; i < original.length; i += 1) {
-    const slice = original.slice(i, i + 1);
-    const nextNorm = normalizeForLanguage(slice, language);
+    const nextNorm = normalizeForLanguage(original.slice(i, i + 1), language);
     if (!nextNorm) continue;
     for (const ch of nextNorm) {
       if (ch === ' ' && normChars[normChars.length - 1] === ' ') continue;
@@ -180,42 +181,62 @@ export function findHighlightRanges(
     }
   }
 
-  const haystack = normChars.join('').replace(/\s+/g, ' ').trim();
-  // Rebuild with collapsed spaces tracking is complex; use simpler substring search on fully normalized original.
-  const fullNorm = normalizeForLanguage(original, language);
-  const phraseIndex = fullNorm.indexOf(normalizedQuery);
-  if (phraseIndex >= 0) {
-    // Approximate: highlight whole original when exact phrase matches.
-    return [{ start: 0, end: original.length }];
-  }
+  const haystack = normChars.join('');
+  if (!haystack) return [];
 
-  for (const token of queryTokens) {
-    if (token.length < 2) continue;
-    const idx = fullNorm.indexOf(token);
-    if (idx >= 0) {
-      ranges.push({ start: 0, end: original.length });
+  const needles = normalizedQuery.length >= 2
+    ? [normalizedQuery, ...queryTokens.filter((token) => token.length >= 2)]
+    : queryTokens.filter((token) => token.length >= 2);
+
+  const ranges: Array<{ start: number; end: number }> = [];
+  const seen = new Set<string>();
+
+  for (const needle of needles) {
+    let from = 0;
+    while (from < haystack.length) {
+      const idx = haystack.indexOf(needle, from);
+      if (idx < 0) break;
+      const startOrig = origIndexForNorm[idx];
+      const endOrig = origIndexForNorm[idx + needle.length - 1];
+      if (startOrig != null && endOrig != null) {
+        const start = startOrig;
+        const end = endOrig + 1;
+        const key = `${start}:${end}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          ranges.push({ start, end });
+        }
+      }
+      from = idx + Math.max(1, needle.length);
+      // One span per needle is enough for result cards.
       break;
     }
+    if (ranges.length > 0 && needle === normalizedQuery) break;
   }
 
-  return ranges;
+  return ranges.sort((a, b) => a.start - b.start);
+}
+
+/** True when `needle` appears as a whole token (space-bounded) inside `haystack`. */
+export function hasWholePhrase(haystack: string, needle: string): boolean {
+  if (!haystack || !needle) return false;
+  if (haystack === needle) return true;
+  if (haystack.startsWith(`${needle} `) || haystack.endsWith(` ${needle}`)) return true;
+  return haystack.includes(` ${needle} `);
 }
 
 export function scoreMatch(
   normalizedField: string,
   normalizedQuery: string,
+  options?: { compactFallback?: boolean },
 ): number {
   if (!normalizedField || !normalizedQuery) return 0;
 
-  if (normalizedField === normalizedQuery) return 1000;
-  if (normalizedField.startsWith(`${normalizedQuery} `) || normalizedField.endsWith(` ${normalizedQuery}`)) {
-    return 900;
-  }
-  if (normalizedField.includes(normalizedQuery)) {
-    // Prefer earlier / shorter fields slightly
-    const pos = normalizedField.indexOf(normalizedQuery);
-    return 800 - Math.min(pos, 200);
-  }
+  const compactFallback = options?.compactFallback === true;
+  // Compact / alif-stripped fallbacks must never outrank a real phrase hit.
+  const softCap = compactFallback ? 350 : 1000;
+
+  if (normalizedField === normalizedQuery) return Math.min(1000, softCap);
 
   const queryTokens = tokenizeNormalized(normalizedQuery);
   if (queryTokens.length === 0) return 0;
@@ -223,34 +244,55 @@ export function scoreMatch(
   const fieldTokens = tokenizeNormalized(normalizedField);
   if (fieldTokens.length === 0) return 0;
 
-  // Ordered adjacent tokens
-  const joinedQuery = queryTokens.join(' ');
-  if (normalizedField.includes(joinedQuery)) {
-    return 700;
+  // Whole-phrase (space-bounded) beats mid-word substring matches like نور inside انوار.
+  if (hasWholePhrase(normalizedField, normalizedQuery)) {
+    const pos = normalizedField.indexOf(normalizedQuery);
+    return Math.min(950 - Math.min(pos, 150), softCap);
   }
 
-  let matched = 0;
-  let lastIndex = -1;
-  let ordered = true;
+  // Every query token as an exact whole word.
+  let matchedWhole = 0;
+  let lastWholeIndex = -1;
+  let orderedWhole = true;
+  let adjacentWhole = true;
   for (const token of queryTokens) {
-    const idx = fieldTokens.indexOf(token, lastIndex + 1);
+    const idx = fieldTokens.indexOf(token, lastWholeIndex + 1);
     if (idx === -1) {
-      if (!fieldTokens.includes(token)) {
-        return matched === queryTokens.length ? 500 : matched > 0 ? 200 + matched * 40 : 0;
-      }
-      ordered = false;
-      matched += 1;
+      orderedWhole = false;
+      adjacentWhole = false;
       continue;
     }
-    if (idx !== lastIndex + 1 && lastIndex !== -1) {
-      ordered = false;
+    if (lastWholeIndex !== -1 && idx !== lastWholeIndex + 1) {
+      adjacentWhole = false;
+      if (idx < lastWholeIndex) orderedWhole = false;
     }
-    lastIndex = idx;
-    matched += 1;
+    lastWholeIndex = idx;
+    matchedWhole += 1;
   }
 
-  if (matched === queryTokens.length && ordered) return 600;
-  if (matched === queryTokens.length) return 500;
-  if (matched > 0) return 200 + matched * 40;
+  if (matchedWhole === queryTokens.length) {
+    if (adjacentWhole) return Math.min(900, softCap);
+    if (orderedWhole) return Math.min(850, softCap);
+    return Math.min(800, softCap);
+  }
+
+  // Multi-word queries require every token somehow; partial bags are noise.
+  if (queryTokens.length > 1) {
+    const allPresentAsSubstring = queryTokens.every((token) => normalizedField.includes(token));
+    if (!allPresentAsSubstring) return 0;
+    const joinedQuery = queryTokens.join(' ');
+    if (normalizedField.includes(joinedQuery)) {
+      const pos = normalizedField.indexOf(joinedQuery);
+      return Math.min(500 - Math.min(pos, 100), softCap);
+    }
+    return Math.min(420, softCap);
+  }
+
+  // Single-token mid-word substring — useful fallback, but ranked far below whole words.
+  if (normalizedField.includes(normalizedQuery)) {
+    const pos = normalizedField.indexOf(normalizedQuery);
+    return Math.min(400 - Math.min(pos, 200), softCap);
+  }
+
   return 0;
 }

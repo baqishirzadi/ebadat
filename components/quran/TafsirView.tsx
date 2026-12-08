@@ -292,34 +292,40 @@ export const TafsirView = React.memo(function TafsirView({
     const animated = pendingFollowAnimatedRef.current;
 
     // Prefer measured offset once the prefix is laid out — scrollToIndex alone
-    // often fails for mid-surah jumps before those rows exist.
-    if (heightsReadyThrough(index)) {
+    // often fails for mid-surah jumps before those rows exist. Estimated
+    // offsets before heights settle land mid-surah on the wrong passage.
+    if (!heightsReadyThrough(index)) {
       try {
-        listRef.current?.scrollToOffset({
-          offset: Math.max(0, offsetForIndex(index)),
+        listRef.current?.scrollToIndex({
+          index,
           animated,
+          viewPosition: FOLLOW_VIEW_POSITION,
+          viewOffset: listPaddingTop,
         });
-        markFollowSucceeded(ayahNumber);
-        return;
       } catch {
-        lastFollowedAyahRef.current = null;
+        // Wait for onLayout / onScrollToIndexFailed to re-attempt.
       }
+      return;
     }
 
     try {
-      listRef.current?.scrollToIndex({
-        index,
-        animated,
-        viewPosition: FOLLOW_VIEW_POSITION,
-        viewOffset: listPaddingTop,
-      });
-      // Do not mark followed yet — onScrollToIndexFailed / later layout must retry.
-    } catch {
-      lastFollowedAyahRef.current = null;
       listRef.current?.scrollToOffset({
         offset: Math.max(0, offsetForIndex(index)),
-        animated: false,
+        animated,
       });
+      markFollowSucceeded(ayahNumber);
+    } catch {
+      lastFollowedAyahRef.current = null;
+      try {
+        listRef.current?.scrollToIndex({
+          index,
+          animated: false,
+          viewPosition: FOLLOW_VIEW_POSITION,
+          viewOffset: listPaddingTop,
+        });
+      } catch {
+        // Layout retry will run after rememberItemHeight.
+      }
     }
   }, [heightsReadyThrough, items.length, listPaddingTop, localReady, markFollowSucceeded, offsetForIndex, tafsir]);
 

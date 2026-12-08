@@ -2893,6 +2893,7 @@ export const Hifz16View = memo(function Hifz16View({
   }, [initialAyah, initialPage, surahNumber]);
 
   const visiblePageRef = useRef(startPage);
+  const leftStartPageRef = useRef(false);
   const [visiblePage, setVisiblePage] = useState(startPage);
   const [controlsVisible, setControlsVisible] = useState(true);
   const [navigatorOpen, setNavigatorOpen] = useState(false);
@@ -3093,6 +3094,7 @@ export const Hifz16View = memo(function Hifz16View({
     visiblePageRef.current = startPage;
     setVisiblePage(startPage);
     userInterruptedFollowRef.current = false;
+    leftStartPageRef.current = false;
   }, [drag, settled, startPage, surahNumber, turnToken]);
 
   // Follow the playing ayah. A new ayah snaps onto a full page; progress
@@ -3203,7 +3205,6 @@ export const Hifz16View = memo(function Hifz16View({
   // instead of the previous surah's first line.
   const openTargetRef = useRef({ page: startPage, surah: surahNumber, ayah: Math.max(1, initialAyah) });
   openTargetRef.current = { page: startPage, surah: surahNumber, ayah: Math.max(1, initialAyah) };
-  const leftStartPageRef = useRef(false);
 
   const reportVisiblePosition = useCallback((
     pageNumber: number,
@@ -3217,7 +3218,9 @@ export const Hifz16View = memo(function Hifz16View({
     const playing = playingRef.current;
     const saved = positionRef.current;
     const open = openTargetRef.current;
-    if (pageNumber !== open.page || playing.surah != null) leftStartPageRef.current = true;
+    // Only leave the opened ayah once the user turns away from its page.
+    // Active audio on another surah must not abandon a search/exact open.
+    if (pageNumber !== open.page) leftStartPageRef.current = true;
     let target = preferred;
     if (!target) {
       const savedOnPage =
@@ -3234,9 +3237,13 @@ export const Hifz16View = memo(function Hifz16View({
               ? { surah: open.surah, ayah: open.ayah }
               : undefined;
     }
+    const playingOnPage =
+      playing.surah != null
+      && playing.ayah != null
+      && hifzPageContainsAyah(pageNumber, playing.surah, playing.ayah);
     const resolved = resolveHifzPageTarget(pageNumber, {
-      playingSurah: playing.surah,
-      playingAyah: playing.ayah,
+      playingSurah: playingOnPage ? playing.surah : null,
+      playingAyah: playingOnPage ? playing.ayah : null,
       savedSurah: target?.surah ?? null,
       savedAyah: target?.ayah ?? null,
     });
@@ -3267,14 +3274,43 @@ export const Hifz16View = memo(function Hifz16View({
     [isBookmarked]
   );
 
+  const openTarget = openTargetRef.current;
+  const openStillPinned =
+    visiblePage === openTarget.page && !leftStartPageRef.current;
+  const playingOnVisiblePage =
+    activePlayingSurah != null
+    && activePlayingAyah != null
+    && hifzPageContainsAyah(visiblePage, activePlayingSurah, activePlayingAyah);
+  // Prefer the ayah this reader was opened on (search / exact jump) until the
+  // user turns the page. Playback on this page still wins for highlight+dock.
+  const highlightSurah = playingOnVisiblePage
+    ? activePlayingSurah
+    : openStillPinned
+      ? openTarget.surah
+      : null;
+  const highlightAyah = playingOnVisiblePage
+    ? activePlayingAyah
+    : openStillPinned
+      ? openTarget.ayah
+      : null;
   const visibleTarget = useMemo(
     () => resolveHifzPageTarget(visiblePage, {
-      playingSurah: activePlayingSurah,
-      playingAyah: activePlayingAyah,
-      savedSurah: position.surahNumber,
-      savedAyah: position.ayahNumber,
+      playingSurah: playingOnVisiblePage ? activePlayingSurah : null,
+      playingAyah: playingOnVisiblePage ? activePlayingAyah : null,
+      savedSurah: openStillPinned ? openTarget.surah : position.surahNumber,
+      savedAyah: openStillPinned ? openTarget.ayah : position.ayahNumber,
     }),
-    [activePlayingAyah, activePlayingSurah, position.ayahNumber, position.surahNumber, visiblePage],
+    [
+      activePlayingAyah,
+      activePlayingSurah,
+      openStillPinned,
+      openTarget.ayah,
+      openTarget.surah,
+      playingOnVisiblePage,
+      position.ayahNumber,
+      position.surahNumber,
+      visiblePage,
+    ],
   );
   const visiblePageData = getHifzPage(visiblePage);
   const targetBookmarked = visibleTarget
@@ -3475,8 +3511,8 @@ export const Hifz16View = memo(function Hifz16View({
               contentBottom={contentPaddingBottom}
               fontFamily={mushafFont.family}
               bodyScale={bodyScale}
-              activePlayingSurah={activePlayingSurah}
-              activePlayingAyah={activePlayingAyah}
+              activePlayingSurah={highlightSurah ?? activePlayingSurah}
+              activePlayingAyah={highlightAyah ?? activePlayingAyah}
               onAyahPress={handleAyahPress}
               onPagePress={() => setControlsVisible((visible) => !visible)}
             />
@@ -3498,8 +3534,8 @@ export const Hifz16View = memo(function Hifz16View({
               contentPaddingBottom={contentPaddingBottom}
               pageHeight={pageHeight}
               baseFontPt={hifzBasePt}
-              activePlayingSurah={activePlayingSurah}
-              activePlayingAyah={activePlayingAyah}
+              activePlayingSurah={highlightSurah ?? activePlayingSurah}
+              activePlayingAyah={highlightAyah ?? activePlayingAyah}
               onAyahPress={handleAyahPress}
               isAyahBookmarked={isAyahBookmarked}
               onToggleControls={() => setControlsVisible((visible) => !visible)}
@@ -3510,6 +3546,8 @@ export const Hifz16View = memo(function Hifz16View({
     [
       activePlayingAyah,
       activePlayingSurah,
+      highlightAyah,
+      highlightSurah,
       bodyScale,
       contentPaddingBottom,
       contentPaddingTop,

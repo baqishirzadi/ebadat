@@ -195,18 +195,33 @@ export default function QuranReaderScreen() {
     setHifzVisibleAyah(ayah);
     if (typeof page === 'number' && page > 0) setHifzVisiblePage(page);
 
-    // Keep the route aligned with the settled page. Prefer the page-header
-    // surah for identity; keep the dock/playback ayah when audio is active.
+    // Keep the route aligned with the settled page. Never rewrite an exact /
+    // search jump onto the page-header surah — that remounts the mushaf on the
+    // wrong ayah when a mid-page verse sits under a previous surah heading.
+    // Also ignore audio-follow while still pinned to the opened search ayah.
     if (typeof page === 'number' && page > 0) {
-      const pageData = getHifzPage(page);
-      const header = pageData ? pageHeaderSurah(pageData) : null;
+      const pinExactAyah = jumpMode === 'exact' || jumpMode === 'search_exact';
+      const stillOnOpenedPage =
+        pinExactAyah
+        && nextSurah === surahNumber
+        && ayah === initialAyah
+        && (requestedHifzPage == null || page === requestedHifzPage);
+
+      if (stillOnOpenedPage) {
+        return;
+      }
+
       const playing = audioManager.getPlaybackSnapshot();
       const audioFollows =
-        playing.isActive &&
-        playing.surah > 0 &&
-        playing.ayah > 0 &&
-        (playing.surah === nextSurah || playing.surah === followedPlaybackSurahRef.current);
-      const routeSurah = audioFollows ? playing.surah : (header ?? nextSurah);
+        !pinExactAyah
+        && playing.isActive
+        && playing.surah > 0
+        && playing.ayah > 0
+        && (playing.surah === nextSurah || playing.surah === followedPlaybackSurahRef.current);
+
+      // After the user leaves the opened page, write surah+ayah of the same
+      // settled page together — never header surah + previous ayah number.
+      const routeSurah = audioFollows ? playing.surah : nextSurah;
       const routeAyah = audioFollows ? playing.ayah : ayah;
       if (
         routeSurah !== surahNumber ||
@@ -218,10 +233,11 @@ export default function QuranReaderScreen() {
           surah: String(routeSurah),
           ayah: String(routeAyah),
           hifzPage: String(page),
+          ...(pinExactAyah ? { jump: undefined, jumpToken: undefined } : {}),
         });
       }
     }
-  }, [initialAyah, requestedHifzPage, router, surahNumber]);
+  }, [initialAyah, jumpMode, requestedHifzPage, router, surahNumber]);
 
   useEffect(() => {
     if (hifzRouteEchoRef.current) {

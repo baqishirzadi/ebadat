@@ -12,6 +12,7 @@ import { SearchResult } from '@/types/quran';
 import {
   cleanPashtoDisplay,
   compactArabicForSearch,
+  findHighlightRanges,
   normalizeArabicForSearch,
   normalizeDariForSearch,
   normalizeEnglishForSearch,
@@ -121,12 +122,32 @@ async function openSearchDatabase(): Promise<SQLite.SQLiteDatabase> {
   return dbPromise;
 }
 
+function displayTextForLanguage(row: DbAyahRow, language: SearchLanguage): string {
+  switch (language) {
+    case 'dari':
+      return row.dari_text;
+    case 'pashto':
+      return row.pashto_text;
+    case 'english':
+      return row.english_text;
+    case 'turkish':
+      return row.turkish_text;
+    case 'arabicMeaning':
+      return row.arabic_meaning_text;
+    case 'arabic':
+    default:
+      return row.arabic_text;
+  }
+}
+
 function buildResult(
   row: DbAyahRow,
   matchedLanguage: SearchLanguage,
   score: number,
   matchedText: string,
 ): SearchResult {
+  const snippet = displayTextForLanguage(row, matchedLanguage);
+  const ranges = findHighlightRanges(snippet, matchedText, matchedLanguage);
   return {
     surahNumber: row.surah_number,
     surahName: row.surah_name,
@@ -135,18 +156,7 @@ function buildResult(
     matchedText,
     matchedLanguage,
     score,
-    snippet:
-      matchedLanguage === 'arabic'
-        ? row.arabic_text
-        : matchedLanguage === 'dari'
-          ? row.dari_text
-          : matchedLanguage === 'pashto'
-            ? row.pashto_text
-            : matchedLanguage === 'turkish'
-              ? row.turkish_text
-              : matchedLanguage === 'arabicMeaning'
-                ? row.arabic_meaning_text
-                : row.english_text,
+    snippet,
     translation: {
       dari: row.dari_text,
       pashto: row.pashto_text,
@@ -154,20 +164,9 @@ function buildResult(
       turkish: row.turkish_text,
       arabic: row.arabic_meaning_text,
     },
-    highlightRanges: [{
-      start: 0,
-      end: matchedLanguage === 'arabic'
-        ? row.arabic_text.length
-        : matchedLanguage === 'dari'
-          ? row.dari_text.length
-          : matchedLanguage === 'pashto'
-            ? row.pashto_text.length
-            : matchedLanguage === 'turkish'
-              ? row.turkish_text.length
-              : matchedLanguage === 'arabicMeaning'
-                ? row.arabic_meaning_text.length
-                : row.english_text.length,
-    }],
+    highlightRanges: ranges.length > 0
+      ? ranges
+      : [{ start: 0, end: Math.min(snippet.length, 1) }],
   };
 }
 
@@ -188,11 +187,18 @@ function scoreRow(
 
   if (mode === 'arabic' || mode === 'all') {
     let score = scoreMatch(row.arabic_norm, norms.arabic);
+    let matchedText = norms.arabic;
     if (score <= 0 && norms.arabicCompact) {
-      score = Math.max(0, scoreMatch(row.arabic_compact, norms.arabicCompact) - 50);
+      const compactScore = scoreMatch(row.arabic_compact, norms.arabicCompact, {
+        compactFallback: true,
+      });
+      if (compactScore > 0) {
+        score = compactScore;
+        matchedText = norms.arabicCompact;
+      }
     }
     if (score > 0) {
-      candidates.push({ language: 'arabic', score, matchedText: norms.arabic });
+      candidates.push({ language: 'arabic', score, matchedText });
     }
   }
 
@@ -236,6 +242,22 @@ function scoreRow(
   return candidates[0];
 }
 
+async function queryLike(
+  db: SQLite.SQLiteDatabase,
+  clauses: string[],
+  params: string[],
+): Promise<DbAyahRow[]> {
+  if (clauses.length === 0) return [];
+  const sql = `
+    SELECT *
+    FROM ayahs
+    WHERE ${clauses.join(' OR ')}
+    ORDER BY surah_number ASC, ayah_number ASC
+    LIMIT ?
+  `;
+  return db.getAllAsync<DbAyahRow>(sql, [...params, MAX_CANDIDATES]);
+}
+
 async function queryCandidates(
   db: SQLite.SQLiteDatabase,
   mode: QuranSearchMode,
@@ -249,49 +271,59 @@ async function queryCandidates(
     arabicMeaning: string;
   },
 ): Promise<DbAyahRow[]> {
-  const clauses: string[] = [];
-  const params: string[] = [];
+  const primaryClauses: string[] = [];
+  const primaryParams: string[] = [];
 
   if ((mode === 'arabic' || mode === 'all') && norms.arabic.length >= 2) {
-    clauses.push('arabic_norm LIKE ? ESCAPE \'\\\'');
-    params.push(`%${escapeLike(norms.arabic)}%`);
-    if (norms.arabicCompact.length >= 2) {
-      clauses.push('arabic_compact LIKE ? ESCAPE \'\\\'');
-      params.push(`%${escapeLike(norms.arabicCompact)}%`);
-    }
+    primaryClauses.push('arabic_norm LIKE ? ESCAPE \'\\\'');
+    primaryParams.push(`%${escapeLike(norms.arabic)}%`);
   }
 
   if ((mode === 'dari' || mode === 'all') && norms.dari.length >= 2) {
-    clauses.push('dari_norm LIKE ? ESCAPE \'\\\'');
-    params.push(`%${escapeLike(norms.dari)}%`);
+    primaryClauses.push('dari_norm LIKE ? ESCAPE \'\\\'');
+    primaryParams.push(`%${escapeLike(norms.dari)}%`);
   }
 
   if ((mode === 'pashto' || mode === 'all') && norms.pashto.length >= 2) {
-    clauses.push('pashto_norm LIKE ? ESCAPE \'\\\'');
-    params.push(`%${escapeLike(norms.pashto)}%`);
+    primaryClauses.push('pashto_norm LIKE ? ESCAPE \'\\\'');
+    primaryParams.push(`%${escapeLike(norms.pashto)}%`);
   }
 
   if ((mode === 'english' || mode === 'all') && norms.english.length >= 2) {
-    clauses.push('english_norm LIKE ? ESCAPE \'\\\'');
-    params.push(`%${escapeLike(norms.english)}%`);
+    primaryClauses.push('english_norm LIKE ? ESCAPE \'\\\'');
+    primaryParams.push(`%${escapeLike(norms.english)}%`);
   }
 
   if ((mode === 'turkish' || mode === 'all') && norms.turkish.length >= 2) {
-    clauses.push('turkish_norm LIKE ? ESCAPE \'\\\'');
-    params.push(`%${escapeLike(norms.turkish)}%`);
+    primaryClauses.push('turkish_norm LIKE ? ESCAPE \'\\\'');
+    primaryParams.push(`%${escapeLike(norms.turkish)}%`);
   }
 
   if (mode === 'arabicMeaning' && norms.arabic.length >= 2) {
-    clauses.push('arabic_norm LIKE ? ESCAPE \'\\\'');
-    params.push(`%${escapeLike(norms.arabic)}%`);
+    primaryClauses.push('arabic_norm LIKE ? ESCAPE \'\\\'');
+    primaryParams.push(`%${escapeLike(norms.arabic)}%`);
   }
 
-  if (clauses.length === 0) return [];
+  // Normalized LIKE first. Compact / FTS prefix only fill in when that returns nothing,
+  // so alif-stripped mid-word hits cannot bury exact word matches.
+  const primary = await queryLike(db, primaryClauses, primaryParams);
+  if (primary.length > 0) return primary;
 
-  // Prefer FTS when available for multi-token queries; LIKE fallback always works for phrases.
-  if (ftsAvailable && norms.arabic.split(' ').length === 1 && mode === 'arabic') {
+  const fallbackClauses: string[] = [];
+  const fallbackParams: string[] = [];
+  if ((mode === 'arabic' || mode === 'all' || mode === 'arabicMeaning') && norms.arabicCompact.length >= 2) {
+    fallbackClauses.push('arabic_compact LIKE ? ESCAPE \'\\\'');
+    fallbackParams.push(`%${escapeLike(norms.arabicCompact)}%`);
+  }
+  if (fallbackClauses.length > 0) {
+    const compactRows = await queryLike(db, fallbackClauses, fallbackParams);
+    if (compactRows.length > 0) return compactRows;
+  }
+
+  if (ftsAvailable && norms.arabic.length >= 2 && (mode === 'arabic' || mode === 'all')) {
     try {
       const token = norms.arabic.replace(/"/g, '');
+      const compactToken = norms.arabicCompact.replace(/"/g, '');
       const ftsRows = await db.getAllAsync<DbAyahRow>(
         `
           SELECT a.*
@@ -300,22 +332,20 @@ async function queryCandidates(
           WHERE ayahs_fts MATCH ?
           LIMIT ?
         `,
-        [`arabic_norm:${token}* OR arabic_compact:${norms.arabicCompact}*`, MAX_CANDIDATES],
+        [
+          compactToken
+            ? `arabic_norm:${token}* OR arabic_compact:${compactToken}*`
+            : `arabic_norm:${token}*`,
+          MAX_CANDIDATES,
+        ],
       );
       if (ftsRows.length > 0) return ftsRows;
     } catch {
-      // Fall through to LIKE.
+      // No FTS rows / FTS unavailable for this query.
     }
   }
 
-  const sql = `
-    SELECT *
-    FROM ayahs
-    WHERE ${clauses.join(' OR ')}
-    ORDER BY surah_number ASC, ayah_number ASC
-    LIMIT ?
-  `;
-  return db.getAllAsync<DbAyahRow>(sql, [...params, MAX_CANDIDATES]);
+  return [];
 }
 
 export async function searchQuranPaged(

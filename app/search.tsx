@@ -16,6 +16,15 @@ import { SearchResult, type AppLanguage } from '@/types/quran';
 import CenteredText from '@/components/CenteredText';
 import { stripQuranicMarks } from '@/utils/quranText';
 import type { QuranSearchMode } from '@/utils/quranSearchEngine';
+import {
+  findHighlightRanges,
+  normalizeArabicForSearch,
+  normalizeDariForSearch,
+  normalizeEnglishForSearch,
+  normalizePashtoForSearch,
+  type SearchLanguage,
+} from '@/utils/quranSearchNormalize';
+import { findHifzPageForAyah } from '@/utils/hifz16';
 import { useI18n } from '@/utils/i18n/useI18n';
 import { isLatinLanguage } from '@/utils/i18n/languages';
 import { forwardChevronName } from '@/utils/i18n/direction';
@@ -66,18 +75,36 @@ function parseMode(value?: string | string[]): QuranSearchMode | null {
   return null;
 }
 
+function normalizeQueryForLanguage(query: string, language: SearchLanguage): string {
+  switch (language) {
+    case 'dari':
+    case 'arabicMeaning':
+      return normalizeDariForSearch(query);
+    case 'pashto':
+      return normalizePashtoForSearch(query);
+    case 'english':
+    case 'turkish':
+      return normalizeEnglishForSearch(query);
+    case 'arabic':
+    default:
+      return normalizeArabicForSearch(query);
+  }
+}
+
 function HighlightedText({
   text,
   query,
+  language,
   style,
   numberOfLines,
 }: {
   text: string;
   query: string;
+  language: SearchLanguage;
   style: any;
   numberOfLines?: number;
 }) {
-  const needle = query.trim();
+  const needle = normalizeQueryForLanguage(query, language);
   if (!needle || needle.length < 2) {
     return (
       <CenteredText style={style} numberOfLines={numberOfLines}>
@@ -86,10 +113,9 @@ function HighlightedText({
     );
   }
 
-  // Best-effort visual highlight: wrap first occurrence ignoring diacritics loosely via plain includes.
-  const lowerText = text;
-  const idx = lowerText.toLowerCase().indexOf(needle.toLowerCase());
-  if (idx < 0) {
+  const ranges = findHighlightRanges(text, needle, language);
+  const range = ranges[0];
+  if (!range || range.end <= range.start) {
     return (
       <CenteredText style={style} numberOfLines={numberOfLines}>
         {text}
@@ -97,9 +123,9 @@ function HighlightedText({
     );
   }
 
-  const before = text.slice(0, idx);
-  const match = text.slice(idx, idx + needle.length);
-  const after = text.slice(idx + needle.length);
+  const before = text.slice(0, range.start);
+  const match = text.slice(range.start, range.end);
+  const after = text.slice(range.end);
 
   return (
     <LocalizedText style={style} numberOfLines={numberOfLines}>
@@ -283,11 +309,13 @@ export default function SearchScreen() {
       }, 600);
 
       const jumpToken = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      const hifzPage = findHifzPageForAyah(result.surahNumber, result.ayahNumber);
       router.push({
         pathname: '/quran/[surah]',
         params: {
           surah: String(result.surahNumber),
           ayah: String(result.ayahNumber),
+          ...(hifzPage != null ? { hifzPage: String(hifzPage) } : {}),
           jump: 'search_exact',
           jumpToken,
           from: 'search',
@@ -356,6 +384,7 @@ export default function SearchScreen() {
           <HighlightedText
             text={stripQuranicMarks(item.text)}
             query={item.matchedLanguage === 'arabic' ? query : ''}
+            language="arabic"
             style={[styles.arabicText, { color: theme.arabicText }]}
             numberOfLines={2}
           />
@@ -365,6 +394,7 @@ export default function SearchScreen() {
               <HighlightedText
                 text={matchedSnippet}
                 query={query}
+                language={item.matchedLanguage || 'dari'}
                 style={[
                   styles.translationText,
                   isEnglishMatch && styles.translationTextEnglish,
