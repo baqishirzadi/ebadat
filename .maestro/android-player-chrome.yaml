@@ -1,0 +1,67 @@
+appId: com.afghandev.ebadat
+---
+- launchApp:
+    clearState: false
+- waitForAnimationToEnd:
+    timeout: 20000
+- runFlow:
+    when:
+      visible:
+        text: "Open debugger to view warnings."
+    commands:
+      - tapOn:
+          point: "7%, 94%"
+- extendedWaitUntil:
+    notVisible:
+      id: spiritual-splash-overlay
+    timeout: 90000
+- extendedWaitUntil:
+    visible:
+      id: ios-home-dashboard-ready
+    timeout: 90000
+- openLink: "ebadat://quran/2?hifzPage=3&mode=hifz15"
+- waitForAnimationToEnd:
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: quran-reader-ready
+    timeout: 45000
+- tapOn:
+    id: quran-audio-close
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: hifz16-page-meta
+    timeout: 20000
+- assertVisible:
+    id: hifz16-next-page
+- takeScreenshot: android-chrome-idle
+- tapOn:
+    id: hifz16-play
+- extendedWaitUntil:
+    visible:
+      id: quran-audio-player
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: quran-audio-current-ayah
+    timeout: 10000
+- assertVisible:
+    id: quran-audio-toggle
+# Page chrome must yield the bottom band to the compact player.
+- assertNotVisible:
+    id: hifz16-next-page
+- takeScreenshot: android-chrome-playing
+- tapOn:
+    id: quran-audio-close
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    notVisible:
+      id: quran-audio-player
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: hifz16-next-page
+    timeout: 10000
+- takeScreenshot: android-chrome-restored

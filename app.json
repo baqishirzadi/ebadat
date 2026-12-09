@@ -2,7 +2,7 @@
   "expo": {
     "name": "عبادت | ibadet",
     "slug": "NamazAfghanistan",
-    "version": "2.0.5",
+    "version": "2.0.62",
     "icon": "./assets/images/icon.png",
     "scheme": "ebadat",
     "userInterfaceStyle": "automatic",
@@ -49,18 +49,19 @@
           "ps",
           "ar"
         ],
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "برای محاسبه اوقات نماز و جهت قبله به موقعیت شما نیاز داریم",
         "NSLocationWhenInUseUsageDescription": "برای محاسبه اوقات نماز و جهت قبله به موقعیت شما نیاز داریم",
         "NSLocalNetworkUsageDescription": "برای اتصال به سرور توسعه و بارگذاری اپ در حالت دیباگ به شبکهٔ محلی نیاز داریم",
         "NSBonjourServices": [
           "_expo._tcp"
         ],
         "ITSAppUsesNonExemptEncryption": false,
-        "CFBundleShortVersionString": "2.0.5"
+        "CFBundleShortVersionString": "2.0.62"
       },
       "config": {
         "usesNonExemptEncryption": false
       },
-      "buildNumber": "21"
+      "buildNumber": "24"
     },
     "android": {
       "package": "com.afghandev.ebadat",
@@ -159,8 +160,8 @@
       [
         "expo-location",
         {
-          "locationAlwaysPermission": "برای یادآوری نماز به موقعیت شما نیاز داریم",
-          "locationAlwaysAndWhenInUsePermission": "برای یادآوری نماز به موقعیت شما نیاز داریم",
+          "locationAlwaysPermission": false,
+          "locationAlwaysAndWhenInUsePermission": "برای محاسبه اوقات نماز و جهت قبله به موقعیت شما نیاز داریم",
           "locationWhenInUsePermission": "برای محاسبه اوقات نماز و جهت قبله به موقعیت شما نیاز داریم"
         }
       ],

@@ -679,12 +679,12 @@ export default function SettingsScreen() {
           {/* App Version */}
           <LocalizedText style={[styles.versionText, { color: theme.textSecondary }]}>
             {uiLanguage === 'turkish'
-              ? 'Sürüm 2.0.5'
+              ? 'Sürüm 2.0.6'
               : uiLanguage === 'english'
-                ? 'Version 2.0.5'
+                ? 'Version 2.0.6'
                 : uiLanguage === 'arabic'
-                  ? 'الإصدار ٢.٠.٥'
-                  : 'نسخه ۲.۰.۵'}
+                  ? 'الإصدار ٢.٠.٦'
+                  : 'نسخه ۲.۰.۶'}
           </LocalizedText>
 
           <View style={styles.spacer} />

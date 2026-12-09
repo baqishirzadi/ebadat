@@ -104,13 +104,15 @@ export function NaatDhikrTicker({ playing, color }: Props) {
 
 const styles = StyleSheet.create({
   container: {
-    minHeight: 34,
+    minHeight: 28,
     alignItems: 'center',
     justifyContent: 'center',
+    paddingHorizontal: 8,
   },
   text: {
     fontFamily: getQuranFontFamily('indopak'),
-    fontSize: Typography.ui.subtitle,
+    fontSize: Typography.ui.body,
+    lineHeight: 26,
     textAlign: 'center',
     writingDirection: 'rtl',
   },

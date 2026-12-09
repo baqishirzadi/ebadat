@@ -1,0 +1,100 @@
+appId: com.afghandev.ebadat
+---
+- launchApp:
+    clearState: false
+- waitForAnimationToEnd:
+    timeout: 20000
+- runFlow:
+    when:
+      visible:
+        text: "Open debugger to view warnings."
+    commands:
+      - tapOn:
+          point: "7%, 94%"
+- extendedWaitUntil:
+    notVisible:
+      id: spiritual-splash-overlay
+    timeout: 90000
+- extendedWaitUntil:
+    visible:
+      id: ios-home-dashboard-ready
+    timeout: 90000
+- runFlow:
+    when:
+      visible:
+        text: "Open debugger to view warnings."
+    commands:
+      - tapOn:
+          point: "7%, 94%"
+- openLink: "ebadat://quran/2?hifzPage=3&mode=hifz15"
+- waitForAnimationToEnd:
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: quran-reader-ready
+    timeout: 45000
+- tapOn:
+    id: quran-audio-close
+    optional: true
+- runFlow:
+    when:
+      visible:
+        text: "Open debugger to view warnings."
+    commands:
+      - tapOn:
+          point: "7%, 94%"
+- tapOn:
+    id: quran-reader-hifz16
+- extendedWaitUntil:
+    visible:
+      id: hifz16-page-meta
+    timeout: 20000
+- takeScreenshot: android-fix-hifz-ayah-ruku
+# Translation: centered arabic + play then switch back to mushaf with player
+- tapOn:
+    id: quran-reader-translation
+- waitForAnimationToEnd:
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: quran-translation-reader
+    timeout: 15000
+- openLink: "ebadat://quran/2?ayah=5&mode=translation"
+- waitForAnimationToEnd:
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: quran-ayah-row-2-5
+    timeout: 20000
+- takeScreenshot: android-fix-translation-centered
+- tapOn:
+    id: quran-play-ayah-2-5
+- extendedWaitUntil:
+    visible:
+      id: quran-audio-current-ayah
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: android-fix-translation-playing
+- tapOn:
+    id: quran-reader-hifz16
+- waitForAnimationToEnd:
+    timeout: 8000
+- extendedWaitUntil:
+    visible:
+      id: hifz16-page-meta
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: quran-audio-player
+    timeout: 20000
+- assertVisible:
+    id: quran-audio-toggle
+- assertVisible:
+    id: hifz16-next-page
+- takeScreenshot: android-fix-hifz-player-visible
+- tapOn:
+    id: quran-reader-tafsir
+- waitForAnimationToEnd:
+    timeout: 10000
+- takeScreenshot: android-fix-tafsir-centered

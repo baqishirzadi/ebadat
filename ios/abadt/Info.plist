@@ -56,7 +56,7 @@
 	<key>CFBundlePackageType</key>
 	<string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
 	<key>CFBundleShortVersionString</key>
-	<string>2.0.5</string>
+	<string>2.0.62</string>
 	<key>CFBundleSignature</key>
 	<string>????</string>
 	<key>CFBundleURLTypes</key>
@@ -70,7 +70,7 @@
 		</dict>
 	</array>
 	<key>CFBundleVersion</key>
-	<string>21</string>
+	<string>24</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>LSMinimumSystemVersion</key>
@@ -90,6 +90,8 @@
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>برای اتصال به سرور توسعه و بارگذاری اپ در حالت دیباگ به شبکهٔ محلی نیاز داریم</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>برای محاسبه اوقات نماز و جهت قبله به موقعیت شما نیاز داریم</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>برای محاسبه اوقات نماز و جهت قبله به موقعیت شما نیاز داریم</string>
 	<key>NSMotionUsageDescription</key>

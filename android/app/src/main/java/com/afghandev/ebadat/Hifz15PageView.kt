@@ -5,6 +5,8 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -84,7 +86,7 @@ class Hifz15PageView(context: Context) : View(context) {
   private var paperColor = Color.rgb(251, 247, 239)
   private var inkColor = Color.rgb(26, 46, 40)
   private var accentColor = Color.rgb(14, 107, 79)
-  /** Match iOS: marks gutter 26, outer pads 2 / 4. */
+  /** Match iOS gutter; slightly wider so density-scaled ruku digits stay readable. */
   private val marksGutterDp = 26f
   private val leftOuterPadDp = 2f
   private val rightOuterPadDp = 4f
@@ -459,7 +461,12 @@ class Hifz15PageView(context: Context) : View(context) {
       }
       val originX = if (centered) (textLeft + textRight) / 2f else textRight
       if (text.isNotEmpty()) {
-        canvas.drawText(text, originX, drawBaseline, arabicPaint)
+        if (line.type == "ayah" && ayahMarkerRegex.containsMatchIn(text)) {
+          // Blank ﴿n﴾ ink (keep advance) so only the circle ornament remains.
+          drawAyahLineBlankMarkers(canvas, text, originX, drawBaseline, centered)
+        } else {
+          canvas.drawText(text, originX, drawBaseline, arabicPaint)
+        }
         if (line.type == "ayah") {
           drawAyahOrnaments(canvas, text, originX, drawBaseline, centered, top, bottom, density, ornamentCenters)
         }
@@ -575,6 +582,38 @@ class Hifz15PageView(context: Context) : View(context) {
     return max(16f * density, min(30f * density, body * ratio))
   }
 
+  /**
+   * Replace each ﴿n﴾ with NBSP padding of roughly the same advance so Indopak
+   * ornate parentheses never paint, while line width stays close for ornaments.
+   */
+  private fun blankAyahMarkersForDraw(text: String): String {
+    if (!ayahMarkerRegex.containsMatchIn(text)) return text
+    val out = StringBuilder(text.length + 8)
+    var last = 0
+    for (match in ayahMarkerRegex.findAll(text)) {
+      out.append(text, last, match.range.first)
+      val target = arabicPaint.measureText(match.value).coerceAtLeast(1f)
+      val unitW = arabicPaint.measureText("\u00A0").coerceAtLeast(1f)
+      val count = max(1, kotlin.math.round(target / unitW).toInt())
+      repeat(count) { out.append('\u00A0') }
+      last = match.range.last + 1
+    }
+    out.append(text, last, text.length)
+    return out.toString()
+  }
+
+  private fun drawAyahLineBlankMarkers(
+    canvas: Canvas,
+    text: String,
+    originX: Float,
+    baseline: Float,
+    centered: Boolean,
+  ) {
+    if (text.isEmpty()) return
+    val display = blankAyahMarkersForDraw(text)
+    canvas.drawText(display, originX, baseline, arabicPaint)
+  }
+
   private fun drawAyahOrnaments(
     canvas: Canvas,
     text: String,
@@ -603,10 +642,23 @@ class Hifz15PageView(context: Context) : View(context) {
       val diameter = ornamentDiameter(digits.length, arabicPaint.textSize)
       val midY = (baseline - arabicPaint.textSize * 0.08f)
         .coerceIn(top + diameter / 2f + density, bottom - diameter / 2f - density)
-      val rect = RectF(centerX - diameter / 2f, midY - diameter / 2f, centerX + diameter / 2f, midY + diameter / 2f)
-      // Cover font brackets with a white oval + system digits (iOS clear slot).
+      // Erase any leftover Indopak ﴿n﴾ ink (ornate parentheses) before the circle.
+      val wipeW = max(markerWidth, diameter) + 8f * density
+      val wipeH = arabicPaint.textSize * 1.35f
       highlightPaint.style = Paint.Style.FILL
-      highlightPaint.color = Color.argb(255, 255, 255, 255)
+      highlightPaint.color = paperColor
+      highlightPaint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC)
+      canvas.drawRect(
+        centerX - wipeW / 2f,
+        midY - wipeH * 0.62f,
+        centerX + wipeW / 2f,
+        midY + wipeH * 0.48f,
+        highlightPaint,
+      )
+      highlightPaint.xfermode = null
+      val rect = RectF(centerX - diameter / 2f, midY - diameter / 2f, centerX + diameter / 2f, midY + diameter / 2f)
+      // Paper fill (not hard white) so dark pages do not flash a cream disc.
+      highlightPaint.color = paperColor
       canvas.drawOval(rect, highlightPaint)
       highlightPaint.color = Color.argb(40, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
       canvas.drawOval(rect, highlightPaint)
@@ -728,25 +780,40 @@ class Hifz15PageView(context: Context) : View(context) {
   private fun drawRukuMark(canvas: Canvas, mark: MarginMark, box: RectF) {
     metaPaint.color = accentColor
     metaPaint.textAlign = Paint.Align.CENTER
+    val density = resources.displayMetrics.density
     val h = box.height()
-    val hairClear = 2f * resources.displayMetrics.density
+    val hairClear = 2f * density
     val contentTop = box.top + hairClear
-    val contentH = max(8f * resources.displayMetrics.density, h - hairClear * 2f)
+    val contentH = max(8f * density, h - hairClear * 2f)
     val slotH = contentH / 4f
-    var digitSize = max(7f, min(8f, box.width() * 0.30f))
-    var ainSize = max(10f, min(11.5f, box.width() * 0.42f))
+    // iOS uses 7–8 / 10–11.5 pt; multiply by density so ink stays readable on xxhdpi+.
+    var digitSize = max(7f * density, min(8f * density, box.width() * 0.30f))
+    var ainSize = max(10f * density, min(11.5f * density, box.width() * 0.42f))
     val labels = listOf(
       toArabicNumerals(mark.rukuInSurah ?: 0),
       "ع",
       toArabicNumerals(mark.ayahCount ?: 0),
       toArabicNumerals(mark.rukuInJuz ?: 0),
     )
+    val minGap = 1.6f * density
+    // Shrink until each label's ink fits inside its vertical slot (same loop as iOS).
+    for (attempt in 0 until 12) {
+      val sizes = floatArrayOf(digitSize, ainSize, digitSize, digitSize)
+      val fits = labels.indices.all { index ->
+        metaPaint.textSize = sizes[index]
+        val inkH = metaPaint.descent() - metaPaint.ascent()
+        inkH + minGap <= slotH || digitSize <= 5.5f * density
+      }
+      if (fits) break
+      digitSize -= 0.3f * density
+      ainSize -= 0.35f * density
+    }
     // Faint hairlines like iOS.
     framePaint.style = Paint.Style.STROKE
-    framePaint.strokeWidth = 0.35f * resources.displayMetrics.density
+    framePaint.strokeWidth = 0.35f * density
     framePaint.color = Color.argb(90, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
-    canvas.drawLine(box.left + 2f, box.top + 0.4f, box.right - 2f, box.top + 0.4f, framePaint)
-    canvas.drawLine(box.left + 2f, box.bottom - 0.4f, box.right - 2f, box.bottom - 0.4f, framePaint)
+    canvas.drawLine(box.left + 2f * density, box.top + 0.4f * density, box.right - 2f * density, box.top + 0.4f * density, framePaint)
+    canvas.drawLine(box.left + 2f * density, box.bottom - 0.4f * density, box.right - 2f * density, box.bottom - 0.4f * density, framePaint)
     val cx = box.centerX()
     for (i in 0 until 4) {
       val size = if (i == 1) ainSize else digitSize

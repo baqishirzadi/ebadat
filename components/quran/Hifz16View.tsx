@@ -149,13 +149,19 @@ const HifzPageSlot = memo(function HifzPageSlot({
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: (settled.value - page) * width + drag.value }],
   }), [page, width]);
+  // Android: keep translateX mounted always. Toggling the animated style on/off
+  // re-rasters the native mushaf canvas and makes glyphs jump on each turn.
+  // While dragging, promote the slot to a hardware texture so the page slides
+  // as one bitmap instead of re-shaping Indo-Pak text every frame.
+  const keepTransform = Platform.OS === 'android' || !resting;
   return (
     <Reanimated.View
       collapsable={false}
       pointerEvents={interactive ? 'auto' : 'none'}
+      renderToHardwareTextureAndroid={Platform.OS === 'android' && !resting}
       style={[
         { position: 'absolute', top: 0, bottom: 0, left: 0, width },
-        resting ? null : animatedStyle,
+        keepTransform ? animatedStyle : null,
       ]}
     >
       {children}
@@ -394,6 +400,8 @@ type Props = {
   initialPage?: number | null;
   contentPaddingTop: number;
   contentPaddingBottom: number;
+  /** Hide page-turn chrome while the compact audio dock owns the bottom band. */
+  chromeSuppressed?: boolean;
   activePlayingSurah?: number | null;
   activePlayingAyah?: number | null;
   onPlayAyah?: (surah: number, ayah: number) => void;
@@ -2520,7 +2528,7 @@ const KHATM_TITLE = 'دُعَآءُ خَتْمِ الْقُرْاٰنِ';
 // Keep the salawat as one run. Splitting «وَصَلّٰی …» from «وَسَلِّمْ …»
 // across two Text nodes left a broken last line on iPhone.
 const KHATM_BODY =
-  'صَدَقَ اللّٰهُ الْعَلِیُّ الْعَظِیْمُ ○ وَصَدَقَ رَسُوْلُهُ النَّبِیُّ الْكَرِیْمُ ○ وَنَحْنُ عَلَیْ ذٰلِكَ مِنَ الشّٰهِدِیْنَ ○ رَبَّنَا تَقَبَّلْ مِنَّا اِنَّكَ اَنْتَ السَّمِیْعُ الْعَلِیْمُ ○ اَللّٰهُمَّ ارْزُقْنَا بِكُلِّ حَرْفٍ مِّنَ الْقُرْاٰنِ حَلَاوَةً وَبِكُلِّ جُزْءٍ مِّنَ الْقُرْاٰنِ جَزَآءً اَللّٰهُمَّ ارْزُقْنَا بِالْاَلِفِ اُلْفَةً وَبِالْبَآءِ بَرَكَةً وَبِالتَّآءِ تَوْبَةً وَبِالثَّآءِ ثَوَابًا وَبِالْجِیْمِ جَمَالًا وَبِالْحَآءِ حِكْمَةً وَبِالْخَآءِ خَیْرًا وَبِالدَّالِ دَلِیْلًا وَبِالذَّالِ ذَكَآءً وَبِالرَّآءِ رَحْمَةً وَبِالزَّایِ زَكٰوةً وَبِالسِّیْنِ سَعَادَةً وَبِالشِّیْنِ شِفَآءً وَبِالصَّادِ صِدْقًا وَبِالضَّادِ ضِیَآءً وَبِالطَّآءِ طَرَاوَةً وَبِالظَّآءِ ظَفَرًا وَبِالْعَیْنِ عِلْمًا وَبِالْغَیْنِ غِنًی وَبِالْفَآءِ فَلَاحًا وَبِالْقَافِ قُرْبَةً وَبِالْكَافِ كَرَامَةً وَبِاللَّامِ لُطْفًا وَبِالْمِیْمِ مَوْعِظَةً وَبِالنُّوْنِ نُوْرًا وَبِالْوَاوِ وُصْلَةً وَبِالْهَآءِ هِدَایَةً وَبِالْیَآءِ یَقِیْنًا ○ اَللّٰهُمَّ انْفَعْنَا بِالْقُرْاٰنِ الْعَظِیْمِ ○ وَارْفَعْنَا بِالْاٰیَاتِ وَالذِّكْرِ الْحَكِیْمِ ○ وَتَقَبَّلْ مِنَّا قِرَآءَتَنَا وَتَجَاوَزْ عَنَّا مَا كَانَ فِیْ تِلَاوَةِ الْقُرْاٰنِ مِنْ خَطَاٍ اَوْ نِسْیَانٍ اَوْ تَحْرِیْفِ كَلِمَةٍ عَنْ مَّوَاضِعِهَا اَوْ تَقْدِیْمٍ اَوْ تَاْخِیْرٍ اَوْ زِیَادَةٍ اَوْ نُقْصَانٍ اَوْ تَاْوِیْلٍ عَلَیْ غَیْرِ مَا اَنْزَلْتَهُ عَلَیْهِ اَوْ شَكٍّ اَوْ سَهْوٍ اَوْ سُوْٓءِ اِلْحَانٍ اَوْ تَعْجِیْلٍ عِنْدَ تِلَاوَةِ الْقُرْاٰنِ اَوْ كَسَلٍ اَوْ سُرْعَةٍ اَوْ وَقْفٍ بِغَیْرِ وُقُوْفٍ اَوْ اِدْغَامٍ بِغَیْرِ مُدْغَمٍ اَوْ اِظْهَارٍ بِغَیْرِ بَیَانٍ اَوْ مَدٍّ اَوْ تَقْدِیْمٍ اَوْ هَمْزَةٍ اَوْ جَزْمٍ اَوْ اِعْرَابٍ بِغَیْرِ مَا كَتَبَهُ اَوْ قِلَّةِ رَغْبَةٍ وَّرَهْبَةٍ عِنْدَ اٰیَةِ الرَّحْمَةِ وَاٰیَةِ الْعَذَابِ فَاغْفِرْ لَنَا رَبَّنَا وَاكْتُبْنَا مَعَ الشّٰهِدِیْنَ ○ اَللّٰهُمَّ نَوِّرْ قُلُوْبَنَا بِالْقُرْاٰنِ وَزَیِّنْ اَخْلَاقَنَا بِالْقُرْاٰنِ وَنَجِّنَا مِنَ النَّارِ بِالْقُرْاٰنِ وَاَدْخِلْنَا فِی الْجَنَّةِ بِالْقُرْاٰنِ اَللّٰهُمَّ اجْعَلِ الْقُرْاٰنَ لَنَا فِی الدُّنْیَا قَرِیْنًا وَفِی الْقَبْرِ مُؤْنِسًا وَعَلَی الصِّرَاطِ نُوْرًا وَفِی الْجَنَّةِ رَفِیْقًا وَمِنَ النَّارِ سِتْرًا وَّحِجَابًا وَاِلَی الْخَیْرَاتِ كُلِّهَا دَلِیْلًا فَاكْتُبْنَا عَلَی الرَّشَادِ وَارْزُقْنَا اَدَآءَهُ بِالْقَلْبِ وَاللِّسَانِ وَحُبَّ الْخَیْرِ وَالسَّعَادَةِ وَالْبِشَارَةِ مِنَ الْاِیْمَانِ ○ وَصَلّٰی اللّٰهُ تَعَالٰی عَلٰی خَیْرِ خَلْقِهٖ مُحَمَّدٍ وَّاٰلِهٖ وَاَصْحٰبِهٖ وَاَتْبَاعِهٖ اَجْمَعِیْنَ وَسَلِّمْ تَسْلِیْمًا كَثِیْرًا كَثِیْرًا اَبَدًا ○ اٰمِیْنَ ○';
+  'صَدَقَ اللّٰهُ الْعَلِیُّ الْعَظِیْمُ ۔ وَصَدَقَ رَسُوْلُهُ النَّبِیُّ الْكَرِیْمُ ۔ وَنَحْنُ عَلَیْ ذٰلِكَ مِنَ الشّٰهِدِیْنَ ۔ رَبَّنَا تَقَبَّلْ مِنَّا اِنَّكَ اَنْتَ السَّمِیْعُ الْعَلِیْمُ ۔ اَللّٰهُمَّ ارْزُقْنَا بِكُلِّ حَرْفٍ مِّنَ الْقُرْاٰنِ حَلَاوَةً وَبِكُلِّ جُزْءٍ مِّنَ الْقُرْاٰنِ جَزَآءً اَللّٰهُمَّ ارْزُقْنَا بِالْاَلِفِ اُلْفَةً وَبِالْبَآءِ بَرَكَةً وَبِالتَّآءِ تَوْبَةً وَبِالثَّآءِ ثَوَابًا وَبِالْجِیْمِ جَمَالًا وَبِالْحَآءِ حِكْمَةً وَبِالْخَآءِ خَیْرًا وَبِالدَّالِ دَلِیْلًا وَبِالذَّالِ ذَكَآءً وَبِالرَّآءِ رَحْمَةً وَبِالزَّایِ زَكٰوةً وَبِالسِّیْنِ سَعَادَةً وَبِالشِّیْنِ شِفَآءً وَبِالصَّادِ صِدْقًا وَبِالضَّادِ ضِیَآءً وَبِالطَّآءِ طَرَاوَةً وَبِالظَّآءِ ظَفَرًا وَبِالْعَیْنِ عِلْمًا وَبِالْغَیْنِ غِنًی وَبِالْفَآءِ فَلَاحًا وَبِالْقَافِ قُرْبَةً وَبِالْكَافِ كَرَامَةً وَبِاللَّامِ لُطْفًا وَبِالْمِیْمِ مَوْعِظَةً وَبِالنُّوْنِ نُوْرًا وَبِالْوَاوِ وُصْلَةً وَبِالْهَآءِ هِدَایَةً وَبِالْیَآءِ یَقِیْنًا ۔ اَللّٰهُمَّ انْفَعْنَا بِالْقُرْاٰنِ الْعَظِیْمِ ۔ وَارْفَعْنَا بِالْاٰیَاتِ وَالذِّكْرِ الْحَكِیْمِ ۔ وَتَقَبَّلْ مِنَّا قِرَآءَتَنَا وَتَجَاوَزْ عَنَّا مَا كَانَ فِیْ تِلَاوَةِ الْقُرْاٰنِ مِنْ خَطَاٍ اَوْ نِسْیَانٍ اَوْ تَحْرِیْفِ كَلِمَةٍ عَنْ مَّوَاضِعِهَا اَوْ تَقْدِیْمٍ اَوْ تَاْخِیْرٍ اَوْ زِیَادَةٍ اَوْ نُقْصَانٍ اَوْ تَاْوِیْلٍ عَلَیْ غَیْرِ مَا اَنْزَلْتَهُ عَلَیْهِ اَوْ شَكٍّ اَوْ سَهْوٍ اَوْ سُوْٓءِ اِلْحَانٍ اَوْ تَعْجِیْلٍ عِنْدَ تِلَاوَةِ الْقُرْاٰنِ اَوْ كَسَلٍ اَوْ سُرْعَةٍ اَوْ وَقْفٍ بِغَیْرِ وُقُوْفٍ اَوْ اِدْغَامٍ بِغَیْرِ مُدْغَمٍ اَوْ اِظْهَارٍ بِغَیْرِ بَیَانٍ اَوْ مَدٍّ اَوْ تَقْدِیْمٍ اَوْ هَمْزَةٍ اَوْ جَزْمٍ اَوْ اِعْرَابٍ بِغَیْرِ مَا كَتَبَهُ اَوْ قِلَّةِ رَغْبَةٍ وَّرَهْبَةٍ عِنْدَ اٰیَةِ الرَّحْمَةِ وَاٰیَةِ الْعَذَابِ فَاغْفِرْ لَنَا رَبَّنَا وَاكْتُبْنَا مَعَ الشّٰهِدِیْنَ ۔ اَللّٰهُمَّ نَوِّرْ قُلُوْبَنَا بِالْقُرْاٰنِ وَزَیِّنْ اَخْلَاقَنَا بِالْقُرْاٰنِ وَنَجِّنَا مِنَ النَّارِ بِالْقُرْاٰنِ وَاَدْخِلْنَا فِی الْجَنَّةِ بِالْقُرْاٰنِ اَللّٰهُمَّ اجْعَلِ الْقُرْاٰنَ لَنَا فِی الدُّنْیَا قَرِیْنًا وَفِی الْقَبْرِ مُؤْنِسًا وَعَلَی الصِّرَاطِ نُوْرًا وَفِی الْجَنَّةِ رَفِیْقًا وَمِنَ النَّارِ سِتْرًا وَّحِجَابًا وَاِلَی الْخَیْرَاتِ كُلِّهَا دَلِیْلًا فَاكْتُبْنَا عَلَی الرَّشَادِ وَارْزُقْنَا اَدَآءَهُ بِالْقَلْبِ وَاللِّسَانِ وَحُبَّ الْخَیْرِ وَالسَّعَادَةِ وَالْبِشَارَةِ مِنَ الْاِیْمَانِ ۔ وَصَلّٰی اللّٰهُ تَعَالٰی عَلٰی خَیْرِ خَلْقِهٖ مُحَمَّدٍ وَّاٰلِهٖ وَاَصْحٰبِهٖ وَاَتْبَاعِهٖ اَجْمَعِیْنَ وَسَلِّمْ تَسْلِیْمًا كَثِیْرًا كَثِیْرًا اَبَدًا ۔ اٰمِیْنَ';
 
 /** Gold rectangle used on ordinary mushaf pages (pages 3–548). */
 function MushafGoldFrame({ width, height }: { width: number; height: number }) {
@@ -2544,10 +2552,9 @@ function MushafGoldFrame({ width, height }: { width: number; height: number }) {
 function KhatmMedallion({ color, paper }: { color: string; paper: string }) {
   return (
     <Svg width={148} height={18}>
-      <Path d="M6 9 H142" stroke={color} strokeWidth={2.2} strokeLinecap="round" />
-      <Circle cx={74} cy={9} r={6.4} fill={color} />
-      <Circle cx={74} cy={9} r={2.5} fill={paper} />
-      <Circle cx={74} cy={9} r={1.15} fill={color} />
+      <Path d="M6 9 H142" stroke={color} strokeWidth={1.2} strokeLinecap="round" opacity={0.55} />
+      <Circle cx={74} cy={9} r={5.2} stroke={color} strokeWidth={1.3} fill={paper} opacity={0.85} />
+      <Circle cx={74} cy={9} r={1.4} fill={color} opacity={0.55} />
     </Svg>
   );
 }
@@ -2821,19 +2828,24 @@ const HifzCreditsPage = memo(function HifzCreditsPage({
             {copy.intro}
           </Text>
           <View style={styles.creditsNames}>
-            {CREDITS_NAMES_AR.map((name) => (
-              <Text
-                key={name}
-                style={[
-                  styles.creditsName,
-                  nameStyle,
-                  { fontSize: nameSize, lineHeight: nameLine },
-                  inkPad,
-                ]}
-              >
-                {name}
-              </Text>
-            ))}
+            {CREDITS_NAMES_AR.map((name) => {
+              // Indopak's چ glyph is empty; use Dari (Vazirmatn) only for this name.
+              const usesDariFace = name.includes('چشتی');
+              return (
+                <Text
+                  key={name}
+                  style={[
+                    styles.creditsName,
+                    nameStyle,
+                    usesDariFace ? { fontFamily: getDariFontFamily() } : null,
+                    { fontSize: nameSize, lineHeight: nameLine },
+                    inkPad,
+                  ]}
+                >
+                  {name}
+                </Text>
+              );
+            })}
           </View>
           <Text
             style={[
@@ -2857,6 +2869,7 @@ export const Hifz16View = memo(function Hifz16View({
   initialPage = null,
   contentPaddingTop,
   contentPaddingBottom,
+  chromeSuppressed = false,
   activePlayingSurah,
   activePlayingAyah,
   onPlayAyah,
@@ -2896,6 +2909,7 @@ export const Hifz16View = memo(function Hifz16View({
   const leftStartPageRef = useRef(false);
   const [visiblePage, setVisiblePage] = useState(startPage);
   const [controlsVisible, setControlsVisible] = useState(true);
+  const chromeOpacity = useSharedValue(1);
   const [navigatorOpen, setNavigatorOpen] = useState(false);
   const [navigatorPage, setNavigatorPage] = useState('');
   const [navigatorJuz, setNavigatorJuz] = useState('');
@@ -3195,6 +3209,28 @@ export const Hifz16View = memo(function Hifz16View({
     [onPlayAyah]
   );
 
+  // Audio dock owns the bottom band; page taps must not revive the turn chrome.
+  const toggleChrome = useCallback(() => {
+    if (chromeSuppressed) return;
+    setControlsVisible((visible) => !visible);
+  }, [chromeSuppressed]);
+
+  // Closing the dock must restore the turn bar even if the user had hid it earlier.
+  useEffect(() => {
+    if (!chromeSuppressed) {
+      setControlsVisible(true);
+    }
+  }, [chromeSuppressed]);
+
+  useEffect(() => {
+    const show = controlsVisible && !chromeSuppressed;
+    chromeOpacity.value = withTiming(show ? 1 : 0, { duration: 180 });
+  }, [chromeOpacity, chromeSuppressed, controlsVisible]);
+
+  const chromeStyle = useAnimatedStyle(() => ({
+    opacity: chromeOpacity.value,
+  }));
+
   const onVisiblePositionChangeRef = useRef(onVisiblePositionChange);
   onVisiblePositionChangeRef.current = onVisiblePositionChange;
   const updatePositionRef = useRef(updatePosition);
@@ -3281,18 +3317,8 @@ export const Hifz16View = memo(function Hifz16View({
     activePlayingSurah != null
     && activePlayingAyah != null
     && hifzPageContainsAyah(visiblePage, activePlayingSurah, activePlayingAyah);
-  // Prefer the ayah this reader was opened on (search / exact jump) until the
-  // user turns the page. Playback on this page still wins for highlight+dock.
-  const highlightSurah = playingOnVisiblePage
-    ? activePlayingSurah
-    : openStillPinned
-      ? openTarget.surah
-      : null;
-  const highlightAyah = playingOnVisiblePage
-    ? activePlayingAyah
-    : openStillPinned
-      ? openTarget.ayah
-      : null;
+  // Native pages get only the live playing ayah (no open-page paint). Dock and
+  // bookmark still use openStillPinned via visibleTarget below.
   const visibleTarget = useMemo(
     () => resolveHifzPageTarget(visiblePage, {
       playingSurah: playingOnVisiblePage ? activePlayingSurah : null,
@@ -3458,7 +3484,7 @@ export const Hifz16View = memo(function Hifz16View({
               contentPaddingBottom={contentPaddingBottom}
               pageHeight={pageHeight}
               pageWidth={layoutWidth}
-              onToggleControls={() => setControlsVisible((visible) => !visible)}
+              onToggleControls={toggleChrome}
             />
           </View>
         );
@@ -3473,7 +3499,7 @@ export const Hifz16View = memo(function Hifz16View({
               contentPaddingBottom={contentPaddingBottom}
               pageHeight={pageHeight}
               pageWidth={layoutWidth}
-              onToggleControls={() => setControlsVisible((visible) => !visible)}
+              onToggleControls={toggleChrome}
             />
           </View>
         );
@@ -3488,7 +3514,7 @@ export const Hifz16View = memo(function Hifz16View({
               contentPaddingBottom={contentPaddingBottom}
               pageHeight={pageHeight}
               pageWidth={layoutWidth}
-              onToggleControls={() => setControlsVisible((visible) => !visible)}
+              onToggleControls={toggleChrome}
             />
           </View>
         );
@@ -3511,10 +3537,10 @@ export const Hifz16View = memo(function Hifz16View({
               contentBottom={contentPaddingBottom}
               fontFamily={mushafFont.family}
               bodyScale={bodyScale}
-              activePlayingSurah={highlightSurah ?? activePlayingSurah}
-              activePlayingAyah={highlightAyah ?? activePlayingAyah}
+              activePlayingSurah={activePlayingSurah}
+              activePlayingAyah={activePlayingAyah}
               onAyahPress={handleAyahPress}
-              onPagePress={() => setControlsVisible((visible) => !visible)}
+              onPagePress={toggleChrome}
             />
           ) : null}
           {(Platform.OS === 'android' || Platform.OS === 'ios') && page.page <= 2 ? (
@@ -3534,11 +3560,11 @@ export const Hifz16View = memo(function Hifz16View({
               contentPaddingBottom={contentPaddingBottom}
               pageHeight={pageHeight}
               baseFontPt={hifzBasePt}
-              activePlayingSurah={highlightSurah ?? activePlayingSurah}
-              activePlayingAyah={highlightAyah ?? activePlayingAyah}
+              activePlayingSurah={activePlayingSurah}
+              activePlayingAyah={activePlayingAyah}
               onAyahPress={handleAyahPress}
               isAyahBookmarked={isAyahBookmarked}
-              onToggleControls={() => setControlsVisible((visible) => !visible)}
+              onToggleControls={toggleChrome}
           />}
         </View>
       );
@@ -3546,8 +3572,6 @@ export const Hifz16View = memo(function Hifz16View({
     [
       activePlayingAyah,
       activePlayingSurah,
-      highlightAyah,
-      highlightSurah,
       bodyScale,
       contentPaddingBottom,
       contentPaddingTop,
@@ -3562,6 +3586,7 @@ export const Hifz16View = memo(function Hifz16View({
       readerTokens.isDark,
       readerTokens.page,
       readerTokens.text,
+      toggleChrome,
     ]
   );
 
@@ -3615,8 +3640,13 @@ export const Hifz16View = memo(function Hifz16View({
         })}
       </View>
 
-      {controlsVisible ? (
-        <View testID="hifz16-reader-controls" pointerEvents="box-none" style={styles.readerControls}>
+      <Reanimated.View
+        testID="hifz16-reader-controls"
+        pointerEvents={controlsVisible && !chromeSuppressed ? 'box-none' : 'none'}
+        accessibilityElementsHidden={!controlsVisible || chromeSuppressed}
+        importantForAccessibility={controlsVisible && !chromeSuppressed ? 'auto' : 'no-hide-descendants'}
+        style={[styles.readerControls, chromeStyle]}
+      >
           <View style={[
             styles.readerActionBar,
             latinCard && styles.readerActionBarLatin,
@@ -3724,8 +3754,7 @@ export const Hifz16View = memo(function Hifz16View({
               </View>
             </Pressable>
           </View>
-        </View>
-      ) : null}
+      </Reanimated.View>
 
       <Modal transparent animationType="fade" visible={navigatorOpen} onRequestClose={() => setNavigatorOpen(false)}>
         <View style={styles.navigatorBackdrop}>

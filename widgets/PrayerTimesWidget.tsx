@@ -449,16 +449,18 @@ export function PrayerTimesWidget({ snapshot, width = 320, height = 152 }: Praye
     />
   );
 
+  // Integer flex weights only: the native builder stores weight via getInt(),
+  // which truncates fractions like 0.25 to 0 and collapses the date row.
   const dateCells = isLatin
     ? [
-        { key: 'gregorian', text: gregorianText, color: TEXT_SECONDARY as `#${string}`, weight: 0.25 },
-        { key: 'sunrise', text: sunriseText, color: SUN_AMBER as `#${string}`, weight: 0.38 },
-        { key: 'calendar', text: calendarText, color: TEXT_PRIMARY as `#${string}`, weight: 0.37 },
+        { key: 'gregorian', text: gregorianText, color: TEXT_SECONDARY as `#${string}`, weight: 25 },
+        { key: 'sunrise', text: sunriseText, color: SUN_AMBER as `#${string}`, weight: 38 },
+        { key: 'calendar', text: calendarText, color: TEXT_PRIMARY as `#${string}`, weight: 37 },
       ]
     : [
-        { key: 'calendar', text: calendarText, color: TEXT_PRIMARY as `#${string}`, weight: 0.37 },
-        { key: 'sunrise', text: sunriseText, color: SUN_AMBER as `#${string}`, weight: 0.38 },
-        { key: 'gregorian', text: gregorianText, color: TEXT_SECONDARY as `#${string}`, weight: 0.25 },
+        { key: 'calendar', text: calendarText, color: TEXT_PRIMARY as `#${string}`, weight: 37 },
+        { key: 'sunrise', text: sunriseText, color: SUN_AMBER as `#${string}`, weight: 38 },
+        { key: 'gregorian', text: gregorianText, color: TEXT_SECONDARY as `#${string}`, weight: 25 },
       ];
 
   return (
@@ -523,7 +525,14 @@ export function PrayerTimesWidget({ snapshot, width = 320, height = 152 }: Praye
               }}
             >
               {cell.key === 'sunrise' ? (
-                <>
+                // No React.Fragment: the Android widget tree builder rejects fragments.
+                <FlexWidget
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
                   <SvgWidget
                     svg={SUN_SVG}
                     style={{ width: sunSize, height: sunSize, marginHorizontal: 3 }}
@@ -541,7 +550,7 @@ export function PrayerTimesWidget({ snapshot, width = 320, height = 152 }: Praye
                       adjustsFontSizeToFit: true,
                     }}
                   />
-                </>
+                </FlexWidget>
               ) : (
                 <TextWidget
                   text={cell.text}

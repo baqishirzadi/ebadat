@@ -203,14 +203,16 @@ export function AudioPlayer({
 
   return (
     <View
+      testID="quran-audio-player"
       style={[
         styles.container,
         compact ? styles.containerCompact : styles.containerFull,
         {
-          backgroundColor: palette.page,
+          backgroundColor: compact ? palette.surface : palette.page,
           borderTopColor: palette.divider,
           paddingBottom: compact ? insets.bottom : Math.max(insets.bottom - 10, Spacing.sm),
-          height: compact ? QURAN_COMPACT_PLAYER_HEIGHT + insets.bottom : undefined,
+          // Compact: height comes from the fixed controls band + safe-area padding.
+          // Do not set an outer height — Android was crushing the row into the inset.
         },
       ]}
       pointerEvents="box-none"
@@ -232,7 +234,7 @@ export function AudioPlayer({
 
       <View
         style={[
-          styles.content,
+          compact ? null : styles.content,
           compact
             ? styles.contentCompact
             : [styles.card, { backgroundColor: palette.surface, borderColor: palette.border }],
@@ -255,7 +257,7 @@ export function AudioPlayer({
               onPress={() => setShowSpeedModal(true)}
               style={({ pressed }) => [
                 styles.speedButtonCompact,
-                { borderColor: palette.divider, backgroundColor: palette.surface },
+                { borderColor: palette.divider, backgroundColor: palette.page },
                 pressed && styles.controlButtonPressed,
               ]}
             >
@@ -265,12 +267,12 @@ export function AudioPlayer({
             </Pressable>
 
             <Pressable
+              testID="quran-audio-current-ayah"
               onPress={() => setShowReciterModal(true)}
               accessibilityLabel={t('quran.audio.selectReciter')}
-              style={[styles.metaButtonCompact, { backgroundColor: palette.surface }]}
+              style={[styles.metaButtonCompact, { backgroundColor: palette.page }]}
             >
               <CenteredText
-                testID="quran-audio-current-ayah"
                 style={[styles.metaTitleCompact, { color: palette.text }]}
                 numberOfLines={1}
               >
@@ -590,13 +592,16 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
   },
   containerCompact: {
-    elevation: 24,
-    zIndex: 200,
+    // Above the native mushaf canvas (Android elevation) and page-turn chrome.
+    elevation: 40,
+    zIndex: 400,
   },
   containerFull: {
     borderTopWidth: 0,
     paddingHorizontal: Spacing.sm,
     paddingTop: Spacing.xs,
+    elevation: 30,
+    zIndex: 300,
   },
   progressTrack: {
     height: 3,
@@ -698,10 +703,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   contentCompact: {
-    flex: 1,
-    minHeight: 0,
-    paddingTop: 4,
-    paddingBottom: 4,
+    height: QURAN_COMPACT_PLAYER_HEIGHT - 3,
+    minHeight: QURAN_COMPACT_PLAYER_HEIGHT - 3,
+    paddingHorizontal: Spacing.md,
+    paddingTop: 0,
+    paddingBottom: 0,
     gap: 0,
     justifyContent: 'center',
   },
@@ -709,7 +715,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    minHeight: 52,
+    height: 52,
   },
   metaButtonCompact: {
     flex: 1,

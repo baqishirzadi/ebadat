@@ -71,7 +71,9 @@ assert.ok(naat.includes('const initialPositionMillis = 0'), 'Explicit Naat selec
 assert.ok(naat.includes('completedNaatIdRef'), 'Completed Naat replay must be protected from stale progress');
 assert.ok(naat.includes('TrackPlayer.skip(selectedIndex, initialPosition)'), 'Playback queue must seek to the requested initial position');
 assert.ok(naatScreen.includes("justifyContent: 'center'"), 'Naat header and controls must use the centered Naat layout');
-assert.ok(naatScreen.includes('naat-header-description'), 'Naat header description needs a stable test identifier');
+assert.ok(naatScreen.includes('نعت و مناجات - یادگار لنگر شیرزاد'), 'Naat header must keep the memorial title only');
+assert.ok(!naatScreen.includes('یاد خدا'), 'Naat header must not keep the long memorial body copy');
+assert.ok(naatScreen.includes('naat-header-title'), 'Naat header title needs a stable test identifier');
 assert.ok(naat.includes('فهرست ذخیره‌شده نمایش داده می‌شود'), 'Naat fallback must give a safe, listener-friendly sync message');
 assert.ok(naatScreen.includes('onHeightChange={handlePlayerDockLayout}'), 'Naat list must reserve the measured player dock height');
 assert.ok(naatScreen.includes('naat-reciter-filters'), 'Naat reciter filters need a stable test identifier');

@@ -1,4 +1,5 @@
 import { NativeModules, Platform } from 'react-native';
+import * as FileSystem from 'expo-file-system/legacy';
 
 import { parseWidgetSnapshot, type WidgetSnapshot } from '@/utils/widgetSnapshot';
 
@@ -8,10 +9,47 @@ interface WidgetDataNativeModule {
   reloadWidget(): Promise<boolean>;
 }
 
+/** Same file name written by WidgetDataStore.kt into Android filesDir. */
+const ANDROID_SNAPSHOT_FILE_NAME = 'ebadat_widget_snapshot.json';
+
 function getModule(): WidgetDataNativeModule | null {
   const module = (NativeModules as { WidgetDataModule?: WidgetDataNativeModule }).WidgetDataModule;
   if (!module?.setSnapshot) return null;
   return module;
+}
+
+function androidSnapshotFileUri(): string | null {
+  const documentDirectory = FileSystem.documentDirectory;
+  if (!documentDirectory) return null;
+  return `${documentDirectory}${ANDROID_SNAPSHOT_FILE_NAME}`;
+}
+
+async function readAndroidSnapshotFile(): Promise<string | null> {
+  if (Platform.OS !== 'android') return null;
+  const uri = androidSnapshotFileUri();
+  if (!uri) return null;
+
+  try {
+    const info = await FileSystem.getInfoAsync(uri);
+    if (!info.exists) return null;
+    const raw = await FileSystem.readAsStringAsync(uri);
+    return raw?.trim() ? raw : null;
+  } catch (error) {
+    console.warn('[WidgetDataBridge] Failed to read snapshot file:', error);
+    return null;
+  }
+}
+
+async function writeAndroidSnapshotFile(json: string): Promise<void> {
+  if (Platform.OS !== 'android') return;
+  const uri = androidSnapshotFileUri();
+  if (!uri) return;
+
+  try {
+    await FileSystem.writeAsStringAsync(uri, json);
+  } catch (error) {
+    console.warn('[WidgetDataBridge] Failed to write snapshot file:', error);
+  }
 }
 
 export function isWidgetBridgeAvailable(): boolean {
@@ -20,11 +58,17 @@ export function isWidgetBridgeAvailable(): boolean {
 
 export async function writeWidgetSnapshot(snapshot: WidgetSnapshot): Promise<void> {
   if (!isWidgetBridgeAvailable()) return;
+  const json = JSON.stringify(snapshot);
+
+  // Always mirror to the filesDir path so the headless widget task can read
+  // it even when the legacy WidgetDataModule is invisible on new arch.
+  await writeAndroidSnapshotFile(json);
+
   const module = getModule();
   if (!module) return;
 
   try {
-    await module.setSnapshot(JSON.stringify(snapshot));
+    await module.setSnapshot(json);
     // Always ask the provider to redraw. iOS WidgetKit and Android launchers
     // (especially MIUI) otherwise keep a stale RemoteViews frame even after
     // the snapshot JSON has already been updated.
@@ -36,11 +80,20 @@ export async function writeWidgetSnapshot(snapshot: WidgetSnapshot): Promise<voi
 
 export async function readWidgetSnapshot(): Promise<WidgetSnapshot | null> {
   const module = getModule();
-  if (!module?.getSnapshot) return null;
+
+  if (module?.getSnapshot) {
+    try {
+      const raw = await module.getSnapshot();
+      const parsed = parseWidgetSnapshot(raw);
+      if (parsed) return parsed;
+    } catch {
+      // Fall through to the mirrored file used by the headless widget task.
+    }
+  }
 
   try {
-    const raw = await module.getSnapshot();
-    return parseWidgetSnapshot(raw);
+    const fileRaw = await readAndroidSnapshotFile();
+    return parseWidgetSnapshot(fileRaw);
   } catch {
     return null;
   }

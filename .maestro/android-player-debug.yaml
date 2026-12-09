@@ -1,0 +1,41 @@
+appId: com.afghandev.ebadat
+---
+- launchApp:
+    clearState: false
+- extendedWaitUntil:
+    visible:
+      id: ios-home-dashboard-ready
+    timeout: 60000
+- openLink: "ebadat://quran/2?ayah=5&mode=translation"
+- waitForAnimationToEnd:
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: quran-ayah-row-2-5
+    timeout: 20000
+- tapOn:
+    id: quran-play-ayah-2-5
+- extendedWaitUntil:
+    visible:
+      id: quran-audio-current-ayah
+    timeout: 20000
+- takeScreenshot: debug-player-before-switch
+- tapOn:
+    id: quran-reader-hifz16
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: debug-player-after-switch
+- extendedWaitUntil:
+    visible:
+      id: hifz16-page-meta
+    timeout: 15000
+# Soft checks — dump whatever audio ids exist
+- assertVisible:
+    id: quran-audio-close
+    optional: true
+- assertVisible:
+    id: quran-audio-toggle
+    optional: true
+- assertVisible:
+    id: quran-audio-current-ayah
+    optional: true

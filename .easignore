@@ -4,6 +4,7 @@ android/app/build
 android/.kotlin
 ios/build
 ios/Pods
+ios/DerivedData
 ios-smoke-*.png
 android-*.png
 ios-home-*.png
@@ -23,3 +24,9 @@ build
 *.apk
 *.aab
 .cursor-*.png
+docs/qa
+docs/perf
+*.ipa
+agent-transcripts
+.cursor
+DerivedData

@@ -33,28 +33,12 @@ import { RtlText } from '@/components/ui/RtlText';
 import { tUi } from '@/utils/i18n/ui';
 import { getNaatCatalogLanguage } from '@/utils/naatCatalogApi';
 
-const HEADER_TITLE = 'نعت و مناجات — یادگار لنگر شیرزاد';
-const HEADER_DESCRIPTION =
-  'این بخش الهام‌گرفته از محافل نعت، ذکر و خدمت در لنگر شیرزاد است؛\n'
-  + 'جایی که به برکت خلیفه صاحب سید عبدالباقی جان (رح)، سال‌ها دل‌ها با نام رسول‌الله ﷺ زنده شده‌اند.\n'
-  + 'این صداها ادامه همان راه‌اند — برای آرامش دل‌ها و یاد خدا.';
-const HEADER_TITLE_PASHTO = 'نعت او مناجات — د لنګر شیرزاد یادګار';
-const HEADER_DESCRIPTION_PASHTO =
-  'دا برخه د نعت، ذکر او خدمت له مجلسونو الهام اخیستې ده؛\n'
-  + 'هغه ځای چې د خلیفه صاحب سید عبدالباقي جان (رح) په برکت کلونه زړونه د رسول الله ﷺ په نوم ژوندي شوي دي.\n'
-  + 'دا غږونه د هماغې لارې دوام دی — د زړونو د آرام او د الله د یاد لپاره.';
-const HEADER_TITLE_ENGLISH = 'Naat & Munajat';
-const HEADER_SUBTITLE_ENGLISH = 'In memory of Langar Shirzad';
-const HEADER_DESCRIPTION_ENGLISH =
-  'Inspired by gatherings of naat and dhikr at Langar Shirzad, blessed by Khalifa Sahib Sayyid Abdul Baqi Jan (may Allah have mercy on him). These voices offer peace of heart and remembrance of Allah.';
-const HEADER_TITLE_TURKISH = 'Naat ve Münacat';
-const HEADER_SUBTITLE_TURKISH = 'Han Ağa Şirzad anısına';
-const HEADER_DESCRIPTION_TURKISH =
-  'Halife Sahib Seyyid Abdülbaki Can’ın bereketiyle Han Ağa Şirzad’ın naat ve zikir meclislerinden ilham alır. Bu sesler kalplere huzur ve Allah’ı anmak içindir.';
-const HEADER_TITLE_ARABIC = 'النعت والمناجاة';
-const HEADER_SUBTITLE_ARABIC = 'في ذكرى خان آقا شيرزاد';
-const HEADER_DESCRIPTION_ARABIC =
-  'هذا القسم مستلهم من مجالس النعت والذكر عند خان آقا شيرزاد، ببركة الخليفة السيد عبدالباقي جان رحمه الله. هذه الأصوات امتداد لتلك الطريق، لطمأنينة القلوب وذكر الله.';
+/** Header shows only this memorial title — no body copy. */
+const HEADER_TITLE = 'نعت و مناجات - یادگار لنگر شیرزاد';
+const HEADER_TITLE_PASHTO = 'نعت او مناجات - د لنګر شیرزاد یادګار';
+const HEADER_TITLE_ENGLISH = 'Naat & Munajat - In memory of Langar Shirzad';
+const HEADER_TITLE_TURKISH = 'Naat ve Münacat - Han Ağa Şirzad anısına';
+const HEADER_TITLE_ARABIC = 'النعت والمناجاة - في ذكرى خان آقا شيرزاد';
 const ALL_RECITER_FILTER = 'همه';
 const ALL_LANGUAGE_FILTER = 'all';
 const TAB_BAR_CLEARANCE = 82;
@@ -140,22 +124,6 @@ export default function NaatScreen() {
         : isPashto
           ? HEADER_TITLE_PASHTO
           : HEADER_TITLE;
-  const headerSubtitle = language === 'turkish'
-    ? HEADER_SUBTITLE_TURKISH
-    : language === 'english'
-      ? HEADER_SUBTITLE_ENGLISH
-      : language === 'arabic'
-        ? HEADER_SUBTITLE_ARABIC
-        : null;
-  const headerDescription = language === 'turkish'
-    ? HEADER_DESCRIPTION_TURKISH
-    : language === 'english'
-      ? HEADER_DESCRIPTION_ENGLISH
-      : language === 'arabic'
-        ? HEADER_DESCRIPTION_ARABIC
-        : isPashto
-          ? HEADER_DESCRIPTION_PASHTO
-          : HEADER_DESCRIPTION;
   const headerGradient = NAAT_GRADIENT[themeMode] ?? NAAT_GRADIENT.light;
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -326,7 +294,7 @@ export default function NaatScreen() {
             <View testID="naat-header">
               <LinearGradient
                 colors={headerGradient}
-                style={[styles.header, { paddingTop: Spacing.xl + insets.top }]}
+                style={[styles.header, { paddingTop: insets.top + Spacing.sm }]}
               >
                 <TabHeaderOrnament color={theme.bookmark} />
                 <View style={styles.headerContent}>
@@ -336,8 +304,18 @@ export default function NaatScreen() {
                       onPress={() => router.push('/naat/downloads')}
                       style={[styles.downloadsButton, { borderColor: `${theme.surahHeaderText}55` }]}
                     >
-                      <MaterialIcons name="library-music" size={20} color={theme.surahHeaderText} />
-                      <RtlText align="center" wrap={false} style={[styles.downloadsText, isEnglish && styles.downloadsTextEnglish, { color: theme.surahHeaderText }]}>{tUi('دانلودها', state.preferences.appLanguage)}</RtlText>
+                      <MaterialIcons name="library-music" size={18} color={theme.surahHeaderText} />
+                      <RtlText
+                        align="center"
+                        wrap={false}
+                        style={[
+                          styles.downloadsText,
+                          isEnglish && styles.downloadsTextEnglish,
+                          { color: theme.surahHeaderText },
+                        ]}
+                      >
+                        {tUi('دانلودها', state.preferences.appLanguage)}
+                      </RtlText>
                     </Pressable>
                   </View>
                   <View
@@ -347,6 +325,9 @@ export default function NaatScreen() {
                     <RtlText
                       testID="naat-header-title"
                       align="center"
+                      numberOfLines={2}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.82}
                       style={[
                         styles.headerTitle,
                         isEnglish && styles.headerTitleEnglish,
@@ -354,29 +335,6 @@ export default function NaatScreen() {
                       ]}
                     >
                       {headerTitle}
-                    </RtlText>
-                    {headerSubtitle ? (
-                      <RtlText
-                        testID="naat-header-subtitle"
-                        align="center"
-                        style={[
-                          isEnglish ? styles.headerSubtitleEnglish : styles.headerSubtitleArabic,
-                          { color: theme.surahHeaderText },
-                        ]}
-                      >
-                        {headerSubtitle}
-                      </RtlText>
-                    ) : null}
-                    <RtlText
-                      testID="naat-header-description"
-                      align="center"
-                      style={[
-                        styles.headerDescription,
-                        isEnglish && styles.headerDescriptionEnglish,
-                        { color: theme.surahHeaderText },
-                      ]}
-                    >
-                      {headerDescription}
                     </RtlText>
                     <TabHeaderMotif color={theme.bookmark} icon="music-note" />
                     <View testID="naat-header-dhikr" style={styles.dhikrWrap}>
@@ -702,16 +660,13 @@ const styles = StyleSheet.create({
   },
   header: {
     paddingTop: 0,
-    paddingBottom: Spacing.xl,
-    paddingHorizontal: Spacing.lg,
-    borderBottomLeftRadius: 28,
-    borderBottomRightRadius: 28,
+    paddingBottom: Spacing.md,
+    paddingHorizontal: Spacing.md,
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
     overflow: 'hidden',
   },
   headerContent: {
-    width: '100%',
-  },
-  headerBody: {
     width: '100%',
   },
   headerTopRow: {
@@ -723,18 +678,23 @@ const styles = StyleSheet.create({
   headerTopRowEnglish: {
     justifyContent: 'flex-end',
   },
+  headerBody: {
+    width: '100%',
+    alignItems: 'center',
+    paddingHorizontal: Spacing.sm,
+  },
   downloadsButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: Spacing.xs,
-    minHeight: 40,
-    paddingHorizontal: Spacing.md,
-    borderWidth: 1,
+    gap: 4,
+    minHeight: 34,
+    paddingHorizontal: Spacing.sm,
+    borderWidth: StyleSheet.hairlineWidth,
     borderRadius: BorderRadius.full,
   },
   downloadsText: {
-    fontSize: Typography.ui.caption,
+    fontSize: 12,
     fontFamily: 'Vazirmatn',
   },
   downloadsTextEnglish: {
@@ -742,63 +702,26 @@ const styles = StyleSheet.create({
     letterSpacing: 0.2,
   },
   headerTitle: {
-    marginTop: Spacing.md,
-    fontSize: Typography.ui.title,
+    fontSize: 22,
     fontFamily: getDariFontFamily('vazirmatn'),
-    textAlign: 'center',
-    lineHeight: 40,
-  },
-  headerTitleEnglish: {
-    marginTop: Spacing.sm,
-    fontFamily: undefined,
     fontWeight: '700',
-    fontSize: 28,
-    lineHeight: 34,
-    letterSpacing: 0.2,
-    writingDirection: 'ltr',
-  },
-  headerSubtitleArabic: {
-    marginTop: Spacing.xs,
-    fontFamily: 'Vazirmatn',
-    fontSize: Typography.ui.body,
-    lineHeight: 28,
     textAlign: 'center',
-    writingDirection: 'rtl',
-    opacity: 0.92,
-  },
-  headerSubtitleEnglish: {
-    marginTop: Spacing.xs,
-    fontFamily: undefined,
-    fontSize: Typography.ui.body,
-    fontWeight: '600',
-    lineHeight: 22,
-    letterSpacing: 0.3,
-    textAlign: 'center',
-    writingDirection: 'ltr',
-    opacity: 0.92,
-  },
-  headerDescription: {
-    marginTop: Spacing.xs,
-    fontSize: Typography.ui.caption,
-    lineHeight: 22,
-    fontFamily: 'Vazirmatn',
-    textAlign: 'center',
+    lineHeight: 32,
     paddingHorizontal: Spacing.sm,
   },
-  headerDescriptionEnglish: {
-    marginTop: Spacing.sm,
+  headerTitleEnglish: {
     fontFamily: undefined,
-    fontSize: 14,
-    lineHeight: 21,
+    fontWeight: '700',
+    fontSize: 18,
+    lineHeight: 24,
     letterSpacing: 0.15,
-    paddingHorizontal: Spacing.md,
     writingDirection: 'ltr',
-    opacity: 0.9,
   },
   dhikrWrap: {
-    marginTop: Spacing.xs,
+    marginTop: 2,
     alignItems: 'center',
     justifyContent: 'center',
+    minHeight: 28,
     opacity: 0.95,
   },
   listHeading: {

@@ -367,34 +367,33 @@ export default function QuranReaderScreen() {
     const snapshot = audioManager.getPlaybackSnapshot();
     const hasAudioPosition =
       snapshot.isActive && snapshot.scopeType != null && snapshot.surah > 0 && snapshot.ayah > 0;
-    const isMatchingSurah = hasAudioPosition && snapshot.surah === surahNumber;
-    // A surah opened from the list stays on its own page. Audio from another
-    // surah pulls the fixed 15-line reader only when this screen started it.
-    const hifzFollows = hifz16Line && hasAudioPosition && isFollowedSurah(snapshot.surah);
 
-    // Translation keeps the opened surah. Playing a different surah must not
-    // rewrite this route, or picking another item from the list snaps back.
-    if (!hifzFollows && !isMatchingSurah) {
-      if ((isTranslationMode || isTafsirMode) && hasAudioPosition) {
-        setCurrentlyPlaying({ surah: snapshot.surah, ayah: snapshot.ayah });
-        setShowAudioPlayer(true);
-        setIsPlaying(snapshot.isPlaying);
-        return;
+    // Any live TrackPlayer session keeps the dock — including translation→hifz
+    // handoffs where the followed-surah ref / mode flags briefly disagree.
+    if (hasAudioPosition) {
+      if (hifz16Line || isFollowedSurah(snapshot.surah)) {
+        followedPlaybackSurahRef.current = snapshot.surah;
       }
-      setIsPlaying(false);
-      setCurrentlyPlaying(null);
-      setShowAudioPlayer(false);
+      setCurrentlyPlaying((previous) => (
+        previous?.surah === snapshot.surah && previous.ayah === snapshot.ayah
+          ? previous
+          : { surah: snapshot.surah, ayah: snapshot.ayah }
+      ));
+      setShowAudioPlayer(true);
+      setIsPlaying(snapshot.isPlaying);
       return;
     }
 
-    setCurrentlyPlaying((previous) => (
-      previous?.surah === snapshot.surah && previous.ayah === snapshot.ayah
-        ? previous
-        : { surah: snapshot.surah, ayah: snapshot.ayah }
-    ));
-    setShowAudioPlayer(true);
-    setIsPlaying(snapshot.isPlaying);
-  }, [hifz16Line, isFollowedSurah, isTafsirMode, isTranslationMode, surahNumber]);
+    // Mushaf: never auto-dismiss here. Mode switches attach the dock, and
+    // onPlaybackEnd / the close button clear it. Snapshot clears were racing
+    // the translation→hifz handoff and hiding the compact player.
+    if (hifz16Line) {
+      return;
+    }
+    setIsPlaying(false);
+    setCurrentlyPlaying(null);
+    setShowAudioPlayer(false);
+  }, [hifz16Line, isFollowedSurah]);
 
   const handleTranslationPositionChange = useCallback((nextSurah: number, nextAyah: number) => {
     if (nextAyah <= 0) return;
@@ -660,13 +659,21 @@ export default function QuranReaderScreen() {
       && snapshot.scopeType != null
       && snapshot.surah > 0
       && snapshot.ayah > 0;
-    const audioFollowed = hasAudioPosition && isFollowedSurah(snapshot.surah);
-    if (audioFollowed) {
+    // Prefer the live snapshot; if playAyah has not flipped isActive yet, keep the
+    // on-screen player so switching translation → mushaf does not drop the dock.
+    const snapshotFollowed = hasAudioPosition && isFollowedSurah(snapshot.surah);
+    const uiFollowed = showAudioPlayer && currentlyPlaying != null;
+    if (snapshotFollowed || uiFollowed) {
+      if (uiFollowed && currentlyPlaying && !isFollowedSurah(currentlyPlaying.surah)) {
+        followedPlaybackSurahRef.current = currentlyPlaying.surah;
+      }
+      const surah = snapshotFollowed ? snapshot.surah : currentlyPlaying!.surah;
+      const ayah = snapshotFollowed ? snapshot.ayah : currentlyPlaying!.ayah;
       return {
-        surah: snapshot.surah,
-        ayah: snapshot.ayah,
+        surah,
+        ayah,
         audioFollowed: true,
-        isPlaying: snapshot.isPlaying,
+        isPlaying: snapshotFollowed ? snapshot.isPlaying : isPlaying,
       };
     }
     if (hifz16Line) {
@@ -692,11 +699,14 @@ export default function QuranReaderScreen() {
       isPlaying: false,
     };
   }, [
+    currentlyPlaying,
     hifz16Line,
     hifzVisibleAyah,
     hifzVisibleSurah,
     isFollowedSurah,
+    isPlaying,
     isTafsirMode,
+    showAudioPlayer,
     surahNumber,
     tafsirVisibleAyah,
     translationVisibleAyah,
@@ -764,22 +774,73 @@ export default function QuranReaderScreen() {
   const switchToHifz16 = useCallback(() => {
     if (hifz16Line) return;
     const target = resolveModeSwitchTarget();
-    setCurrentlyPlaying(target.audioFollowed ? { surah: target.surah, ayah: target.ayah } : null);
-    setIsPlaying(target.audioFollowed && target.isPlaying);
-    setShowAudioPlayer(target.audioFollowed);
-    const targetPage = findHifzPageForAyah(target.surah, target.ayah)
-      ?? getHifzSurahStartPage(target.surah);
+    const snapshot = audioManager.getPlaybackSnapshot();
+    const snapshotPlaying = snapshot.isActive
+      && snapshot.scopeType != null
+      && snapshot.surah > 0
+      && snapshot.ayah > 0;
+    const keepPlayer = target.audioFollowed
+      || (showAudioPlayer && currentlyPlaying != null)
+      || snapshotPlaying;
+    const playing = keepPlayer
+      ? {
+          surah: snapshotPlaying ? snapshot.surah : target.surah,
+          ayah: snapshotPlaying ? snapshot.ayah : target.ayah,
+        }
+      : null;
+    if (playing) {
+      followedPlaybackSurahRef.current = playing.surah;
+      // Compact dock height from the first hifz frame — do not keep the tall
+      // translation player measure or the mushaf bottom inset will be wrong.
+      setPlayerHeight(QURAN_COMPACT_PLAYER_HEIGHT + insets.bottom);
+    }
+    setCurrentlyPlaying(playing);
+    setIsPlaying(Boolean(
+      keepPlayer && (snapshotPlaying ? snapshot.isPlaying : (target.isPlaying || isPlaying)),
+    ));
+    setShowAudioPlayer(Boolean(keepPlayer));
+    const targetPage = findHifzPageForAyah(
+      playing?.surah ?? target.surah,
+      playing?.ayah ?? target.ayah,
+    ) ?? getHifzSurahStartPage(playing?.surah ?? target.surah);
     // Set the page before flipping the view so Hifz16 never mounts on a stale
     // URL hifzPage (index 0 used to be mushaf page 548).
     setForcedScrollTarget(null);
-    setForcedHifz({ page: targetPage, surah: target.surah, ayah: target.ayah });
+    setForcedHifz({
+      page: targetPage,
+      surah: playing?.surah ?? target.surah,
+      ayah: playing?.ayah ?? target.ayah,
+    });
     setQuranReadingMode('hifz15');
     router.setParams({
-      surah: String(target.surah),
-      ayah: String(target.ayah),
+      surah: String(playing?.surah ?? target.surah),
+      ayah: String(playing?.ayah ?? target.ayah),
       hifzPage: String(targetPage),
     });
-  }, [hifz16Line, resolveModeSwitchTarget, router, setQuranReadingMode]);
+  }, [
+    currentlyPlaying,
+    hifz16Line,
+    insets.bottom,
+    isPlaying,
+    resolveModeSwitchTarget,
+    router,
+    setQuranReadingMode,
+    showAudioPlayer,
+  ]);
+
+  // After landing on mushaf, re-attach the compact dock from TrackPlayer if
+  // a translation→hifz switch dropped local UI state while audio kept going.
+  useEffect(() => {
+    if (!hifz16Line) return;
+    const snapshot = audioManager.getPlaybackSnapshot();
+    if (!snapshot.isActive || snapshot.scopeType == null || snapshot.surah <= 0 || snapshot.ayah <= 0) {
+      return;
+    }
+    followedPlaybackSurahRef.current = snapshot.surah;
+    setCurrentlyPlaying({ surah: snapshot.surah, ayah: snapshot.ayah });
+    setShowAudioPlayer(true);
+    setIsPlaying(snapshot.isPlaying);
+  }, [hifz16Line]);
 
   const surahName = hifz16Line && hifzOnDedication
     ? t('quran.hifz.dedicationTitle')
@@ -792,6 +853,11 @@ export default function QuranReaderScreen() {
           : `سوره ${toArabicNumerals(headerSurahNumber)}`;
 
   const contentPaddingTop = insets.top + SURAH_TOP_BAR_HEIGHT + Spacing.sm;
+  // Mushaf keeps one fixed bottom band for page chrome or the compact player —
+  // never both stacked — so the 15-line board does not shrink when audio starts.
+  // Any active ayah keeps the dock visible; mode switches must not drop it just
+  // because showAudioPlayer flickered false while currentlyPlaying stayed set.
+  const audioDockVisible = currentlyPlaying != null;
   const contentPaddingBottom = hifz16Line
     ? insets.bottom + QURAN_COMPACT_PLAYER_HEIGHT
     : showAudioPlayer
@@ -959,19 +1025,22 @@ export default function QuranReaderScreen() {
       </View>
 
       {hifz16Line ? (
-        <Hifz15View
-          key={`hifz16-${forcedHifz?.surah ?? surahNumber}-${forcedHifz?.ayah ?? initialAyah}-${forcedHifz?.page ?? requestedHifzPage ?? 'ayah'}`}
-          surahNumber={forcedHifz?.surah ?? surahNumber}
-          initialAyah={forcedHifz?.ayah ?? initialAyah}
-          initialPage={forcedHifz?.page ?? requestedHifzPage}
-          contentPaddingTop={contentPaddingTop}
-          contentPaddingBottom={contentPaddingBottom}
-          activePlayingSurah={currentlyPlaying?.surah ?? null}
-          activePlayingAyah={currentlyPlaying?.ayah ?? null}
-          onPlayAyah={handleHifzPlayAyah}
-          onVisiblePositionChange={onHifzVisiblePosition}
-          onSettingsPress={() => setSettingsOpen(true)}
-        />
+        <View style={{ flex: 1 }}>
+          <Hifz15View
+            key={`hifz16-${forcedHifz?.surah ?? surahNumber}-${forcedHifz?.ayah ?? initialAyah}-${forcedHifz?.page ?? requestedHifzPage ?? 'ayah'}`}
+            surahNumber={forcedHifz?.surah ?? surahNumber}
+            initialAyah={forcedHifz?.ayah ?? initialAyah}
+            initialPage={forcedHifz?.page ?? requestedHifzPage}
+            contentPaddingTop={contentPaddingTop}
+            contentPaddingBottom={contentPaddingBottom}
+            chromeSuppressed={audioDockVisible}
+            activePlayingSurah={isPlaying ? (currentlyPlaying?.surah ?? null) : null}
+            activePlayingAyah={isPlaying ? (currentlyPlaying?.ayah ?? null) : null}
+            onPlayAyah={handleHifzPlayAyah}
+            onVisiblePositionChange={onHifzVisiblePosition}
+            onSettingsPress={() => setSettingsOpen(true)}
+          />
+        </View>
       ) : isTafsirMode ? (
         <TafsirView
           key={`tafsir-${scrollSurahNumber}-${scrollInitialAyah}-${normalizedJumpToken ?? 'default'}`}
@@ -1007,7 +1076,7 @@ export default function QuranReaderScreen() {
         />
       )}
 
-      {showAudioPlayer && currentlyPlaying && (
+      {currentlyPlaying ? (
         <AudioPlayer
           surahNumber={currentlyPlaying.surah}
           ayahNumber={currentlyPlaying.ayah}
@@ -1015,7 +1084,7 @@ export default function QuranReaderScreen() {
           scopeType="surah"
           scopeStartAyah={1}
           scopeEndAyah={getSurahName(currentlyPlaying.surah)?.ayahCount ?? surah?.ayahs.length ?? 1}
-          isVisible={showAudioPlayer}
+          isVisible
           compact={hifz16Line}
           readerTokens={readerTokens}
           isPlaying={isPlaying}
@@ -1026,7 +1095,7 @@ export default function QuranReaderScreen() {
           onStop={handleStop}
           onClose={handleAudioClose}
         />
-      )}
+      ) : null}
 
       <QuranDownloadCard
         visible={showDownloadSheet && !downloadDisabled}

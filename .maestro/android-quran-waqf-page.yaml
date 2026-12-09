@@ -1,0 +1,155 @@
+appId: com.afghandev.ebadat
+---
+# Focused Android QA: mushaf page turns + translation/tafsir waqf slots + mode tabs.
+- launchApp:
+    clearState: false
+- waitForAnimationToEnd:
+    timeout: 15000
+- runFlow:
+    when:
+      visible:
+        text: "Open debugger to view warnings."
+    commands:
+      - tapOn:
+          point: "7%, 94%"
+- extendedWaitUntil:
+    notVisible:
+      id: spiritual-splash-overlay
+    timeout: 60000
+- extendedWaitUntil:
+    visible:
+      id: ios-home-dashboard-ready
+    timeout: 45000
+- runFlow:
+    when:
+      visible:
+        text: "Open debugger to view warnings."
+    commands:
+      - tapOn:
+          point: "7%, 94%"
+- openLink: "ebadat://quran/2?hifzPage=3&mode=hifz15"
+- waitForAnimationToEnd:
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: quran-reader-ready
+    timeout: 45000
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn:
+    id: quran-audio-close
+    optional: true
+- runFlow:
+    when:
+      visible:
+        text: "Open debugger to view warnings."
+    commands:
+      - tapOn:
+          point: "7%, 94%"
+# Mode tab order: قرآنکریم | ترجمه | تفسیر
+- assertVisible:
+    id: quran-reader-hifz16
+- assertVisible:
+    id: quran-reader-translation
+- assertVisible:
+    id: quran-reader-tafsir
+- tapOn:
+    id: quran-reader-hifz16
+- extendedWaitUntil:
+    visible:
+      id: hifz16-page-meta
+    timeout: 20000
+- takeScreenshot: android-waqf-hifz-before-turn
+- tapOn:
+    id: hifz16-next-page
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible:
+    id: hifz16-page-meta
+- takeScreenshot: android-waqf-hifz-after-next
+- tapOn:
+    id: hifz16-previous-page
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible:
+    id: hifz16-page-meta
+- takeScreenshot: android-waqf-hifz-after-prev
+# Swipe turn (physical right opens next mushaf page)
+- swipe:
+    start: "28%, 55%"
+    end: "78%, 55%"
+    duration: 350
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible:
+    id: hifz16-page-meta
+- takeScreenshot: android-waqf-hifz-after-swipe
+# Translation: ayah with waqf marks
+- tapOn:
+    id: quran-reader-translation
+- waitForAnimationToEnd:
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: quran-translation-reader
+    timeout: 15000
+- openLink: "ebadat://quran/2?ayah=2&mode=translation"
+- waitForAnimationToEnd:
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: quran-ayah-row-2-2
+    timeout: 20000
+- assertVisible:
+    id: quran-reader-translation
+- takeScreenshot: android-waqf-translation-ayah-2
+- openLink: "ebadat://quran/2?ayah=5&mode=translation"
+- waitForAnimationToEnd:
+    timeout: 8000
+- extendedWaitUntil:
+    visible:
+      id: quran-ayah-row-2-5
+    timeout: 20000
+- takeScreenshot: android-waqf-translation-ayah-5
+# Tafsir for same ayah
+- tapOn:
+    id: quran-reader-tafsir
+- waitForAnimationToEnd:
+    timeout: 10000
+- openLink: "ebadat://quran/2?ayah=5&mode=tafsir"
+- waitForAnimationToEnd:
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: quran-reader-ready
+    timeout: 20000
+- assertVisible:
+    id: quran-reader-tafsir
+- takeScreenshot: android-waqf-tafsir-ayah-5
+# Settings open/close must not trap the tab
+- tapOn:
+    id: quran-reader-settings
+- extendedWaitUntil:
+    visible:
+      id: quran-reader-settings-sheet
+    timeout: 10000
+- tapOn:
+    id: quran-reader-settings-done
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible:
+    id: quran-reader-ready
+- takeScreenshot: android-waqf-settings-ok
+- tapOn:
+    id: quran-reader-translation
+- waitForAnimationToEnd:
+    timeout: 5000
+- assertVisible:
+    id: quran-translation-reader
+- tapOn:
+    id: quran-reader-hifz16
+- waitForAnimationToEnd:
+    timeout: 5000
+- assertVisible:
+    id: hifz16-page-meta
+- takeScreenshot: android-waqf-mode-tabs-ok

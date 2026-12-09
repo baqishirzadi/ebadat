@@ -1,7 +1,9 @@
 /**
  * Translation-mode Arabic. Pause signs sit above the words in a narrow slot.
  * On iOS the small-high codepoints draw as a blank gap, so the slot uses
- * plain letters. The ayah ornament stays a separate run (never Indopak digits).
+ * plain letters. Android cannot nest View inside Text, so it wraps words in a
+ * flex row with the same plain-letter slots. The ayah ornament stays a
+ * separate run (never Indopak digits).
  */
 
 import React from 'react';
@@ -22,10 +24,11 @@ const PAUSE_LIFT: Record<QuranFontFamily, number> = {
 };
 
 /**
- * iOS draws the small-high pause codepoints as a wide blank. Plain letters
- * in the same Quran face stay visible and have a normal advance.
+ * iOS (and Android translation/tafsir) draw the small-high pause codepoints as
+ * a wide blank. Plain letters in the same Quran face stay visible and have a
+ * normal advance.
  */
-const IOS_PAUSE_LABEL: Record<number, string> = {
+const PLAIN_PAUSE_LABEL: Record<number, string> = {
   0x06d6: 'صلى',
   0x06d7: 'قلى',
   0x06d8: 'م',
@@ -34,13 +37,14 @@ const IOS_PAUSE_LABEL: Record<number, string> = {
   0x06db: '...',
   0x06dc: 'س',
   0x0615: 'ط',
+  0x0614: 'ط',
 };
 
-function iosPauseLabel(marks: string): string {
+function plainPauseLabel(marks: string): string {
   const labels: string[] = [];
   for (const glyph of marks) {
     const code = glyph.codePointAt(0);
-    const label = code == null ? undefined : IOS_PAUSE_LABEL[code];
+    const label = code == null ? undefined : PLAIN_PAUSE_LABEL[code];
     if (label) labels.push(label);
   }
   return labels.join('\u2009');
@@ -78,6 +82,43 @@ export function ayahEndMarker(_font: QuranFontFamily, ayahNumber: number): strin
   return toArabicNumerals(ayahNumber);
 }
 
+type PauseSlotMetrics = {
+  label: string;
+  slot: number;
+  labelWidth: number;
+  left: number;
+  top: number;
+  signSize: number;
+  signLine: number;
+  boxHeight: number;
+};
+
+function pauseSlotMetrics(
+  marks: string,
+  fontSize: number,
+  lineHeight: number,
+): PauseSlotMetrics | null {
+  const label = plainPauseLabel(marks);
+  if (!label) return null;
+  const units = Math.max(1, Array.from(label).filter((ch) => ch !== '\u2009').length);
+  // Wide signs (صلى، قلى) stay inside their own slot so they cannot cover the next letter.
+  const wide = units >= 3;
+  const signSize = Math.max(8, Math.round(fontSize * (wide ? 0.28 : units === 2 ? 0.3 : 0.34)));
+  const labelWidth = Math.ceil(signSize * units * (wide ? 0.78 : 0.9));
+  const pad = Math.max(1, Math.round(fontSize * 0.04));
+  const slot = wide || units === 2
+    ? labelWidth + pad * 2
+    : Math.max(labelWidth + pad, Math.round(fontSize * 0.36));
+  const left = Math.round((slot - labelWidth) / 2);
+  // Indopak's lam stem in «صلى» needs ~2.05em; other pause labels keep 1.15.
+  const isSalla = label === 'صلى';
+  const signLine = Math.round(signSize * (isSalla ? 2.05 : 1.15));
+  const boxHeight = Math.min(Math.round(fontSize * 1.55), Math.max(signLine + 2, Math.round(lineHeight * 0.9)));
+  // Nudge «صلى» down a few px so the lam tip stays inside the parent headroom.
+  const top = isSalla ? Math.max(0, Math.round((boxHeight - signLine) * 0.35)) : 0;
+  return { label, slot, labelWidth, left, top, signSize, signLine, boxHeight };
+}
+
 function PauseMarks({
   marks,
   fontSize,
@@ -100,30 +141,14 @@ function PauseMarks({
   const gap = 1;
   const budget = fontSize * 0.9;
   const markSize = Math.max(8, Math.min(fontSize * 0.46, (budget - gap * (count - 1)) / count));
-  if (Platform.OS === 'ios') {
-    const label = iosPauseLabel(marks);
-    if (!label) return null;
-    const units = Math.max(1, Array.from(label).filter((ch) => ch !== '\u2009').length);
-    // Wide signs (صلى، قلى) stay inside their own slot so they cannot cover the next letter.
-    const wide = units >= 3;
-    const signSize = Math.max(8, Math.round(fontSize * (wide ? 0.28 : units === 2 ? 0.3 : 0.34)));
-    const labelWidth = Math.ceil(signSize * units * (wide ? 0.78 : 0.9));
-    const pad = Math.max(1, Math.round(fontSize * 0.04));
-    const slot = wide || units === 2
-      ? labelWidth + pad * 2
-      : Math.max(labelWidth + pad, Math.round(fontSize * 0.36));
-    const left = Math.round((slot - labelWidth) / 2);
-    // Indopak's lam stem in «صلى» needs ~2.05em; other pause labels keep 1.15.
-    const isSalla = label === 'صلى';
-    const signLine = Math.round(signSize * (isSalla ? 2.05 : 1.15));
-    const boxHeight = Math.min(Math.round(fontSize * 1.55), Math.max(signLine + 2, Math.round(lineHeight * 0.9)));
-    // Nudge «صلى» down a few px so the lam tip stays inside the parent headroom.
-    const top = isSalla ? Math.max(0, Math.round((boxHeight - signLine) * 0.35)) : 0;
+  if (Platform.OS === 'ios' || Platform.OS === 'android') {
+    const metrics = pauseSlotMetrics(marks, fontSize, lineHeight);
+    if (!metrics) return null;
     return (
       <View
         style={{
-          width: slot,
-          height: boxHeight,
+          width: metrics.slot,
+          height: metrics.boxHeight,
           overflow: 'visible',
           direction: 'ltr',
         }}
@@ -134,18 +159,18 @@ function PauseMarks({
           ellipsizeMode="clip"
           style={{
             position: 'absolute',
-            top,
-            left,
-            width: labelWidth,
+            top: metrics.top,
+            left: metrics.left,
+            width: metrics.labelWidth,
             fontFamily,
             color,
-            fontSize: signSize,
-            lineHeight: signLine,
+            fontSize: metrics.signSize,
+            lineHeight: metrics.signLine,
             textAlign: 'center',
             writingDirection: 'rtl',
           }}
         >
-          {label}
+          {metrics.label}
         </Text>
       </View>
     );
@@ -180,6 +205,207 @@ function PauseMarks({
   );
 }
 
+type AndroidToken =
+  | { kind: 'text'; text: string; key: string }
+  | { kind: 'pause'; marks: string; key: string }
+  | { kind: 'group'; key: string; items: Array<{ kind: 'text'; text: string; key: string } | { kind: 'pause'; marks: string; key: string }> };
+
+/**
+ * Android cannot nest View-in-Text. Build wrap tokens: standalone words, pause
+ * slots, and unbreakable groups for mid-word pauses (e.g. يبصط).
+ */
+function androidLayoutTokens(pieces: MushafPiece[]): AndroidToken[] {
+  const tokens: AndroidToken[] = [];
+  let index = 0;
+  while (index < pieces.length) {
+    const piece = pieces[index];
+    if (piece.kind === 'pause') {
+      if (pauseInsideWord(pieces, index)) {
+        const next = pieces[index + 1];
+        const last = tokens[tokens.length - 1];
+        if (last?.kind === 'text' && next?.kind === 'text') {
+          // Keep only the glued prefix of the next run inside the group.
+          const glued = next.text.match(/^\S+/u)?.[0] ?? '';
+          const rest = next.text.slice(glued.length);
+          tokens.pop();
+          tokens.push({
+            kind: 'group',
+            key: `g-${index}`,
+            items: [
+              { kind: 'text', text: last.text, key: last.key },
+              { kind: 'pause', marks: piece.marks, key: `p-${index}` },
+              ...(glued
+                ? [{ kind: 'text' as const, text: glued, key: `t-${index + 1}-glue` }]
+                : []),
+            ],
+          });
+          if (rest) {
+            const parts = rest.split(/(\s+)/u);
+            for (let partIndex = 0; partIndex < parts.length; partIndex += 1) {
+              const part = parts[partIndex];
+              if (!part) continue;
+              tokens.push({ kind: 'text', text: part, key: `t-${index + 1}-${partIndex}` });
+            }
+          }
+          index += 2;
+          continue;
+        }
+      }
+      tokens.push({ kind: 'pause', marks: piece.marks, key: `p-${index}` });
+      index += 1;
+      continue;
+    }
+
+    const parts = piece.text.split(/(\s+)/u);
+    for (let partIndex = 0; partIndex < parts.length; partIndex += 1) {
+      const part = parts[partIndex];
+      if (!part) continue;
+      tokens.push({ kind: 'text', text: part, key: `t-${index}-${partIndex}` });
+    }
+    index += 1;
+  }
+  return tokens;
+}
+
+function AndroidPauseWord({
+  marks,
+  fontSize,
+  lineHeight,
+  color,
+  fontFamily,
+}: {
+  marks: string;
+  fontSize: number;
+  lineHeight: number;
+  color: string;
+  fontFamily: string;
+}) {
+  const metrics = pauseSlotMetrics(marks, fontSize, lineHeight);
+  if (!metrics) return null;
+  // Bottom-align the slot with the letter line so the label sits in the headroom.
+  return (
+    <View
+      style={{
+        width: metrics.slot,
+        height: lineHeight,
+        justifyContent: 'flex-end',
+        overflow: 'visible',
+        direction: 'ltr',
+      }}
+    >
+      <View
+        style={{
+          width: metrics.slot,
+          height: metrics.boxHeight,
+          overflow: 'visible',
+        }}
+      >
+        <Text
+          allowFontScaling={false}
+          numberOfLines={1}
+          ellipsizeMode="clip"
+          style={{
+            position: 'absolute',
+            top: metrics.top,
+            left: metrics.left,
+            width: metrics.labelWidth,
+            fontFamily,
+            color,
+            fontSize: metrics.signSize,
+            lineHeight: metrics.signLine,
+            textAlign: 'center',
+            writingDirection: 'rtl',
+            includeFontPadding: false,
+          }}
+        >
+          {metrics.label}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+function AndroidAyahBody({
+  pieces,
+  fontFamily,
+  fontSize,
+  lineHeight,
+  color,
+  headroom,
+}: {
+  pieces: MushafPiece[];
+  fontFamily: string;
+  fontSize: number;
+  lineHeight: number;
+  color: string;
+  headroom: number;
+}) {
+  const tokens = androidLayoutTokens(pieces);
+  const textStyle: TextStyle = {
+    fontFamily,
+    color,
+    fontSize,
+    lineHeight,
+    includeFontPadding: false,
+    textAlign: 'center',
+    writingDirection: 'rtl',
+  };
+
+  const renderPause = (marks: string, key: string) => (
+    <AndroidPauseWord
+      key={key}
+      marks={marks}
+      fontSize={fontSize}
+      lineHeight={lineHeight}
+      color={color}
+      fontFamily={fontFamily}
+    />
+  );
+
+  const renderText = (value: string, key: string) => (
+    <Text key={key} allowFontScaling={false} style={textStyle}>
+      {value}
+    </Text>
+  );
+
+  return (
+    <View
+      style={{
+        width: '100%',
+        alignSelf: 'stretch',
+        direction: 'ltr',
+        flexDirection: 'row-reverse',
+        flexWrap: 'wrap',
+        justifyContent: 'center',
+        alignItems: 'flex-end',
+        paddingTop: headroom,
+        paddingBottom: Math.round(fontSize * 0.15),
+      }}
+    >
+      {tokens.map((token) => {
+        if (token.kind === 'text') return renderText(token.text, token.key);
+        if (token.kind === 'pause') return renderPause(token.marks, token.key);
+        return (
+          <View
+            key={token.key}
+            style={{
+              flexDirection: 'row-reverse',
+              alignItems: 'flex-end',
+              flexWrap: 'nowrap',
+            }}
+          >
+            {token.items.map((item) =>
+              item.kind === 'text'
+                ? renderText(item.text, item.key)
+                : renderPause(item.marks, item.key),
+            )}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
 export function QuranAyahArabic({
   text,
   marker,
@@ -208,9 +434,10 @@ export function QuranAyahArabic({
 }) {
   const cleanedText = stripEmbeddedAyahMarkers(text);
   const rawPieces = splitPausePieces(cleanedText);
-  const pieces = Platform.OS === 'ios' ? tightenPauseGaps(rawPieces) : rawPieces;
+  const usePlainPauseSlots = Platform.OS === 'ios' || Platform.OS === 'android';
+  const pieces = usePlainPauseSlots ? tightenPauseGaps(rawPieces) : rawPieces;
   const lift = PAUSE_LIFT[fontKey] ?? PAUSE_LIFT.indopak;
-  const iosHeadroom = Platform.OS === 'ios' ? Math.round(fontSize * 0.18) : 0;
+  const headroom = usePlainPauseSlots ? Math.round(fontSize * 0.18) : 0;
 
   const digitsFromText = (() => {
     EMBEDDED_AYAH_MARKER_RE.lastIndex = 0;
@@ -231,7 +458,7 @@ export function QuranAyahArabic({
     color,
     fontSize,
     lineHeight,
-    paddingTop: iosHeadroom,
+    paddingTop: headroom,
     paddingBottom: Math.round(fontSize * 0.15),
   };
 
@@ -239,30 +466,41 @@ export function QuranAyahArabic({
   // Sit it under the ayah on the reading-end side (visual left).
   return (
     <View style={{ width: '100%', alignSelf: 'stretch' }}>
-      <QuranText
-        allowFontScaling={false}
-        textBreakStrategy="simple"
-        lineBreakStrategyIOS="none"
-        style={textStyle}
-      >
-        {pieces.map((piece, index) =>
-          piece.kind === 'text' ? (
-            <Text key={`t-${index}`}>{piece.text}</Text>
-          ) : (
-            <PauseMarks
-              key={`p-${index}`}
-              marks={piece.marks}
-              fontSize={fontSize}
-              lineHeight={lineHeight}
-              color={color}
-              fontFamily={fontFamily}
-              fontKey={fontKey}
-              lift={lift}
-              inWord={pauseInsideWord(rawPieces, index)}
-            />
-          ),
-        )}
-      </QuranText>
+      {Platform.OS === 'android' ? (
+        <AndroidAyahBody
+          pieces={pieces}
+          fontFamily={fontFamily}
+          fontSize={fontSize}
+          lineHeight={lineHeight}
+          color={color}
+          headroom={headroom}
+        />
+      ) : (
+        <QuranText
+          allowFontScaling={false}
+          textBreakStrategy="simple"
+          lineBreakStrategyIOS="none"
+          style={textStyle}
+        >
+          {pieces.map((piece, index) =>
+            piece.kind === 'text' ? (
+              <Text key={`t-${index}`}>{piece.text}</Text>
+            ) : (
+              <PauseMarks
+                key={`p-${index}`}
+                marks={piece.marks}
+                fontSize={fontSize}
+                lineHeight={lineHeight}
+                color={color}
+                fontFamily={fontFamily}
+                fontKey={fontKey}
+                lift={lift}
+                inWord={pauseInsideWord(rawPieces, index)}
+              />
+            ),
+          )}
+        </QuranText>
+      )}
       {digits ? (
         <View
           style={{
