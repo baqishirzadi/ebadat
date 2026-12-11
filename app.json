@@ -133,7 +133,6 @@
       ],
       "./plugins/withSplashScreenBackground",
       "./plugins/withPrayerWidget",
-      "./plugins/withAndroidQiblaHeading",
       [
         "react-native-android-widget",
         {

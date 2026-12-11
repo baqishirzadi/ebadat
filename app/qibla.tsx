@@ -72,8 +72,13 @@ export default function QiblaScreen() {
     showCalibration,
     sensorStatus,
     isDegraded,
+    magneticInterference,
     isLocationPermissionDenied,
-  } = useQiblaHeading(qiblaDirection, compassActive);
+  } = useQiblaHeading(qiblaDirection, compassActive, {
+    latitude: bearingLocation.latitude,
+    longitude: bearingLocation.longitude,
+    altitude: bearingLocation.altitude ?? 0,
+  });
 
   const hasLiveCompass = sensorStatus !== 'unavailable' && sensorStatus !== 'loading';
   const isSensorWarming = sensorStatus === 'loading';
@@ -207,25 +212,29 @@ export default function QiblaScreen() {
 
   const statusColor = isAligned
     ? '#22C55E'
-    : sensorStatus === 'calibrating' || isDegraded
+    : sensorStatus === 'calibrating' || isDegraded || magneticInterference
       ? '#D97706'
       : theme.tint;
   const statusForeground = statusColor === theme.tint ? theme.onTint : '#fff';
 
   const statusText = !hasLiveCompass
     ? t('qibla.status.cityOnly')
-    : sensorStatus === 'calibrating'
-      ? t('qibla.status.calibrating')
-      : isDegraded
-        ? t('qibla.status.degraded')
-        : isAligned
-          ? t('qibla.status.aligned')
-          : t('qibla.status.rotate');
+    : magneticInterference
+      ? t('qibla.status.interference')
+      : sensorStatus === 'calibrating'
+        ? t('qibla.status.calibrating')
+        : isDegraded
+          ? t('qibla.status.degraded')
+          : isAligned
+            ? t('qibla.status.aligned')
+            : t('qibla.status.rotate');
 
   const hintText =
-    showCalibration || sensorStatus === 'calibrating'
-      ? t('qibla.hint.calibrate')
-      : t('qibla.hint.city');
+    magneticInterference
+      ? t('qibla.hint.interference')
+      : showCalibration || sensorStatus === 'calibrating'
+        ? t('qibla.hint.calibrate')
+        : t('qibla.hint.city');
 
   const header = (
     <RtlView style={[styles.header, { backgroundColor: theme.surahHeader, paddingTop: insets.top + Spacing.xs }]}>
@@ -368,7 +377,6 @@ export default function QiblaScreen() {
       <View testID="qibla-compass-status" style={styles.compassContainer}>
         <QiblaDial
           size={COMPASS_SIZE}
-          heading={heading}
           headingRotation={headingRotation}
           qiblaBearing={qiblaDirection}
         />
@@ -384,7 +392,15 @@ export default function QiblaScreen() {
 
       <RtlView style={[styles.statusContainer, { backgroundColor: statusColor }]}>
         <MaterialIcons
-          name={isAligned ? 'check-circle' : sensorStatus === 'calibrating' ? 'sync' : 'explore'}
+          name={
+            isAligned
+              ? 'check-circle'
+              : magneticInterference
+                ? 'warning'
+                : sensorStatus === 'calibrating'
+                  ? 'sync'
+                  : 'explore'
+          }
           size={24}
           color={statusForeground}
         />

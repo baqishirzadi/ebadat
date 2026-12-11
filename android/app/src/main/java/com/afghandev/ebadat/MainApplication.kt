@@ -44,6 +44,7 @@ class MainApplication : Application(), ReactApplication {
               // Packages that cannot be autolinked yet can be added manually here, for example:
               add(ExactAlarmPackage())
               add(Hifz15Package())
+              add(QiblaHeadingPackage())
             }
 
           override fun getJSMainModuleName(): String = ".expo/.virtual-metro-entry"

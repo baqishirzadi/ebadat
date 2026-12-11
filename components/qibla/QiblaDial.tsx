@@ -9,7 +9,6 @@ const KAABA_SOURCE = require('@/assets/images/kaaba-marker.png');
 
 interface QiblaDialProps {
   size: number;
-  heading: number;
   headingRotation: Animated.SharedValue<number>;
   qiblaBearing: number;
 }
@@ -27,20 +26,20 @@ const CARDINALS_PASHTO = [
   { label: 'ل', angle: 270, color: undefined },
 ];
 
-export const QiblaDial = memo(function QiblaDial({ size, heading, headingRotation, qiblaBearing }: QiblaDialProps) {
+export const QiblaDial = memo(function QiblaDial({ size, headingRotation, qiblaBearing }: QiblaDialProps) {
   const { theme, state } = useApp();
   const cardinals = state.preferences.appLanguage === 'pashto' ? CARDINALS_PASHTO : CARDINALS_DARI;
   const radius = size / 2 - 10;
   const center = size / 2;
   const kaabaRadius = radius - 26;
+  const kaabaBox = 30;
 
-  // Position of the Kaaba marker RELATIVE to the fixed top pointer.
-  // Rendered in SVG coordinate space, which is immune to RTL mirroring.
-  const relativeBearing = qiblaBearing - heading;
-  const kaabaAngleRad = (relativeBearing * Math.PI) / 180;
+  // Kaaba sits on the rotating rose at absolute bearing from north.
+  // Rose rotates by -heading, so relative to the fixed top pointer the marker
+  // appears at qiblaBearing - heading — always in sync with the cardinals.
+  const kaabaAngleRad = (qiblaBearing * Math.PI) / 180;
   const kaabaX = center + kaabaRadius * Math.sin(kaabaAngleRad);
   const kaabaY = center - kaabaRadius * Math.cos(kaabaAngleRad);
-  const kaabaBox = 30;
 
   const dialStyle = useAnimatedStyle(() => ({
     transform: [{ rotate: `${headingRotation.value}deg` }],
@@ -75,7 +74,7 @@ export const QiblaDial = memo(function QiblaDial({ size, heading, headingRotatio
         </Svg>
       </View>
 
-      {/* Rotating dial: circle, ticks, cardinal letters */}
+      {/* Rotating dial: circle, ticks, cardinals, and Kaaba — one transform clock */}
       <Animated.View style={[StyleSheet.absoluteFill, dialStyle]}>
         <Svg width={size} height={size}>
           <Circle cx={center} cy={center} r={radius} stroke={theme.cardBorder} strokeWidth={3} fill={theme.card} />
@@ -96,28 +95,24 @@ export const QiblaDial = memo(function QiblaDial({ size, heading, headingRotatio
               </SvgText>
             );
           })}
+          <Circle
+            cx={kaabaX}
+            cy={kaabaY}
+            r={kaabaBox / 2 + 5}
+            fill={theme.background}
+            stroke={theme.tint}
+            strokeWidth={2}
+          />
+          <SvgImage
+            href={KAABA_SOURCE}
+            x={kaabaX - kaabaBox / 2}
+            y={kaabaY - kaabaBox / 2}
+            width={kaabaBox}
+            height={kaabaBox}
+            preserveAspectRatio="xMidYMid meet"
+          />
         </Svg>
       </Animated.View>
-
-      {/* Static Kaaba marker layer (SVG space => never mirrored by RTL) */}
-      <Svg width={size} height={size} style={StyleSheet.absoluteFill} pointerEvents="none">
-        <Circle
-          cx={kaabaX}
-          cy={kaabaY}
-          r={kaabaBox / 2 + 5}
-          fill={theme.background}
-          stroke={theme.tint}
-          strokeWidth={2}
-        />
-        <SvgImage
-          href={KAABA_SOURCE}
-          x={kaabaX - kaabaBox / 2}
-          y={kaabaY - kaabaBox / 2}
-          width={kaabaBox}
-          height={kaabaBox}
-          preserveAspectRatio="xMidYMid meet"
-        />
-      </Svg>
 
       <View style={[styles.hub, { backgroundColor: theme.background, borderColor: theme.cardBorder }]}>
         <View style={[styles.hubDot, { backgroundColor: theme.tint }]} />

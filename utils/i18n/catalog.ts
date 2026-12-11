@@ -156,6 +156,13 @@ export const UI_MESSAGES = {
     turkish: 'Manyetik algılayıcı zayıf. Daha iyi doğruluk için telefonu düz tutun.',
     arabic: 'المستشعر المغناطيسي ضعيف؛ أمسك الهاتف مستوياً لمزيد من الدقة.',
   },
+  'qibla.status.interference': {
+    dari: 'تداخل مغناطیسی — از فلز و آهن‌ربا دور شوید',
+    pashto: 'مقناطیسي خنډ — له فلز او مقناطیسه لرې شئ',
+    english: 'Magnetic interference — move away from metal and magnets',
+    turkish: 'Manyetik girişim — metal ve mıknatıslardan uzaklaşın',
+    arabic: 'تداخل مغناطيسي — ابتعد عن المعدن والمغناطيس',
+  },
   'qibla.status.aligned': {
     dari: 'جهت قبله صحیح است — کعبه در بالا',
     pashto: 'د قبلې لوری سم دی — کعبه پورته ده',
@@ -176,6 +183,13 @@ export const UI_MESSAGES = {
     english: 'If the compass is inaccurate, move the device in a figure-8 motion',
     turkish: 'Pusula hatalıysa cihazı 8 çizer gibi hareket ettirin',
     arabic: 'إذا لم تكن البوصلة دقيقة، حرّك الجهاز على هيئة رقم 8',
+  },
+  'qibla.hint.interference': {
+    dari: 'بلندگو، قاب مغناطیسی یا فلز نزدیک گوشی میدان را منحرف می‌کند؛ چند قدم دور شوید.',
+    pashto: 'سپیکر، مقناطیسي پوښ یا نږدې فلز میدان کږوي؛ یو څو ګامونه لرې شئ.',
+    english: 'Speakers, magnetic cases, or nearby metal bend the field — step a few paces away.',
+    turkish: 'Hoparlör, manyetik kılıf veya yakındaki metal alanı saptırır — birkaç adım uzaklaşın.',
+    arabic: 'مكبرات الصوت أو الأغطية المغناطيسية أو المعدن القريب تحرّف المجال — ابتعد بضع خطوات.',
   },
   'qibla.hint.city': {
     dari: 'همان شهر اذان برای جهت قبله استفاده می‌شود',
