@@ -104,6 +104,21 @@ const GREGORIAN_MONTH_TR: Record<string, string> = {
   DEC: 'Aralık',
 };
 
+const GREGORIAN_MONTH_AR: Record<string, string> = {
+  JAN: 'يناير',
+  FEB: 'فبراير',
+  MAR: 'مارس',
+  APR: 'أبريل',
+  MAY: 'مايو',
+  JUN: 'يونيو',
+  JUL: 'يوليو',
+  AUG: 'أغسطس',
+  SEP: 'سبتمبر',
+  OCT: 'أكتوبر',
+  NOV: 'نوفمبر',
+  DEC: 'ديسمبر',
+};
+
 const HIJRI_MONTH_SHORT_EN: Record<string, string> = {
   'Rabi al-Awwal': 'Rabi I',
   'Rabi al-Thani': 'Rabi II',
@@ -146,17 +161,27 @@ function widgetPrayerClock(
 
 function gregorianCell(gregorianDisplay: string, language: string): string {
   const parts = gregorianDisplay.trim().split(/\s+/).filter(Boolean);
-  if (parts.length < 2) return toLatinNumeralsString(gregorianDisplay.trim());
-  const day = toLatinNumeralsString(parts[0]);
+  if (parts.length < 2) {
+    return language === 'english' || language === 'turkish'
+      ? toLatinNumeralsString(gregorianDisplay.trim())
+      : toArabicNumeralsString(toLatinNumeralsString(gregorianDisplay.trim()));
+  }
   const monthKey = toLatinNumeralsString(parts[1]).toUpperCase();
-  const month = language === 'turkish' ? GREGORIAN_MONTH_TR[monthKey] || monthKey : monthKey;
+  const month = language === 'turkish'
+    ? GREGORIAN_MONTH_TR[monthKey] || monthKey
+    : language === 'arabic'
+      ? GREGORIAN_MONTH_AR[monthKey] || monthKey
+      : monthKey;
+  const day = language === 'english' || language === 'turkish'
+    ? toLatinNumeralsString(parts[0])
+    : toArabicNumeralsString(toLatinNumeralsString(parts[0]));
   return `${day} ${month}`;
 }
 
 function nextLabel(language: string): string {
   if (language === 'turkish') return 'Sonraki';
   if (language === 'english') return 'Next';
-  if (language === 'arabic') return 'التالية';
+  if (language === 'arabic') return 'الصلاة التالية';
   if (language === 'pashto') return 'راتلونکی';
   return 'نماز بعدی';
 }
@@ -227,7 +252,7 @@ interface PrayerTimesWidgetProps {
   height?: number;
 }
 
-export function PrayerTimesWidget({ snapshot, width = 320, height = 152 }: PrayerTimesWidgetProps) {
+export function PrayerTimesWidget({ snapshot, width = 250, height = 152 }: PrayerTimesWidgetProps) {
   const language = snapshot?.appLanguage || 'dari';
   const isPashto = language === 'pashto';
   const isTurkish = language === 'turkish';
@@ -236,18 +261,9 @@ export function PrayerTimesWidget({ snapshot, width = 320, height = 152 }: Praye
   const boldFontFamily = 'Vazirmatn-Bold';
   const regularFontFamily = 'Vazirmatn';
 
-  const glyphScale = isArabic ? 0.9 : isPashto ? 0.88 : 1;
-  // Four flexible bands on the real cell size; narrow launchers shrink by width too.
-  const scale = Math.min(1.05, Math.max(0.62, Math.min(height / 152, width / 320)));
-  const typeScale = scale * glyphScale;
-  const naskhStroke = (color: `#${string}`) => ({
-    fontWeight: '700' as const,
-    textShadowColor: color,
-    textShadowRadius: 2.4,
-    textShadowOffset: { width: 0, height: 0 },
-  });
-  const pashtoWeight = (color: `#${string}`) =>
-    isArabic || isPashto ? naskhStroke(color) : null;
+  // Four flexible bands on the real 4-cell size; narrow launchers shrink by width too.
+  const scale = Math.min(1.05, Math.max(0.62, Math.min(height / 152, width / 250)));
+  const typeScale = scale;
 
   const padV = Math.max(4, Math.round(5 * scale));
   const padH = Math.max(5, Math.round(6 * scale));
@@ -282,7 +298,7 @@ export function PrayerTimesWidget({ snapshot, width = 320, height = 152 }: Praye
       >
         <TextWidget
           text={isLatin ? 'İbadet' : 'عبادت'}
-          style={{ fontSize: 18 * typeScale, fontFamily: boldFontFamily, color: TEXT_PRIMARY, ...pashtoWeight(TEXT_PRIMARY) }}
+          style={{ fontSize: 18 * typeScale, fontFamily: boldFontFamily, color: TEXT_PRIMARY }}
         />
         <TextWidget
           text={
@@ -301,7 +317,6 @@ export function PrayerTimesWidget({ snapshot, width = 320, height = 152 }: Praye
             fontFamily: isArabic || isPashto ? boldFontFamily : regularFontFamily,
             color: TEXT_SECONDARY,
             marginTop: 4 * scale,
-            ...pashtoWeight(TEXT_SECONDARY),
           }}
         />
       </FlexWidget>
@@ -416,7 +431,6 @@ export function PrayerTimesWidget({ snapshot, width = 320, height = 152 }: Praye
       style={{
         fontSize: stripTextSize,
         fontFamily: boldFontFamily,
-        ...pashtoWeight(TEXT_PRIMARY),
         color: TEXT_PRIMARY,
         marginHorizontal: 3,
       }}
@@ -442,9 +456,9 @@ export function PrayerTimesWidget({ snapshot, width = 320, height = 152 }: Praye
       style={{
         fontSize: stripTextSize,
         fontFamily: boldFontFamily,
-        ...pashtoWeight(TEXT_SECONDARY),
         color: TEXT_SECONDARY,
         marginHorizontal: 3,
+        adjustsFontSizeToFit: true,
       }}
     />
   );
@@ -497,7 +511,6 @@ export function PrayerTimesWidget({ snapshot, width = 320, height = 152 }: Praye
             style={{
               fontSize: headerTitleSize,
               fontFamily: boldFontFamily,
-              ...pashtoWeight(palette.accent),
               color: palette.accent,
               adjustsFontSizeToFit: true,
             }}
@@ -545,7 +558,6 @@ export function PrayerTimesWidget({ snapshot, width = 320, height = 152 }: Praye
                       textAlign: 'center',
                       fontSize: dateLineSize,
                       fontFamily: boldFontFamily,
-                      ...pashtoWeight(cell.color),
                       color: cell.color,
                       adjustsFontSizeToFit: true,
                     }}
@@ -561,7 +573,6 @@ export function PrayerTimesWidget({ snapshot, width = 320, height = 152 }: Praye
                     textAlign: 'center',
                     fontSize: dateLineSize,
                     fontFamily: boldFontFamily,
-                    ...pashtoWeight(cell.color),
                     color: cell.color,
                     adjustsFontSizeToFit: true,
                   }}
@@ -607,7 +618,6 @@ export function PrayerTimesWidget({ snapshot, width = 320, height = 152 }: Praye
                   style={{
                     fontSize: prayerLabelSize,
                     fontFamily: boldFontFamily,
-                    ...pashtoWeight(active ? palette.chipText : TEXT_PRIMARY),
                     color: active ? palette.chipText : TEXT_PRIMARY,
                     adjustsFontSizeToFit: true,
                   }}

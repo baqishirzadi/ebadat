@@ -140,6 +140,32 @@ function main() {
     process.exit(1);
   }
 
+  // Translation/tafsir Arabic spacing: no space-only Android flex tokens; waqf slots stay.
+  const ayahArabic = fs.readFileSync(
+    path.join(ROOT, 'components', 'quran', 'QuranAyahArabic.tsx'),
+    'utf8',
+  );
+  if (!ayahArabic.includes('function pushCollapsedTextRun') || !ayahArabic.includes('appendWordSpace')) {
+    fail('QuranAyahArabic must collapse word spaces onto the previous token');
+    process.exit(1);
+  }
+  if (ayahArabic.includes("tokens.push({ kind: 'text', text: part, key: `t-${index}-${partIndex}` })")) {
+    fail('QuranAyahArabic must not emit whitespace-only Android flex tokens');
+    process.exit(1);
+  }
+  if (!ayahArabic.includes('gap: 0') || !ayahArabic.includes('tightenPauseGaps') || !ayahArabic.includes('pauseSlotMetrics')) {
+    fail('QuranAyahArabic must keep gap:0 wrap and intentional waqf pause slots');
+    process.exit(1);
+  }
+  if (!ayahArabic.includes('<React.Fragment key={`t-${index}`}>{piece.text}</React.Fragment>')) {
+    fail('QuranAyahArabic iOS body must use raw text nodes, not nested Text siblings');
+    process.exit(1);
+  }
+  if (!ayahArabic.includes('inWord ? 0 : metrics.slot')) {
+    fail('QuranAyahArabic mid-word pauses must use a zero-width overlay slot');
+    process.exit(1);
+  }
+
   console.log('[PASS] Quran display normalization is clean.');
   console.log(
     `[PASS] Surahs checked: ${totalSurahs}, Ayahs checked: ${totalAyahs}, symbols removed in normalized output: ${removedSymbols}`
@@ -147,6 +173,7 @@ function main() {
   console.log(
     `[PASS] Pashto references removed only on exact match: ${removedPashtoReferences}; mismatched references preserved: ${retainedMismatchedPashtoReferences}`
   );
+  console.log('[PASS] QuranAyahArabic translation/tafsir spacing collapses word gaps and keeps waqf slots.');
 }
 
 main();

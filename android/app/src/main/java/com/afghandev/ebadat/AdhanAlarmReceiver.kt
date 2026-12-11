@@ -3,9 +3,11 @@ package com.afghandev.ebadat
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import kotlin.math.abs
 
 class AdhanAlarmReceiver : BroadcastReceiver() {
@@ -43,8 +45,10 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
           )
         }
 
+        val largeIcon = BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher_round)
         val builder = NotificationCompat.Builder(context, payload.channelId)
-          .setSmallIcon(R.mipmap.ic_launcher)
+          .setSmallIcon(R.drawable.notification_icon)
+          .setColor(ContextCompat.getColor(context, R.color.notification_icon_color))
           .setContentTitle(payload.title)
           .setContentText(payload.body)
           .setStyle(NotificationCompat.BigTextStyle().bigText(payload.body))
@@ -59,6 +63,10 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
               NotificationCompat.PRIORITY_DEFAULT
             },
           )
+
+        if (largeIcon != null) {
+          builder.setLargeIcon(largeIcon)
+        }
 
         if (payload.type == "adhan") {
           builder.setCategory(NotificationCompat.CATEGORY_ALARM)

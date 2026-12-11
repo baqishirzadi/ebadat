@@ -26,6 +26,11 @@ for (const marker of ['ACTION_DATE_CHANGED', 'ACTION_TIME_CHANGED', 'ACTION_TIME
 const widgetRefresh = read('android/app/src/main/java/com/afghandev/ebadat/WidgetRefreshScheduler.kt');
 assert(widgetRefresh.includes('WIDGET_PRAYER_ROLLOVER'), 'Widget prayer-boundary alarm action is missing');
 assert(widgetRefresh.includes('nextBoundaryMs'), 'Widget refresh scheduler does not derive the next prayer boundary');
+assert(widgetRefresh.includes('setExactAndAllowWhileIdle'), 'Widget countdown ticks must use exact alarms when available');
+assert(widgetRefresh.includes('TICK_NEAR_MS') && widgetRefresh.includes('TICK_FAR_MS'), 'Widget countdown must use adaptive 1min/5min ticks');
+assert(widgetRefresh.includes('NEAR_THRESHOLD_MS'), 'Widget countdown near-hour threshold is missing');
+const widgetProviderXml = read('android/app/src/main/res/xml/widgetprovider_prayertimeswidget.xml');
+assert(widgetProviderXml.includes('android:minWidth="250dp"'), 'Widget provider must use 250dp minWidth for 4-cell Chinese launchers');
 const widgetStore = read('android/app/src/main/java/com/afghandev/ebadat/WidgetDataStore.kt');
 assert(widgetStore.includes('.commit()'), 'Widget snapshot save must commit synchronously so reloads see currentPrayer');
 const widgetTask = read('widgets/widgetTaskHandler.tsx');

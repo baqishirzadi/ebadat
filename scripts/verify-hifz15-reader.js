@@ -282,12 +282,49 @@ if (androidView.includes('top + drop,\n') && androidView.includes('visualBottom,
   fail('Android playback highlight must not use row top+opticalDrop for Y');
 }
 if (
-  !androidView.includes('val side = 7f * density')
-  || !androidView.includes('val endTrim = 3f * density')
-  || !androidView.includes('val vPad = 4.5f * density')
-  || !androidView.includes('ink.left - side + endTrim')
+  !androidView.includes('val side = 3f * density')
+  || !androidView.includes('val startPad = 5f * density')
+  || !androidView.includes('val ornamentGap = 4f * density')
+  || !androidView.includes('val topPad = 5f * density')
+  || !androidView.includes('val bottomPad = 8f * density')
+  || !androidView.includes('bodyRight + startPad')
+  || !androidView.includes('ink.bottom + bottomPad')
 ) {
-  fail('Android playback highlight must keep side pad with a slight end trim so it does not invade the next ayah');
+  fail('Android playback highlight must pad RTL start and drop the bottom edge clear of kasra');
+}
+{
+  const onDraw = androidView.slice(androidView.indexOf('override fun onDraw'), androidView.indexOf('private fun ensureBodyBitmap'));
+  const paperAt = onDraw.indexOf('canvas.drawColor(paperColor)');
+  const hlAt = onDraw.indexOf('drawActiveHighlights(canvas)');
+  const bmpAt = onDraw.indexOf('canvas.drawBitmap(frozen');
+  if (paperAt < 0 || hlAt < 0 || bmpAt < 0 || !(paperAt < hlAt && hlAt < bmpAt)) {
+    fail('Android onDraw must paint paper → highlights → body bitmap so mint sits behind glyphs');
+  }
+}
+if (!androidView.includes('PorterDuff.Mode.CLEAR') || androidView.includes('private fun drawPageBody(canvas: Canvas) {\n    canvas.drawColor(paperColor)')) {
+  fail('Android body bitmap must stay transparent (no opaque paper fill) so highlights show under text');
+}
+if (
+  !androidView.includes('val manzilBand = 24f * density')
+  || !androidView.includes('bottomInset - manzilBand')
+  || !androidView.includes('val manzilBoxTop = outerBottom + 3f * density')
+  || !androidView.includes('val manzilBoxH = 16f * density')
+) {
+  fail('Android المنزل must sit in a box fully below the lowered gold frame (outerBottom + 3)');
+}
+if (
+  !androidView.includes('val cardNudge = 3f * density')
+  || !androidView.includes('val contentTop = top + ruleGap + drop')
+  || !androidView.includes('contentTop + cardNudge')
+) {
+  fail('Android surah card rect must nudge down without moving title baselines off contentTop');
+}
+if (
+  !androidView.includes('val inset = 2.2f * density')
+  || !androidView.includes('canvas.drawRoundRect(inner,')
+  || !androidView.includes('val metaBaseline = (band.top + band.bottom) / 2f')
+) {
+  fail('Android surah card must use a neat inset gold rounded border with vertically centered meta');
 }
 if (!androidView.includes('fun pauseFloorScale') || !androidView.includes('0.28f')) {
   fail('Android pause floor should follow iOS (~0.24–0.28)');

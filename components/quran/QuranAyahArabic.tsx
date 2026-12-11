@@ -126,6 +126,7 @@ function PauseMarks({
   color,
   fontFamily,
   lift,
+  inWord,
 }: {
   marks: string;
   fontSize: number;
@@ -144,10 +145,15 @@ function PauseMarks({
   if (Platform.OS === 'ios' || Platform.OS === 'android') {
     const metrics = pauseSlotMetrics(marks, fontSize, lineHeight);
     if (!metrics) return null;
+    // Mid-word pauses (e.g. يبصط) overlay without splitting the word advance.
+    const slotWidth = inWord ? 0 : metrics.slot;
+    const labelLeft = inWord
+      ? -Math.round(metrics.labelWidth / 2)
+      : metrics.left;
     return (
       <View
         style={{
-          width: metrics.slot,
+          width: slotWidth,
           height: metrics.boxHeight,
           overflow: 'visible',
           direction: 'ltr',
@@ -160,7 +166,7 @@ function PauseMarks({
           style={{
             position: 'absolute',
             top: metrics.top,
-            left: metrics.left,
+            left: labelLeft,
             width: metrics.labelWidth,
             fontFamily,
             color,
@@ -205,16 +211,44 @@ function PauseMarks({
   );
 }
 
+type AndroidTextToken = { kind: 'text'; text: string; key: string };
+type AndroidPauseToken = { kind: 'pause'; marks: string; key: string; inWord?: boolean };
 type AndroidToken =
-  | { kind: 'text'; text: string; key: string }
-  | { kind: 'pause'; marks: string; key: string }
-  | { kind: 'group'; key: string; items: Array<{ kind: 'text'; text: string; key: string } | { kind: 'pause'; marks: string; key: string }> };
+  | AndroidTextToken
+  | AndroidPauseToken
+  | { kind: 'group'; key: string; items: Array<AndroidTextToken | AndroidPauseToken> };
+
+/** Append a normal word space onto the previous text token — never a flex item of its own. */
+function appendWordSpace(tokens: AndroidToken[]): void {
+  const last = tokens[tokens.length - 1];
+  if (last?.kind === 'text' && !/\s$/u.test(last.text)) {
+    last.text = `${last.text} `;
+  }
+}
+
+/**
+ * Push word tokens from a text run. Whitespace is glued onto the previous word
+ * so Android flexWrap does not inflate gaps with space-only Text nodes.
+ */
+function pushCollapsedTextRun(tokens: AndroidToken[], value: string, keyPrefix: string): void {
+  const parts = value.split(/(\s+)/u);
+  for (let partIndex = 0; partIndex < parts.length; partIndex += 1) {
+    const part = parts[partIndex];
+    if (!part) continue;
+    if (/^\s+$/u.test(part)) {
+      appendWordSpace(tokens);
+      continue;
+    }
+    tokens.push({ kind: 'text', text: part, key: `${keyPrefix}-${partIndex}` });
+  }
+}
 
 /**
  * Android cannot nest View-in-Text. Build wrap tokens: standalone words, pause
  * slots, and unbreakable groups for mid-word pauses (e.g. يبصط).
+ * Space-only tokens are never emitted — a single U+0020 rides on the prior word.
  */
-function androidLayoutTokens(pieces: MushafPiece[]): AndroidToken[] {
+export function androidLayoutTokens(pieces: MushafPiece[]): AndroidToken[] {
   const tokens: AndroidToken[] = [];
   let index = 0;
   while (index < pieces.length) {
@@ -233,19 +267,14 @@ function androidLayoutTokens(pieces: MushafPiece[]): AndroidToken[] {
             key: `g-${index}`,
             items: [
               { kind: 'text', text: last.text, key: last.key },
-              { kind: 'pause', marks: piece.marks, key: `p-${index}` },
+              { kind: 'pause', marks: piece.marks, key: `p-${index}`, inWord: true },
               ...(glued
                 ? [{ kind: 'text' as const, text: glued, key: `t-${index + 1}-glue` }]
                 : []),
             ],
           });
           if (rest) {
-            const parts = rest.split(/(\s+)/u);
-            for (let partIndex = 0; partIndex < parts.length; partIndex += 1) {
-              const part = parts[partIndex];
-              if (!part) continue;
-              tokens.push({ kind: 'text', text: part, key: `t-${index + 1}-${partIndex}` });
-            }
+            pushCollapsedTextRun(tokens, rest, `t-${index + 1}`);
           }
           index += 2;
           continue;
@@ -256,12 +285,7 @@ function androidLayoutTokens(pieces: MushafPiece[]): AndroidToken[] {
       continue;
     }
 
-    const parts = piece.text.split(/(\s+)/u);
-    for (let partIndex = 0; partIndex < parts.length; partIndex += 1) {
-      const part = parts[partIndex];
-      if (!part) continue;
-      tokens.push({ kind: 'text', text: part, key: `t-${index}-${partIndex}` });
-    }
+    pushCollapsedTextRun(tokens, piece.text, `t-${index}`);
     index += 1;
   }
   return tokens;
@@ -273,20 +297,26 @@ function AndroidPauseWord({
   lineHeight,
   color,
   fontFamily,
+  inWord = false,
 }: {
   marks: string;
   fontSize: number;
   lineHeight: number;
   color: string;
   fontFamily: string;
+  inWord?: boolean;
 }) {
   const metrics = pauseSlotMetrics(marks, fontSize, lineHeight);
   if (!metrics) return null;
+  const slotWidth = inWord ? 0 : metrics.slot;
+  const labelLeft = inWord
+    ? -Math.round(metrics.labelWidth / 2)
+    : metrics.left;
   // Bottom-align the slot with the letter line so the label sits in the headroom.
   return (
     <View
       style={{
-        width: metrics.slot,
+        width: slotWidth,
         height: lineHeight,
         justifyContent: 'flex-end',
         overflow: 'visible',
@@ -295,9 +325,10 @@ function AndroidPauseWord({
     >
       <View
         style={{
-          width: metrics.slot,
+          width: inWord ? metrics.labelWidth : metrics.slot,
           height: metrics.boxHeight,
           overflow: 'visible',
+          marginLeft: inWord ? -Math.round(metrics.labelWidth / 2) : 0,
         }}
       >
         <Text
@@ -307,7 +338,7 @@ function AndroidPauseWord({
           style={{
             position: 'absolute',
             top: metrics.top,
-            left: metrics.left,
+            left: inWord ? 0 : labelLeft,
             width: metrics.labelWidth,
             fontFamily,
             color,
@@ -351,7 +382,7 @@ function AndroidAyahBody({
     writingDirection: 'rtl',
   };
 
-  const renderPause = (marks: string, key: string) => (
+  const renderPause = (marks: string, key: string, inWord = false) => (
     <AndroidPauseWord
       key={key}
       marks={marks}
@@ -359,6 +390,7 @@ function AndroidAyahBody({
       lineHeight={lineHeight}
       color={color}
       fontFamily={fontFamily}
+      inWord={inWord}
     />
   );
 
@@ -378,13 +410,16 @@ function AndroidAyahBody({
         flexWrap: 'wrap',
         justifyContent: 'center',
         alignItems: 'flex-end',
+        gap: 0,
         paddingTop: headroom,
         paddingBottom: Math.round(fontSize * 0.15),
       }}
     >
       {tokens.map((token) => {
         if (token.kind === 'text') return renderText(token.text, token.key);
-        if (token.kind === 'pause') return renderPause(token.marks, token.key);
+        if (token.kind === 'pause') {
+          return renderPause(token.marks, token.key, Boolean(token.inWord));
+        }
         return (
           <View
             key={token.key}
@@ -392,12 +427,13 @@ function AndroidAyahBody({
               flexDirection: 'row-reverse',
               alignItems: 'flex-end',
               flexWrap: 'nowrap',
+              gap: 0,
             }}
           >
             {token.items.map((item) =>
               item.kind === 'text'
                 ? renderText(item.text, item.key)
-                : renderPause(item.marks, item.key),
+                : renderPause(item.marks, item.key, Boolean(item.inWord)),
             )}
           </View>
         );
@@ -484,7 +520,8 @@ export function QuranAyahArabic({
         >
           {pieces.map((piece, index) =>
             piece.kind === 'text' ? (
-              <Text key={`t-${index}`}>{piece.text}</Text>
+              // Raw text node — nested <Text> siblings add extra inter-word gaps on iOS.
+              <React.Fragment key={`t-${index}`}>{piece.text}</React.Fragment>
             ) : (
               <PauseMarks
                 key={`p-${index}`}

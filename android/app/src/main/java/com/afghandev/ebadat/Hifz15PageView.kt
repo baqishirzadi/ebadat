@@ -1,12 +1,11 @@
 package com.afghandev.ebadat
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -64,16 +63,19 @@ class Hifz15PageView(context: Context) : View(context) {
     val labels: List<String>,
   )
 
-  private val arabicPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
+  // No SUBPIXEL_TEXT_FLAG: subpixel AA shimmers under HW-texture page turns.
+  private val arabicPaint = Paint(Paint.ANTI_ALIAS_FLAG)
   private val inkBounds = Rect()
-  private val metaPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
-  private val digitPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
+  private val metaPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+  private val digitPaint = Paint(Paint.ANTI_ALIAS_FLAG)
   private val framePaint = Paint(Paint.ANTI_ALIAS_FLAG)
   private val highlightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
     strokeJoin = Paint.Join.ROUND
     strokeCap = Paint.Cap.ROUND
   }
   private val ayahHitTargets = mutableListOf<AyahHitTarget>()
+  /** Highlight bands keyed by surah/ayah, built with the frozen body (no text redraw). */
+  private val highlightBands = mutableMapOf<Pair<Int, Int>, MutableList<RectF>>()
   private var lines: List<Line> = emptyList()
   private var marginMarks: List<MarginMark> = emptyList()
   private var circleWaqf: List<CircleWaqf> = emptyList()
@@ -105,16 +107,29 @@ class Hifz15PageView(context: Context) : View(context) {
   private var lineCount = 15
   private val indopakTypeface: Typeface = Typeface.createFromAsset(context.assets, "fonts/IndopakNastaleeq-QUL.ttf")
   private var maxTatweelPerWord = 4
+  /**
+   * Frozen page body (text + ornaments + frame). Ayah highlight changes must not
+   * rebuild this — that re-rasterized tatweel and looked like expansion.
+   */
+  private var bodyBitmap: Bitmap? = null
+  private var bodyGeneration = 0
+  private var cachedBodyGeneration = -1
+  private var cachedBodyWidth = 0
+  private var cachedBodyHeight = 0
 
   init {
     setWillNotDraw(false)
     isClickable = true
     importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
     arabicPaint.typeface = indopakTypeface
-    arabicPaint.isSubpixelText = true
+    arabicPaint.isSubpixelText = false
     metaPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
     digitPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
     digitPaint.textAlign = Paint.Align.CENTER
+  }
+
+  private fun markBodyDirty() {
+    bodyGeneration += 1
   }
 
   fun setFontFamily(family: String?) {
@@ -123,6 +138,7 @@ class Hifz15PageView(context: Context) : View(context) {
     if (arabicPaint.typeface === next && maxTatweelPerWord == cap) return
     arabicPaint.typeface = next
     maxTatweelPerWord = cap
+    markBodyDirty()
     invalidate()
   }
 
@@ -130,6 +146,7 @@ class Hifz15PageView(context: Context) : View(context) {
     val next = value.coerceIn(0.34f, 0.80f).let { if (it <= 0f) 0.50f else it }
     if (abs(bodyScale - next) < 0.001f) return
     bodyScale = next
+    markBodyDirty()
     invalidate()
   }
 
@@ -200,6 +217,7 @@ class Hifz15PageView(context: Context) : View(context) {
       }
       surahHeadings = headings
       contentDescription = "Hafiz page $pageNumber"
+      markBodyDirty()
       invalidate()
     } catch (error: Exception) {
       // A malformed page must never take the reader down. The data integrity
@@ -217,27 +235,42 @@ class Hifz15PageView(context: Context) : View(context) {
   }
 
   fun setPaperColor(value: String?) {
-    paperColor = parseColor(value, paperColor)
+    val next = parseColor(value, paperColor)
+    if (next == paperColor) return
+    paperColor = next
+    markBodyDirty()
     invalidate()
   }
 
   fun setInkColor(value: String?) {
-    inkColor = parseColor(value, inkColor)
+    val next = parseColor(value, inkColor)
+    if (next == inkColor) return
+    inkColor = next
+    markBodyDirty()
     invalidate()
   }
 
   fun setAccentColor(value: String?) {
-    accentColor = parseColor(value, accentColor)
+    val next = parseColor(value, accentColor)
+    if (next == accentColor) return
+    accentColor = next
+    markBodyDirty()
     invalidate()
   }
 
   fun setTopInset(value: Float) {
-    topInset = max(0f, value) * resources.displayMetrics.density
+    val next = max(0f, value) * resources.displayMetrics.density
+    if (abs(topInset - next) < 0.1f) return
+    topInset = next
+    markBodyDirty()
     invalidate()
   }
 
   fun setBottomInset(value: Float) {
-    bottomInset = max(0f, value) * resources.displayMetrics.density
+    val next = max(0f, value) * resources.displayMetrics.density
+    if (abs(bottomInset - next) < 0.1f) return
+    bottomInset = next
+    markBodyDirty()
     invalidate()
   }
 
@@ -245,38 +278,95 @@ class Hifz15PageView(context: Context) : View(context) {
     val normalized = value.coerceIn(1, 32)
     if (lineCount == normalized) return
     lineCount = normalized
+    markBodyDirty()
     invalidate()
   }
 
   fun setActiveSurah(value: Int?) {
     if (highlightSurah == value) return
     highlightSurah = value
+    // Highlight only — do not rebuild the frozen body bitmap.
     invalidate()
   }
 
   fun setActiveAyah(value: Int?) {
     if (highlightAyah == value) return
     highlightAyah = value
+    // Highlight only — do not rebuild the frozen body bitmap.
     invalidate()
+  }
+
+  override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+    super.onSizeChanged(w, h, oldw, oldh)
+    if (w != oldw || h != oldh) markBodyDirty()
+  }
+
+  override fun onDetachedFromWindow() {
+    super.onDetachedFromWindow()
+    bodyBitmap?.recycle()
+    bodyBitmap = null
+    cachedBodyGeneration = -1
   }
 
   override fun onDraw(canvas: Canvas) {
     super.onDraw(canvas)
     try {
-      drawPage(canvas)
+      // Paper → highlight → glyphs (like iOS). Mint must sit behind text, not over it.
+      canvas.drawColor(paperColor)
+      ensureBodyBitmap()
+      drawActiveHighlights(canvas)
+      val frozen = bodyBitmap
+      if (frozen != null && !frozen.isRecycled) {
+        canvas.drawBitmap(frozen, 0f, 0f, null)
+      } else {
+        drawPageBody(canvas)
+      }
     } catch (error: Exception) {
       Log.e(TAG, "onDraw page=$pageNumber lines=${lines.size} ${width}x$height", error)
     }
   }
 
-  private fun drawPage(canvas: Canvas) {
-    canvas.drawColor(paperColor)
+  private fun ensureBodyBitmap() {
+    if (width <= 0 || height <= 0 || lines.isEmpty()) return
+    val existing = bodyBitmap
+    if (
+      existing != null &&
+      !existing.isRecycled &&
+      cachedBodyGeneration == bodyGeneration &&
+      cachedBodyWidth == width &&
+      cachedBodyHeight == height
+    ) {
+      return
+    }
+    existing?.recycle()
+    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val bodyCanvas = Canvas(bitmap)
+    drawPageBody(bodyCanvas)
+    bodyBitmap = bitmap
+    cachedBodyGeneration = bodyGeneration
+    cachedBodyWidth = width
+    cachedBodyHeight = height
+  }
+
+  private fun drawActiveHighlights(canvas: Canvas) {
+    val surah = highlightSurah ?: return
+    val ayah = highlightAyah ?: return
+    if (ayah < 1) return
+    val bands = highlightBands[surah to ayah] ?: return
+    val density = resources.displayMetrics.density
+    bands.forEach { drawAyahHighlight(canvas, it, density) }
+  }
+
+  private fun drawPageBody(canvas: Canvas) {
+    // Transparent body so onDraw can paint mint highlights under the glyphs.
+    canvas.drawColor(Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR)
     if (width <= 0 || height <= 0 || lines.isEmpty()) return
 
     val density = resources.displayMetrics.density
     val outerTop = topInset + 8f * density
-    val manzilBand = 20f * density
-    val outerBottom = height.toFloat() - bottomInset - 8f * density - manzilBand
+    // Extra manzil room; gold frame sits ~4dp lower than the old 8+20 reserve (28dp → 24dp).
+    val manzilBand = 24f * density
+    val outerBottom = height.toFloat() - bottomInset - manzilBand
     val marksGutter = marksGutterDp * density
     val leftOuterPad = leftOuterPadDp * density
     val rightOuterPad = rightOuterPadDp * density
@@ -365,6 +455,7 @@ class Hifz15PageView(context: Context) : View(context) {
       }
     }
     ayahHitTargets.clear()
+    highlightBands.clear()
     circleWaqfTop.clear()
 
     // Track ornament centers for deferred circle waqf / ruku ع.
@@ -445,19 +536,15 @@ class Hifz15PageView(context: Context) : View(context) {
       }
       val text = lifted.text
       var drawBaseline = baseline
+      // Never force-fill with textScaleX — scaled strokes shimmer under HW page turns.
+      // Short lines stay slightly short; stretchPrepared / fillWordSpacing own the width.
       arabicPaint.textScaleX = 1f
-      val forceFillCap = if (opening) 1.35f else 1.12f
       if (text.isNotEmpty() && arabicPaint.measureText(text) > textWidth) {
         fitAyahBySize(text, textWidth, lineSize)
         drawBaseline = letterBaseline(top, rowHeight) + lineSize * 0.42f
-      } else if (line.type == "ayah" && !centered && text.isNotEmpty()) {
-        val natural = arabicPaint.measureText(text)
-        if (natural > 1f && natural < textWidth * 0.985f) {
-          arabicPaint.textScaleX = (textWidth / natural).coerceIn(1f, forceFillCap)
-        }
       }
       if (line.type == "ayah" && line.surah != null && text.isNotEmpty()) {
-        drawAyahSpans(canvas, line, text, top, bottom, centered, textRight, density, outerBottom, drawBaseline)
+        collectAyahSpans(line, text, top, bottom, centered, textRight, density, outerBottom, drawBaseline)
       }
       val originX = if (centered) (textLeft + textRight) / 2f else textRight
       if (text.isNotEmpty()) {
@@ -501,13 +588,15 @@ class Hifz15PageView(context: Context) : View(context) {
       density = density,
     )
 
-    // المنزل centered under the gold frame — outside the Quran board (iOS).
+    // المنزل fully below the gold frame (match iOS manzilBox at outerBottom + 3).
     val manzilSurah = if (headerSurah > 0) headerSurah else firstSurahOnPage()
     val manzil = manzilNumber(manzilSurah)
     metaPaint.color = accentColor
     metaPaint.textAlign = Paint.Align.CENTER
     metaPaint.textSize = 13f * resources.displayMetrics.scaledDensity
-    val manzilBaseline = outerBottom + 3f * density - (metaPaint.descent() + metaPaint.ascent()) / 2f + metaPaint.textSize * 0.35f
+    val manzilBoxTop = outerBottom + 3f * density
+    val manzilBoxH = 16f * density
+    val manzilBaseline = manzilBoxTop + manzilBoxH * 0.72f
     canvas.drawText("المنزل ${toArabicNumerals(manzil)}", (frameLeft + frameRight) / 2f, manzilBaseline, metaPaint)
   }
 
@@ -642,21 +731,10 @@ class Hifz15PageView(context: Context) : View(context) {
       val diameter = ornamentDiameter(digits.length, arabicPaint.textSize)
       val midY = (baseline - arabicPaint.textSize * 0.08f)
         .coerceIn(top + diameter / 2f + density, bottom - diameter / 2f - density)
-      // Erase any leftover Indopak ﴿n﴾ ink (ornate parentheses) before the circle.
-      val wipeW = max(markerWidth, diameter) + 8f * density
-      val wipeH = arabicPaint.textSize * 1.35f
-      highlightPaint.style = Paint.Style.FILL
-      highlightPaint.color = paperColor
-      highlightPaint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC)
-      canvas.drawRect(
-        centerX - wipeW / 2f,
-        midY - wipeH * 0.62f,
-        centerX + wipeW / 2f,
-        midY + wipeH * 0.48f,
-        highlightPaint,
-      )
-      highlightPaint.xfermode = null
+      // Markers are blanked to NBSP before drawText — no paper wipe outside the
+      // circle (a paperColor patch there read as a cube against the page).
       val rect = RectF(centerX - diameter / 2f, midY - diameter / 2f, centerX + diameter / 2f, midY + diameter / 2f)
+      highlightPaint.style = Paint.Style.FILL
       // Paper fill (not hard white) so dark pages do not flash a cream disc.
       highlightPaint.color = paperColor
       canvas.drawOval(rect, highlightPaint)
@@ -872,11 +950,14 @@ class Hifz15PageView(context: Context) : View(context) {
   ) {
     val drop = opticalDrop(bottom - top)
     val ruleGap = 1.5f * density
+    // Nudge only the card rectangle (not the title glyphs) clear of the ayah above.
+    val cardNudge = 3f * density
+    val contentTop = top + ruleGap + drop
     // Extra room under the bismillah so yeh and meem do not sit on the stroke.
-    val bandBottom = min(bottom - ruleGap + drop + 4f * density, frameBottom - ruleGap)
+    val bandBottom = min(bottom - ruleGap + drop + 4f * density + cardNudge, frameBottom - ruleGap)
     val band = RectF(
       textLeft,
-      top + ruleGap + drop,
+      contentTop + cardNudge,
       textRight,
       bandBottom,
     )
@@ -884,22 +965,35 @@ class Hifz15PageView(context: Context) : View(context) {
     highlightPaint.style = Paint.Style.FILL
     highlightPaint.color = Color.argb(28, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
     canvas.drawRoundRect(band, radius, radius, highlightPaint)
+    // Neat double border like iOS: outer accent + inset gold rounded stroke.
     framePaint.style = Paint.Style.STROKE
-    framePaint.strokeWidth = max(1f, density)
+    framePaint.strokeWidth = max(1f, 1.2f * density)
     framePaint.color = accentColor
     canvas.drawRoundRect(band, radius, radius, framePaint)
+    val inset = 2.2f * density
+    val inner = RectF(
+      band.left + inset,
+      band.top + inset,
+      band.right - inset,
+      band.bottom - inset,
+    )
     framePaint.color = Color.rgb(196, 163, 90)
-    framePaint.strokeWidth = max(1f, 0.6f * density)
-    canvas.drawLine(band.left + 10f * density, band.top - 1.5f * density, band.right - 10f * density, band.top - 1.5f * density, framePaint)
-    canvas.drawLine(band.left + 10f * density, band.bottom + 1.5f * density, band.right - 10f * density, band.bottom + 1.5f * density, framePaint)
+    framePaint.strokeWidth = max(1f, 0.9f * density)
+    canvas.drawRoundRect(inner, max(2f * density, radius - inset), max(2f * density, radius - inset), framePaint)
     arabicPaint.color = accentColor
     val meta = line.surah?.let { surahHeadings[it] }
     val sideWidth = band.width() * 0.18f
     val sideSize = max(8f * density, min(11f * density, (band.bottom - band.top) * 0.38f))
+    // Vertically center side chips in the card so they sit flush with the border.
+    val savedMetaSize = metaPaint.textSize
+    metaPaint.textSize = sideSize
+    val metaBaseline = (band.top + band.bottom) / 2f -
+      (metaPaint.descent() + metaPaint.ascent()) / 2f
+    metaPaint.textSize = savedMetaSize
     if (meta != null) {
       val (revelation, ayahCount) = meta
       if (revelation.isNotBlank()) {
-        drawMetaFitted(canvas, revelation, band.right - sideWidth / 2f, baseline, sideWidth, sideSize, Paint.Align.CENTER)
+        drawMetaFitted(canvas, revelation, band.right - sideWidth / 2f, metaBaseline, sideWidth, sideSize, Paint.Align.CENTER)
       }
       if (ayahCount > 0) {
         // Meta/sans — Indopak's Arabic-Indic 1–9 are empty glyphs.
@@ -907,7 +1001,7 @@ class Hifz15PageView(context: Context) : View(context) {
           canvas,
           "آياتها ${toArabicNumerals(ayahCount)}",
           band.left + sideWidth / 2f,
-          baseline,
+          metaBaseline,
           sideWidth,
           sideSize,
           Paint.Align.CENTER,
@@ -922,11 +1016,12 @@ class Hifz15PageView(context: Context) : View(context) {
       return
     }
     // Stack name over bismillah like iOS (not side-by-side).
-    val bandH = band.height()
-    val nameH = bandH * 0.52f
-    val bismH = bandH * 0.48f
-    val nameBaseline = band.top + nameH * 0.72f
-    val bismBaseline = band.top + nameH + bismH * 0.72f
+    // Anchor glyphs to the pre-nudge content top so only the card rect moves down.
+    val contentH = max(1f, band.bottom - contentTop)
+    val nameH = contentH * 0.52f
+    val bismH = contentH * 0.48f
+    val nameBaseline = contentTop + nameH * 0.72f
+    val bismBaseline = contentTop + nameH + bismH * 0.72f
     drawFitted(canvas, line.text, (centerLeft + centerRight) / 2f, nameBaseline, centerWidth, baseSize * 0.92f, Paint.Align.CENTER)
     drawFitted(canvas, INLINE_BISMILLAH, (centerLeft + centerRight) / 2f, bismBaseline, centerWidth, baseSize * 0.88f, Paint.Align.CENTER)
   }
@@ -1029,9 +1124,12 @@ class Hifz15PageView(context: Context) : View(context) {
     metaPaint.color = savedColor
   }
 
-  /** Paint and hit-test each ayah span while shaping the complete Arabic row in context. */
-  private fun drawAyahSpans(
-    canvas: Canvas,
+  /**
+   * Hit-test + cache highlight bands for every ayah on the row. Bands are painted
+   * from [drawActiveHighlights] under the transparent body bitmap so ayah changes
+   * never re-rasterize glyphs and mint never covers ink.
+   */
+  private fun collectAyahSpans(
     line: Line,
     text: String,
     top: Float,
@@ -1067,54 +1165,82 @@ class Hifz15PageView(context: Context) : View(context) {
     // The band hugs glyph ink at the same baseline used for drawText. Hit
     // testing still uses the full advance box so taps stay generous.
     val hitPad = 2f * density
-    // Extra side pad so ﴿n﴾ does not sit flush on the border; taller vPad for readability.
-    // RTL: ayah ends on the left — trim a hair there so the band does not invade the next ayah.
-    val side = 7f * density
-    val endTrim = 3f * density
-    val vPad = 4.5f * density
+    // RTL: start is on the right — keep enough pad so the mint stroke clears glyph ink
+    // at line starts; end (left) stays tighter with a fixed gap before the ornament.
+    val side = 3f * density
+    val startPad = 5f * density
+    val ornamentGap = 4f * density
+    // Extra bottom pad so the mint stroke clears kasra / zer under the letters.
+    val topPad = 5f * density
+    val bottomPad = 8f * density
     val rowClipTop = top + 0.5f * density
-    val rowClipBottom = min(bottom + opticalDrop(bottom - top) * 1.4f, frameBottom)
-    val highlights = mutableListOf<RectF>()
+    val rowClipBottom = min(bottom + opticalDrop(bottom - top) * 1.6f, frameBottom)
     val ink = Rect()
 
     for ((index, span) in spans.withIndex()) {
       val spanWidth = max(0f, segmentWidths[index])
       val spanLeft = cursorRight - spanWidth
       val hitBounds = RectF(spanLeft - hitPad, top, cursorRight + hitPad, bottom)
-      if (highlightSurah == surah && highlightAyah == span.ayah && span.end > span.start) {
-        arabicPaint.getTextBounds(text, span.start, span.end, ink)
-        val advance = max(spanWidth, arabicPaint.measureText(text, span.start, span.end))
-        // Bounds are measured from the left of the run. The right-aligned draw
-        // point is cursorRight, so the ink's right edge stays on that point.
-        val originLeft = cursorRight - advance
-        val inkTop = drawBaseline + ink.top - vPad
-        val inkBottom = drawBaseline + ink.bottom + vPad
-        val visual = RectF(
-          originLeft + ink.left - side + endTrim,
-          max(inkTop, rowClipTop),
-          originLeft + ink.right + side,
-          min(inkBottom, rowClipBottom),
-        )
-        if (visual.width() > density && visual.height() > density) {
-          val previous = highlights.lastOrNull()
-          if (
-            previous != null &&
-            abs(previous.top - visual.top) < 1f &&
-            visual.right >= previous.left - density
-          ) {
-            previous.left = min(previous.left, visual.left)
-            previous.right = max(previous.right, visual.right)
-            previous.top = min(previous.top, visual.top)
-            previous.bottom = max(previous.bottom, visual.bottom)
-          } else {
-            highlights += visual
+      if (span.end > span.start) {
+        // Exclude ﴿n﴾ from ink bounds — Indopak ornate brackets leave a square
+        // pad under the circle that dirties the playback band.
+        val marker = ayahMarkerRegex.findAll(text).firstOrNull { match ->
+          match.range.first >= span.start && match.range.last < span.end
+        }
+        var bodyEnd = marker?.range?.first ?: span.end
+        while (bodyEnd > span.start && text[bodyEnd - 1].isWhitespace()) bodyEnd -= 1
+        if (bodyEnd > span.start) {
+          arabicPaint.getTextBounds(text, span.start, bodyEnd, ink)
+          val lineMeasured = arabicPaint.measureText(text)
+          val rightEdge = if (centered) width / 2f + lineMeasured / 2f else textRight
+          val toBodyEnd = arabicPaint.getRunAdvance(text, 0, text.length, 0, text.length, true, bodyEnd)
+          val toBodyStart = arabicPaint.getRunAdvance(text, 0, text.length, 0, text.length, true, span.start)
+          val bodyRight = rightEdge - min(toBodyStart, toBodyEnd)
+          val bodyLeft = rightEdge - max(toBodyStart, toBodyEnd)
+          val inkTop = drawBaseline + ink.top - topPad
+          val inkBottom = drawBaseline + ink.bottom + bottomPad
+          val visual = RectF(
+            bodyLeft - side,
+            max(inkTop, rowClipTop),
+            bodyRight + startPad,
+            min(inkBottom, rowClipBottom),
+          )
+          // Keep a fixed gap before the ornament; never stretch the band toward it.
+          if (marker != null) {
+            val digits = marker.groupValues[1]
+            val diameter = ornamentDiameter(digits.length, arabicPaint.textSize)
+            val toMarkEnd = arabicPaint.getRunAdvance(text, 0, text.length, 0, text.length, true, marker.range.last + 1)
+            val toMarkStart = arabicPaint.getRunAdvance(text, 0, text.length, 0, text.length, true, marker.range.first)
+            val markerWidth = abs(toMarkEnd - toMarkStart)
+            val markerRight = rightEdge - min(toMarkStart, toMarkEnd)
+            val centerX = markerRight - markerWidth / 2f
+            val stopBeforeCircle = centerX + diameter / 2f + ornamentGap
+            if (visual.left < stopBeforeCircle) {
+              visual.left = stopBeforeCircle
+            }
+          }
+          if (visual.width() > density && visual.height() > density) {
+            val key = surah to span.ayah
+            val bands = highlightBands.getOrPut(key) { mutableListOf() }
+            val previous = bands.lastOrNull()
+            if (
+              previous != null &&
+              abs(previous.top - visual.top) < 1f &&
+              visual.right >= previous.left - density
+            ) {
+              previous.left = min(previous.left, visual.left)
+              previous.right = max(previous.right, visual.right)
+              previous.top = min(previous.top, visual.top)
+              previous.bottom = max(previous.bottom, visual.bottom)
+            } else {
+              bands += visual
+            }
           }
         }
       }
       ayahHitTargets += AyahHitTarget(surah, span.ayah, hitBounds)
       cursorRight = spanLeft
     }
-    highlights.forEach { drawAyahHighlight(canvas, it, density) }
   }
 
   /** Light mint band. The border is drawn inside the fill so it cannot meet the next line. */

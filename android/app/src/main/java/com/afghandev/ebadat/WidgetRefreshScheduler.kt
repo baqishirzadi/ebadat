@@ -11,6 +11,7 @@ import org.json.JSONObject
 /**
  * Reloads the prayer widget at the next prayer boundary so the current-prayer
  * highlight advances while the app is closed (all languages, including Pashto).
+ * Also arms adaptive countdown ticks so the yellow remaining strip stays live.
  */
 object WidgetRefreshScheduler {
   private const val TAG = "WidgetRefreshScheduler"
@@ -19,8 +20,11 @@ object WidgetRefreshScheduler {
   private const val WIDGET_CLASS = "com.afghandev.ebadat.widget.PrayerTimesWidget"
   private const val MIN_DELAY_MS = 5_000L
   private const val MAX_DELAY_MS = 24L * 60L * 60L * 1000L
-  /** Keep the next-prayer countdown strip fresh between prayer boundaries. */
-  private const val COUNTDOWN_TICK_MS = 15L * 60L * 1000L
+  /** When the next prayer is more than an hour away. */
+  private const val TICK_FAR_MS = 5L * 60L * 1000L
+  /** When the next prayer is within an hour — keep the yellow bar accurate. */
+  private const val TICK_NEAR_MS = 60L * 1000L
+  private const val NEAR_THRESHOLD_MS = 60L * 60L * 1000L
 
   fun scheduleFromSnapshotJson(context: Context, json: String) {
     scheduleAt(context, nextRefreshMs(json))
@@ -40,6 +44,14 @@ object WidgetRefreshScheduler {
 
     try {
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        if (AdhanAlarmScheduler.canScheduleExactAlarms(appContext)) {
+          try {
+            alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+            return
+          } catch (error: Exception) {
+            Log.w(TAG, "Exact widget tick failed; falling back to inexact", error)
+          }
+        }
         alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
       } else {
         @Suppress("DEPRECATION")
@@ -55,16 +67,19 @@ object WidgetRefreshScheduler {
     val raw = WidgetDataStore.read(context.applicationContext) ?: return
     // Prefer the next future prayer from the multi-day payload — the stored
     // nextRefreshAtMs may already be in the past when this alarm fires.
-    // Also re-arm a 15-minute tick so the countdown strip stays current.
+    // Re-arm an adaptive countdown tick so the strip stays current.
     scheduleAt(context, nextRefreshMs(raw))
   }
 
   /**
-   * Earlier of the next prayer boundary or a 15-minute countdown tick.
+   * Earlier of the next prayer boundary or an adaptive countdown tick
+   * (1 minute when under an hour remains, otherwise 5 minutes).
    */
   fun nextRefreshMs(json: String, nowMs: Long = System.currentTimeMillis()): Long {
     val boundary = nextBoundaryMs(json, nowMs)
-    val tick = nowMs + COUNTDOWN_TICK_MS
+    val remaining = if (boundary > nowMs) boundary - nowMs else Long.MAX_VALUE
+    val tickInterval = if (remaining <= NEAR_THRESHOLD_MS) TICK_NEAR_MS else TICK_FAR_MS
+    val tick = nowMs + tickInterval
     return when {
       boundary <= 0L -> tick
       else -> minOf(boundary, tick)

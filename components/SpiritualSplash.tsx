@@ -27,7 +27,7 @@ import {
   getQuranFontFamily,
 } from '@/hooks/useFonts';
 import { translateUi } from '@/utils/i18n/catalog';
-import { isLatinLanguage, readPersistedAppLanguage } from '@/utils/i18n/languages';
+import { DEFAULT_APP_LANGUAGE, isLatinLanguage, readPersistedAppLanguage } from '@/utils/i18n/languages';
 import type { AppLanguage } from '@/types/quran';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -73,7 +73,9 @@ function phraseForHour(hour: number) {
   return PHRASES[3];
 }
 
-const SPLASH_VISIBLE_MS = Platform.OS === 'ios' ? 700 : 2800;
+// Android used to hold 2800ms; that alone kept home ~2s later than iOS. Keep a
+// short readable beat, then yield as soon as the app gate is ready.
+const SPLASH_VISIBLE_MS = Platform.OS === 'ios' ? 700 : 900;
 const SPLASH_FADE_MS = 400;
 
 type SplashScreenPhase = 'greeting' | 'loading';
@@ -149,7 +151,9 @@ export function SpiritualSplash({
   dismiss = false,
 }: SpiritualSplashProps) {
   const insets = useSafeAreaInsets();
-  const [language, setLanguage] = useState<AppLanguage | null>(null);
+  // Start with the editorial default so the greeting timer is not blocked on
+  // the AsyncStorage round-trip (that was adding seconds on cold Android starts).
+  const [language, setLanguage] = useState<AppLanguage>(DEFAULT_APP_LANGUAGE);
   const [phrase] = useState(() => phraseForHour(new Date().getHours()));
   const [screenPhase, setScreenPhase] = useState<SplashScreenPhase>('greeting');
   const [isExiting, setIsExiting] = useState(false);
@@ -195,7 +199,7 @@ export function SpiritualSplash({
   }, []);
 
   useEffect(() => {
-    if (!hasReady || !language) return;
+    if (!hasReady) return;
 
     const exitTimeout = setTimeout(() => {
       if (greetingDoneRef.current) return;
@@ -205,7 +209,7 @@ export function SpiritualSplash({
     }, SPLASH_VISIBLE_MS);
 
     return () => clearTimeout(exitTimeout);
-  }, [hasReady, language, onGreetingComplete]);
+  }, [hasReady, onGreetingComplete]);
 
   useEffect(() => {
     if (screenPhase !== 'loading') return;
@@ -226,9 +230,9 @@ export function SpiritualSplash({
     transform: [{ rotate: `${spin.value}deg` }],
   }));
 
-  const latin = language ? isLatinLanguage(language) : false;
-  const uiFont = language ? splashFontFamily(language) : undefined;
-  const translation = language && language !== 'arabic' ? phrase[language] : null;
+  const latin = isLatinLanguage(language);
+  const uiFont = splashFontFamily(language);
+  const translation = language !== 'arabic' ? phrase[language] : null;
 
   return (
     <Animated.View

@@ -8,6 +8,7 @@ import React, { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, 
 import {
   Modal,
   PanResponder,
+  PixelRatio,
   Platform,
   Pressable,
   ScrollView,
@@ -146,19 +147,30 @@ const HifzPageSlot = memo(function HifzPageSlot({
   interactive: boolean;
   children: React.ReactNode;
 }) {
-  const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: (settled.value - page) * width + drag.value }],
-  }), [page, width]);
+  // Galaxy density is not an integer (~3.5). Rounding translateX in dp leaves a
+  // half device-pixel and makes tatweel breathe; snap in device pixels instead.
+  const snapToDevicePixels = Platform.OS === 'android';
+  const pixelRatio = snapToDevicePixels ? PixelRatio.get() : 1;
+  const animatedStyle = useAnimatedStyle(() => {
+    const x = (settled.value - page) * width + drag.value;
+    if (!snapToDevicePixels) {
+      return { transform: [{ translateX: x }] };
+    }
+    const snapped = Math.round(x * pixelRatio) / pixelRatio;
+    return { transform: [{ translateX: snapped }] };
+  }, [page, pixelRatio, snapToDevicePixels, width]);
   // Android: keep translateX mounted always. Toggling the animated style on/off
   // re-rasters the native mushaf canvas and makes glyphs jump on each turn.
-  // While dragging, promote the slot to a hardware texture so the page slides
-  // as one bitmap instead of re-shaping Indo-Pak text every frame.
+  // The hardware texture must stay on: without it the off-screen neighbor's
+  // native canvas is never drawn while it slides in, so the page pops in after
+  // the turn. Device-pixel snapping keeps the texture unfiltered, so stretched
+  // lines do not breathe.
   const keepTransform = Platform.OS === 'android' || !resting;
   return (
     <Reanimated.View
       collapsable={false}
       pointerEvents={interactive ? 'auto' : 'none'}
-      renderToHardwareTextureAndroid={Platform.OS === 'android' && !resting}
+      renderToHardwareTextureAndroid={Platform.OS === 'android'}
       style={[
         { position: 'absolute', top: 0, bottom: 0, left: 0, width },
         keepTransform ? animatedStyle : null,
