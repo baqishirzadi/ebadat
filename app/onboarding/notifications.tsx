@@ -57,7 +57,8 @@ export default function OnboardingNotificationsScreen() {
   }, [prayerTimes]);
 
   const goNext = async () => {
-    if (Platform.OS !== 'android') {
+    // iOS, and Android below API 31 (no exact-alarm screen): finish setup here.
+    if (Platform.OS !== 'android' || Number(Platform.Version) < 31) {
       const { markFirstOpenAdhanSetupDone } = await import('@/utils/prayerOnboarding');
       const { ensurePushRegistrationOnFirstOpen } = await import('@/utils/pushRegistry');
       await markFirstOpenAdhanSetupDone();
@@ -65,8 +66,7 @@ export default function OnboardingNotificationsScreen() {
       router.replace('/(tabs)');
       return;
     }
-    const next = Number(Platform.Version) >= 31 ? 'exact-alarms' : 'battery';
-    router.push(`/onboarding/${next}` as never);
+    router.push('/onboarding/exact-alarms' as never);
   };
 
   const handleEnable = async () => {

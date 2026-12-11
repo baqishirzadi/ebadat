@@ -1,0 +1,84 @@
+appId: com.afghandev.ebadat
+---
+- launchApp:
+    clearState: false
+- waitForAnimationToEnd:
+    timeout: 20000
+- runFlow:
+    when:
+      visible:
+        text: "Open debugger to view warnings."
+    commands:
+      - tapOn:
+          point: "7%, 94%"
+- extendedWaitUntil:
+    notVisible:
+      id: spiritual-splash-overlay
+    timeout: 90000
+- extendedWaitUntil:
+    visible:
+      id: ios-home-dashboard-ready
+    timeout: 90000
+- openLink: "ebadat://quran/2?hifzPage=3&mode=hifz15"
+- waitForAnimationToEnd:
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: quran-reader-ready
+    timeout: 45000
+- tapOn:
+    id: quran-audio-close
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: hifz16-page-meta
+    timeout: 20000
+- assertVisible:
+    id: hifz16-next-page
+- takeScreenshot: galaxy-hifz-idle
+# Player replaces bottom chrome
+- tapOn:
+    id: hifz16-play
+- extendedWaitUntil:
+    visible:
+      id: quran-audio-player
+    timeout: 20000
+- assertVisible:
+    id: quran-audio-toggle
+- assertNotVisible:
+    id: hifz16-next-page
+- takeScreenshot: galaxy-hifz-playing
+- tapOn:
+    id: quran-audio-close
+- extendedWaitUntil:
+    notVisible:
+      id: quran-audio-player
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: hifz16-next-page
+    timeout: 10000
+# Page turns — text must stay stable (visual check via screenshots)
+- swipe:
+    direction: LEFT
+    duration: 400
+- waitForAnimationToEnd:
+    timeout: 5000
+- assertVisible:
+    id: hifz16-page-meta
+- takeScreenshot: galaxy-hifz-after-swipe-1
+- swipe:
+    direction: RIGHT
+    duration: 400
+- waitForAnimationToEnd:
+    timeout: 5000
+- assertVisible:
+    id: hifz16-page-meta
+- takeScreenshot: galaxy-hifz-after-swipe-2
+- tapOn:
+    id: hifz16-next-page
+- waitForAnimationToEnd:
+    timeout: 5000
+- assertVisible:
+    id: hifz16-page-meta
+- takeScreenshot: galaxy-hifz-after-next

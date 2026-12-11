@@ -8,11 +8,11 @@
     },
     "exactAlarm": {
       "title": "Exact alarms for the Adhan",
-      "body": "So the Adhan plays exactly at the prayer time — even while your phone is asleep — please grant İbadet the “Alarms & reminders” permission.",
+      "body": "This permission is required. Without “Alarms & reminders”, the Adhan and prayer reminders will not turn on or play on time — even when your phone is awake. Please enable it now.",
       "button": "Enable",
-      "skip": "Not now",
+      "skip": "Continue without on-time Adhan",
       "granted": "Enabled",
-      "denied": "Needs attention"
+      "denied": "Without this permission, Adhan will not work"
     },
     "battery": {
       "title": "Turn off battery optimisation",
@@ -39,7 +39,7 @@
       "fullCheck": "Run a full health check"
     },
     "banner": {
-      "body": "For the Adhan to be exactly on time, please enable the “Exact alarms” permission.",
+      "body": "Without the “Exact alarms” permission, Adhan will not turn on on time. Enable it now.",
       "button": "Enable now"
     },
     "oemSteps": {

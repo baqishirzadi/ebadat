@@ -1,6 +1,7 @@
 {
   "extends": "./tsconfig.json",
   "exclude": [
-    "supabase/functions/**/*"
+    "supabase/functions/**/*",
+    "supabase/imports/**/*"
   ]
 }

@@ -22,7 +22,6 @@ export type PermissionOnboardingStep =
 const ANDROID_PERMISSION_STEPS: PermissionOnboardingStep[] = [
   'notifications',
   'exact-alarms',
-  'battery',
 ];
 
 export async function isFirstOpenAdhanSetupDone(): Promise<boolean> {
@@ -83,9 +82,9 @@ export async function shouldShowAutostartOnboardingStep(): Promise<boolean> {
 
 export async function getAndroidPermissionStepCount(): Promise<number> {
   if (Platform.OS !== 'android') return 0;
-  // Android 12 introduced the exact-alarm access gate. Battery access is
-  // still useful on older releases, but there is no exact-alarm screen there.
-  return Number(Platform.Version) >= 31 ? 3 : 2;
+  // Android 12+: notifications + exact alarms. Older Android: notifications only.
+  // Battery optimization is no longer part of first-install onboarding.
+  return Number(Platform.Version) >= 31 ? 2 : 1;
 }
 
 /** Language, school, and city before any permission screens. */
@@ -105,8 +104,7 @@ export type OnboardingUiStep =
   | 'madhhab'
   | 'location'
   | 'notifications'
-  | 'exact-alarms'
-  | 'battery';
+  | 'exact-alarms';
 
 export function getOnboardingStepIndex(step: OnboardingUiStep): number {
   switch (step) {
@@ -120,8 +118,6 @@ export function getOnboardingStepIndex(step: OnboardingUiStep): number {
       return 4;
     case 'exact-alarms':
       return 5;
-    case 'battery':
-      return Number(Platform.Version) >= 31 ? 6 : 5;
     default:
       return 1;
   }
@@ -138,10 +134,9 @@ export async function getOnboardingResumeRoute(): Promise<string> {
   if (progress === 'complete') {
     return '/(tabs)';
   }
-  // Older builds could leave a first-install user at the OEM autostart page.
-  // That page is no longer part of onboarding; resume at the supported
-  // battery step so the user is never stranded on a removed route.
-  if (progress === 'autostart') {
+  // Older builds could leave progress on battery or OEM autostart — both are
+  // retired from first-install. The battery route is now a completing redirect.
+  if (progress === 'battery' || progress === 'autostart') {
     return '/onboarding/battery';
   }
   return `/onboarding/${progress}`;
@@ -155,15 +150,13 @@ export async function getNextPermissionStep(
   }
 
   if (current === 'notifications') {
-    return Number(Platform.Version) >= 31 ? 'exact-alarms' : 'battery';
+    return Number(Platform.Version) >= 31 ? 'exact-alarms' : 'complete';
   }
   if (current === 'exact-alarms') {
-    return 'battery';
-  }
-  if (current === 'battery') {
     return 'complete';
   }
-  if (current === 'autostart') {
+  // Legacy progress values from builds that still showed these screens.
+  if (current === 'battery' || current === 'autostart') {
     return 'complete';
   }
   return 'complete';

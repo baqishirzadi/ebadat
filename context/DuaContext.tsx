@@ -249,12 +249,12 @@ export function DuaProvider({ children }: { children: ReactNode }) {
         dispatch({ type: 'SET_ERROR', payload: null });
         const userId = stateRef.current.userId || (await duaStorage.getOrCreateUserId());
 
-        try {
-          const { registerDeviceToken } = await import('@/utils/duaNotifications');
-          await registerDeviceToken(userId);
-        } catch (tokenError) {
-          console.warn('Device token registration before submit failed:', tokenError);
-        }
+        // Push registration must never block create — Android FCM can hang.
+        void import('@/utils/duaNotifications')
+          .then(({ registerDeviceToken }) => registerDeviceToken(userId))
+          .catch((tokenError) => {
+            console.warn('Device token registration before submit failed:', tokenError);
+          });
 
         const request = await duaService.submitRequest({
           userId,

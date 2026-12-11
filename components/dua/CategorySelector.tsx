@@ -33,7 +33,7 @@ export function CategorySelector({ selectedCategory, onSelect }: CategorySelecto
             testID={`dua-category-${category.id}`}
             onPress={() => onSelect(category.id)}
             style={({ pressed }) => [
-              styles.categoryCard,
+              styles.categoryChip,
               {
                 backgroundColor: isSelected ? `${theme.tint}15` : theme.card,
                 borderColor: isSelected ? theme.tint : theme.cardBorder,
@@ -41,21 +41,22 @@ export function CategorySelector({ selectedCategory, onSelect }: CategorySelecto
               pressed && styles.pressed,
             ]}
           >
-            <View style={[styles.iconContainer, { backgroundColor: isSelected ? `${theme.tint}30` : `${theme.tint}15` }]}>
-              <MaterialIcons
-                name={category.icon as any}
-                size={24}
-                color={isSelected ? theme.tint : theme.textSecondary}
-              />
-            </View>
-            <CenteredText style={[styles.name, !isLatin && { fontFamily }, isLatin && styles.nameLatin, { color: isSelected ? theme.tint : theme.text }]}>
+            <MaterialIcons
+              name={category.icon as any}
+              size={18}
+              color={isSelected ? theme.tint : theme.textSecondary}
+            />
+            <CenteredText
+              style={[
+                styles.name,
+                !isLatin && { fontFamily },
+                isLatin && styles.nameLatin,
+                { color: isSelected ? theme.tint : theme.text },
+              ]}
+              numberOfLines={1}
+            >
               {pickContent(category, 'name', language)}
             </CenteredText>
-            {isSelected && (
-              <View style={[styles.checkmark, { backgroundColor: theme.tint }]}>
-                <MaterialIcons name="check" size={16} color={theme.onTint} />
-              </View>
-            )}
           </Pressable>
         );
       })}
@@ -67,43 +68,28 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: Spacing.sm,
+    gap: Spacing.xs,
   },
-  categoryCard: {
+  categoryChip: {
     width: '48%',
-    paddingVertical: Spacing.sm,
-    paddingHorizontal: Spacing.xs,
-    borderRadius: BorderRadius.lg,
-    borderWidth: 2,
+    flexGrow: 1,
+    flexDirection: 'row',
     alignItems: 'center',
-    position: 'relative',
+    justifyContent: 'center',
+    gap: Spacing.xs,
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.sm,
+    borderRadius: BorderRadius.md,
+    borderWidth: 1,
   },
   pressed: {
     opacity: 0.8,
   },
-  iconContainer: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: Spacing.sm,
-  },
   name: {
-    fontSize: Typography.ui.body,
+    fontSize: Typography.ui.caption,
     fontWeight: '600',
   },
   nameLatin: {
     fontFamily: undefined,
-  },
-  checkmark: {
-    position: 'absolute',
-    top: Spacing.xs,
-    start: Spacing.xs,
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
   },
 });

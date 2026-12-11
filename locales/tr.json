@@ -8,11 +8,11 @@
     },
     "exactAlarm": {
       "title": "Ezan için tam vaktinde alarmlar",
-      "body": "Ezanın, telefon uyurken bile tam namaz vaktinde çalması için İbadet’e “Alarmlar ve hatırlatıcılar” iznini verin.",
+      "body": "Bu izin zorunludur. “Alarmlar ve hatırlatıcılar” olmadan ezan ve namaz hatırlatıcıları vaktinde açılmaz ve çalmaz — telefon uyanıkken bile. Lütfen şimdi etkinleştirin.",
       "button": "Etkinleştir",
-      "skip": "Şimdi değil",
+      "skip": "Vaktinde ezansız devam et",
       "granted": "Etkin",
-      "denied": "İlgilenmek gerekiyor"
+      "denied": "Bu izin olmadan ezan çalışmaz"
     },
     "battery": {
       "title": "Pil optimizasyonunu kapatın",
@@ -39,7 +39,7 @@
       "fullCheck": "Ezanı baştan kontrol et"
     },
     "banner": {
-      "body": "Ezanın tam vaktinde çalması için “Tam zamanlı alarmlar” iznini açın.",
+      "body": "“Tam zamanlı alarmlar” izni olmadan ezan vaktinde açılmaz. Şimdi etkinleştirin.",
       "button": "Şimdi etkinleştir"
     },
     "oemSteps": {

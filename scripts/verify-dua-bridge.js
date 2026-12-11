@@ -38,6 +38,36 @@ assert(client.includes('row.reply') && client.includes('row.response'), 'duaServ
 assert(client.includes('row.replied_at') && client.includes('row.answered_at'), 'duaService must accept replied_at/answered_at');
 assert(client.includes('app_language'), 'duaService push registration must send app_language');
 assert(client.includes('DUA_CREATE_UNRESOLVED'), 'duaService must avoid silent accepted_* fakes');
+assert(
+  client.includes('netInfo.isConnected !== false') && !client.includes('isInternetReachable !== false'),
+  'duaService must not treat Android isInternetReachable false-negatives as offline',
+);
+
+const duaContext = read('context/DuaContext.tsx');
+assert(
+  duaContext.includes('void import(\'@/utils/duaNotifications\')') ||
+    duaContext.includes('void import("@/utils/duaNotifications")'),
+  'submit must not await push registration before create',
+);
+assert(
+  !/await\s+registerDeviceToken\s*\(/.test(duaContext),
+  'submit must not await registerDeviceToken (Android FCM hang)',
+);
+
+const newScreen = read('app/dua-request/new.tsx');
+assert(
+  newScreen.includes("request.id.startsWith('offline_')") &&
+    !newScreen.includes('NetInfo.fetch'),
+  'success message must follow request id, not NetInfo',
+);
+assert(
+  newScreen.includes('styles.submitBar') || newScreen.includes('submitBar'),
+  'submit button must stay pinned in a bottom bar',
+);
+assert(
+  newScreen.includes("behavior={Platform.OS === 'ios' ? 'padding' : undefined}"),
+  'Android must not use KeyboardAvoidingView height with adjustResize',
+);
 
 const notify = read('utils/duaNotifications.ts');
 assert(notify.includes("type === 'dua_reply'"), 'app listener must handle dua_reply');

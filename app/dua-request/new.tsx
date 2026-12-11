@@ -16,7 +16,7 @@ import { CategorySelector } from '@/components/dua/CategorySelector';
 import { DuaCategory, UserGender } from '@/types/dua';
 import CenteredText from '@/components/CenteredText';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
-import NetInfo from '@react-native-community/netinfo';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RESPONDERS, type ResponderId } from '@/constants/responders';
 import { pickContent } from '@/utils/i18n/content';
 import { useI18n } from '@/utils/i18n/useI18n';
@@ -28,6 +28,7 @@ export default function NewDuaRequestScreen() {
   const { submitRequest } = useDua();
   const router = useRouter();
   const navigation = useNavigation();
+  const insets = useSafeAreaInsets();
 
   const handleBack = React.useCallback(() => {
     if (navigation.canGoBack()) {
@@ -43,6 +44,8 @@ export default function NewDuaRequestScreen() {
   const [gender, setGender] = useState<UserGender | null>(null);
   const [responderId, setResponderId] = useState<ResponderId | null>('qari_syed_safiullah_shirzadi');
   const [messageHeight, setMessageHeight] = useState(120);
+
+  const canSubmit = Boolean(category && message.trim() && gender && responderId) && !isSubmitting;
 
   const handleSubmit = async () => {
     // Validation
@@ -80,14 +83,11 @@ export default function NewDuaRequestScreen() {
     try {
       const request = await submitRequest(category, message.trim(), false, gender, responderId);
 
-      const netInfo = await NetInfo.fetch();
-      const isOffline = !netInfo.isConnected || netInfo.isInternetReachable === false;
+      // Success copy follows the returned id, not NetInfo (Android often lies).
       const isQueuedLocally = request.id.startsWith('offline_') || request.id.startsWith('accepted_');
-      const successMessage = isOffline
-        ? t('dua.new.success.offline')
-        : isQueuedLocally
-          ? t('dua.new.success.queued')
-          : t('dua.new.success.online');
+      const successMessage = isQueuedLocally
+        ? t('dua.new.success.queued')
+        : t('dua.new.success.online');
 
       Alert.alert(
         t('dua.new.success.title'),
@@ -117,7 +117,8 @@ export default function NewDuaRequestScreen() {
   return (
     <KeyboardAvoidingView
       style={[styles.container, { backgroundColor: theme.background }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      // Android already uses adjustResize; height behavior double-shrinks the form.
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       keyboardVerticalOffset={Platform.OS === 'ios' ? 100 : 0}
     >
       <ScreenHeader
@@ -247,33 +248,51 @@ export default function NewDuaRequestScreen() {
             {t('dua.new.genderHint')}
           </CenteredText>
         </View>
+      </ScrollView>
 
-        {/* Submit Button */}
+      <View
+        style={[
+          styles.submitBar,
+          {
+            backgroundColor: theme.background,
+            borderTopColor: theme.cardBorder,
+            paddingBottom: Math.max(insets.bottom, Spacing.sm),
+          },
+        ]}
+      >
         <Pressable
           testID="dua-submit-request"
           onPress={handleSubmit}
-          disabled={isSubmitting || !category || !message.trim() || !gender || !responderId}
+          disabled={!canSubmit}
           style={({ pressed }) => [
             styles.submitButton,
             {
-              backgroundColor:
-                isSubmitting || !category || !message.trim() || !gender || !responderId ? theme.cardBorder : theme.tint,
+              backgroundColor: canSubmit ? theme.tint : theme.backgroundSecondary,
             },
-            pressed && styles.buttonPressed,
+            pressed && canSubmit && styles.buttonPressed,
           ]}
         >
           {isSubmitting ? (
-            <ActivityIndicator size="small" color={theme.onTint} />
+            <ActivityIndicator size="small" color={theme.tint} />
           ) : (
             <>
-              <MaterialIcons name="send" size={20} color={theme.onTint} />
-              <CenteredText style={[styles.submitButtonText, { color: theme.onTint }]}>{t('dua.new.submit')}</CenteredText>
+              <MaterialIcons
+                name="send"
+                size={20}
+                color={canSubmit ? theme.onTint : theme.textSecondary}
+              />
+              <CenteredText
+                style={[
+                  styles.submitButtonText,
+                  { color: canSubmit ? theme.onTint : theme.textSecondary },
+                ]}
+              >
+                {t('dua.new.submit')}
+              </CenteredText>
             </>
           )}
         </Pressable>
-
-        <View style={styles.bottomPadding} />
-      </ScrollView>
+      </View>
     </KeyboardAvoidingView>
   );
 }
@@ -282,44 +301,12 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingTop: 60,
-    paddingBottom: Spacing.lg,
-    paddingHorizontal: Spacing.lg,
-    borderBottomLeftRadius: 28,
-    borderBottomRightRadius: 28,
-    overflow: 'hidden',
-  },
-  backButton: {
-    padding: Spacing.xs,
-  },
-  headerCenter: {
-    flex: 1,
-    alignItems: 'center',
-    gap: 4,
-  },
-  headerTitle: {
-    fontSize: 24,
-    fontWeight: '700',
-    color: '#fff',
-    fontFamily: 'Vazirmatn',
-  },
-  headerSubtitle: {
-    fontSize: Typography.ui.caption,
-    color: 'rgba(255,255,255,0.85)',
-    fontFamily: 'Vazirmatn',
-  },
-  headerRight: {
-    width: 40,
-  },
   scrollView: {
     flex: 1,
   },
   scrollContent: {
     padding: Spacing.md,
+    paddingBottom: Spacing.lg,
   },
   section: {
     marginBottom: Spacing.md,
@@ -409,25 +396,26 @@ const styles = StyleSheet.create({
     fontSize: Typography.ui.caption,
     fontFamily: 'Vazirmatn',
   },
+  submitBar: {
+    paddingHorizontal: Spacing.md,
+    paddingTop: Spacing.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
   submitButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: Spacing.sm,
-    padding: Spacing.sm,
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.md,
     borderRadius: BorderRadius.lg,
-    marginTop: Spacing.sm,
   },
   submitButtonText: {
-    color: '#fff',
     fontSize: Typography.ui.body,
     fontWeight: '600',
     fontFamily: 'Vazirmatn',
   },
   buttonPressed: {
     opacity: 0.8,
-  },
-  bottomPadding: {
-    height: Spacing.lg,
   },
 });

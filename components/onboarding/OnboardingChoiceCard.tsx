@@ -120,7 +120,7 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     gap: 4,
-    alignItems: 'flex-start',
+    alignItems: 'stretch',
   },
   nameRow: {
     flexDirection: 'row',
@@ -131,6 +131,8 @@ const styles = StyleSheet.create({
     alignSelf: 'stretch',
   },
   label: {
+    flexGrow: 1,
+    flexShrink: 1,
     fontFamily: 'Vazirmatn-Bold',
     fontSize: Typography.ui.body,
   },

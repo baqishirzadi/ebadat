@@ -405,7 +405,7 @@ export async function buildAdhanHealthReport(locale: AdhanPermissionLocale = 'fa
       checks.push({
         id: 'exact_alarm',
         title: tAdhanPermission('adhanPermissions.health.exactAlarm', locale),
-        body: healthText(locale, 'اجازه «زنگ‌ها و یادآوری‌ها» فعال نیست؛ اذان ممکن است دقیق نباشد.', 'د «الارمونو او یادونو» اجازه فعاله نه ده؛ د اذان وخت ښايي دقیق نه وي.', 'The "alarms and reminders" permission is off; adhan times may not be exact.'),
+        body: healthText(locale, 'اجازه «زنگ‌ها و یادآوری‌ها» فعال نیست؛ بدون آن اذان به‌موقع فعال و پخش نمی‌شود.', 'د «الارمونو او یادونو» اجازه فعاله نه ده؛ پرته له دې اذان پر وخت نه فعالېږي او نه غږېږي.', 'The "alarms and reminders" permission is off; without it Adhan will not turn on or play on time.'),
         status: 'fail',
         fixLabel: tAdhanPermission('adhanPermissions.health.fix', locale),
       });
@@ -567,9 +567,9 @@ export function getHealthBannerMessage(
       title: healthText(locale, 'اذان دقیق غیرفعال است', 'دقیق اذان بند دی', 'Exact adhan is off'),
       body: healthText(
         locale,
-        'برای پخش به‌موقع اذان، اجازه «زنگ هشدار و ساعت» را در تنظیمات اندروید فعال کنید.',
-        'د اذان د پر وخت غږولو لپاره د «الارم او ساعت» اجازه په اندروید امستنو کې فعاله کړئ.',
-        'To play the adhan on time, allow "alarms and reminders" in Android settings.',
+        'بدون اجازه «زنگ‌ها و یادآوری‌ها» اذان به‌موقع فعال نمی‌شود. آن را در تنظیمات اندروید فعال کنید.',
+        'پرته له د «الارمونو او یادونو» اجازې اذان پر وخت نه فعالېږي. په اندروید امستنو کې یې فعال کړئ.',
+        'Without "alarms and reminders", Adhan will not turn on on time. Enable it in Android settings.',
       ),
     };
   }

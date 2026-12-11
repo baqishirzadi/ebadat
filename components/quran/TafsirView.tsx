@@ -360,17 +360,18 @@ export const TafsirView = React.memo(function TafsirView({
   // Mode-switch / jumpToken: land on the route/forced ayah (chip or row bridge).
   useEffect(() => {
     if (!localReady || !tafsir) return;
-    if (
-      activePlayingAyah != null
-      && activePlayingAyah > 0
-      && activePlayingAyah !== initialAyah
-    ) {
+    // Seed the playing ayah even when it matches the landing ayah so the
+    // follow effect does not fire a second animated scroll on the same row.
+    if (activePlayingAyah != null && activePlayingAyah > 0) {
       openSeedPlayingRef.current = activePlayingAyah;
     } else {
       openSeedPlayingRef.current = null;
     }
     const frame = requestAnimationFrame(() => {
       requestFollowAyah(initialAyah, false);
+      if (activePlayingAyah != null && activePlayingAyah === initialAyah) {
+        lastFollowedAyahRef.current = activePlayingAyah;
+      }
     });
     return () => cancelAnimationFrame(frame);
     // Only re-jump on open/reload — playback follow has its own effect.
@@ -379,7 +380,7 @@ export const TafsirView = React.memo(function TafsirView({
 
   useEffect(() => {
     if (!localReady || !tafsir || activePlayingAyah == null) return;
-    // Row bridge: do not yank away from the tapped ayah until audio moves on.
+    // Row bridge / mode chip: stay on the seeded ayah until audio advances.
     if (openSeedPlayingRef.current === activePlayingAyah) return;
     openSeedPlayingRef.current = null;
     if (lastFollowedAyahRef.current === activePlayingAyah && pendingFollowAyahRef.current == null) {

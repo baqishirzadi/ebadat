@@ -152,10 +152,11 @@ assert(iosWidgetView.includes('isPashto') && iosWidgetView.includes('.minimumSca
 
 const prayerLearning = [
   sourceText('app/(tabs)/prayer-learning.tsx'),
-  sourceText('components/prayer/BookLeaf.tsx'),
+  sourceText('components/prayer/learn/LearnLesson.tsx'),
+  sourceText('components/prayer/learn/RecitationCard.tsx'),
 ].join('\n');
 assert(prayerLearning.includes('content(category, \'title\')') || prayerLearning.includes('content(currentCategory, \'title\')'), 'Prayer learning does not resolve titles from the active language');
-assert(prayerLearning.includes('showBothLanguages={false}'), 'Prayer learning still forces bilingual Dari/Pashto blocks');
+assert(prayerLearning.includes('resolveContent') && !prayerLearning.includes('showBothLanguages={true}'), 'Prayer learning still forces bilingual Dari/Pashto blocks');
 assert(prayerLearning.includes("contentList(section, 'steps')") || prayerLearning.includes("contentList(currentSection, 'steps')"), 'Prayer learning does not resolve instruction steps from the active language');
 const duaForm = sourceText('app/dua-request/new.tsx');
 assert(duaForm.includes("t('dua.new.messagePlaceholder')") && duaForm.includes("t('dua.new.validation.gender')"), 'Dua form is missing semantic Pashto localization');

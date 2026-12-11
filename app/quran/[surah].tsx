@@ -6,7 +6,7 @@
 
 import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 
-import { View, StyleSheet, Pressable, Alert, BackHandler } from 'react-native';
+import { View, StyleSheet, Pressable, Alert, BackHandler, Platform } from 'react-native';
 import { LocalizedText } from '@/components/ui/LocalizedText';
 import { StatusBar } from 'expo-status-bar';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
@@ -36,9 +36,8 @@ import {
 import { Spacing } from '@/constants/theme';
 import { getSurah as getSurahName, toArabicNumerals } from '@/data/surahNames';
 import AppCenteredText from '@/components/CenteredText';
-import { backIconName, directionStyle, forwardChevronName } from '@/utils/i18n/direction';
+import { backIconName, directionStyle } from '@/utils/i18n/direction';
 import { useI18n } from '@/utils/i18n/useI18n';
-import { isRtlLanguage } from '@/utils/i18n/languages';
 import { QuranReaderSettingsSheet } from '@/components/quran/QuranReaderSettingsSheet';
 import { useQuranReaderSettings } from '@/hooks/useQuranReaderSettings';
 
@@ -90,9 +89,8 @@ export default function QuranReaderScreen() {
   const isTafsirMode = readingMode === 'tafsir';
   const isTranslationMode = readingMode === 'translation';
   const backIcon = backIconName(language);
-  const nextSurahIcon = forwardChevronName(language);
-  const prevSurahIcon = isRtlLanguage(language) ? 'chevron-right' : 'chevron-left';
   const { tokens: readerTokens } = useQuranReaderSettings();
+  const isAndroid = Platform.OS === 'android';
 
   const normalizedSurahParam = Array.isArray(surahParam) ? surahParam[0] : surahParam;
   const normalizedAyahParam = Array.isArray(ayahParam) ? ayahParam[0] : ayahParam;
@@ -623,36 +621,6 @@ export default function QuranReaderScreen() {
     ? currentlyPlaying.ayah
     : null;
 
-  const goToNextSurah = useCallback(async () => {
-    if (surahNumber < 114) {
-      await audioManager.stop();
-      followedPlaybackSurahRef.current = null;
-      setShowAudioPlayer(false);
-      setCurrentlyPlaying(null);
-      setIsPlaying(false);
-      setForcedHifz(null);
-      const nextSurah = surahNumber + 1;
-      router.replace(hifz16Line
-        ? `/quran/${nextSurah}?ayah=1&hifzPage=${getHifzSurahStartPage(nextSurah)}`
-        : `/quran/${nextSurah}`);
-    }
-  }, [hifz16Line, surahNumber, router]);
-
-  const goToPrevSurah = useCallback(async () => {
-    if (surahNumber > 1) {
-      await audioManager.stop();
-      followedPlaybackSurahRef.current = null;
-      setShowAudioPlayer(false);
-      setCurrentlyPlaying(null);
-      setIsPlaying(false);
-      setForcedHifz(null);
-      const previousSurah = surahNumber - 1;
-      router.replace(hifz16Line
-        ? `/quran/${previousSurah}?ayah=1&hifzPage=${getHifzSurahStartPage(previousSurah)}`
-        : `/quran/${previousSurah}`);
-    }
-  }, [hifz16Line, surahNumber, router]);
-
   const resolveModeSwitchTarget = useCallback(() => {
     const snapshot = audioManager.getPlaybackSnapshot();
     const hasAudioPosition = snapshot.isActive
@@ -725,6 +693,11 @@ export default function QuranReaderScreen() {
   const switchToTranslation = useCallback(() => {
     if (isTranslationMode) return;
     const target = resolveModeSwitchTarget();
+    // Lock the tall dock height before the list mounts so the first frame does
+    // not inherit the compact mushaf inset and then jump when AudioPlayer measures.
+    if (target.audioFollowed) {
+      setPlayerHeight(QURAN_AUDIO_PLAYER_RESERVED_HEIGHT);
+    }
     setCurrentlyPlaying(target.audioFollowed ? { surah: target.surah, ayah: target.ayah } : null);
     setIsPlaying(target.audioFollowed && target.isPlaying);
     setShowAudioPlayer(target.audioFollowed);
@@ -738,6 +711,9 @@ export default function QuranReaderScreen() {
   const switchToTafsir = useCallback(() => {
     if (isTafsirMode) return;
     const target = resolveModeSwitchTarget();
+    if (target.audioFollowed) {
+      setPlayerHeight(QURAN_AUDIO_PLAYER_RESERVED_HEIGHT);
+    }
     setCurrentlyPlaying(target.audioFollowed ? { surah: target.surah, ayah: target.ayah } : null);
     setIsPlaying(target.audioFollowed && target.isPlaying);
     setShowAudioPlayer(target.audioFollowed);
@@ -860,7 +836,7 @@ export default function QuranReaderScreen() {
   const audioDockVisible = currentlyPlaying != null;
   const contentPaddingBottom = hifz16Line
     ? insets.bottom + QURAN_COMPACT_PLAYER_HEIGHT
-    : showAudioPlayer
+    : audioDockVisible
       ? playerHeight
       : Spacing.xxl;
 
@@ -887,75 +863,51 @@ export default function QuranReaderScreen() {
       <View
         style={[
           styles.topBar,
-          directionStyle(language),
+          isAndroid ? styles.topBarAndroid : styles.topBarIos,
           {
             paddingTop: insets.top,
             height: insets.top + SURAH_TOP_BAR_HEIGHT,
             backgroundColor: readerTokens.page,
+            borderBottomColor: readerTokens.border,
           },
         ]}
       >
+        {/* direction:rtl → right-to-left: exit, surah name, then the rest */}
         <Pressable
           testID="quran-reader-back-to-list"
           accessibilityRole="button"
           onPress={goBackToList}
-          hitSlop={8}
-          style={styles.topBarBackButton}
+          hitSlop={isAndroid ? 12 : 8}
+          style={[styles.topBarIconButton, isAndroid && styles.topBarIconButtonAndroid, { backgroundColor: readerTokens.surface }]}
         >
           <View style={styles.iconLtr}>
-            <MaterialIcons name={backIcon} size={24} color={readerTokens.text} />
+            <MaterialIcons name={backIcon} size={22} color={readerTokens.text} />
           </View>
         </Pressable>
-        <LocalizedText testID="quran-reader-surah-title" style={[styles.topBarTitle, { fontFamily: quranFontFamily, color: readerTokens.text }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.65}>
+
+        <LocalizedText
+          testID="quran-reader-surah-title"
+          style={[styles.topBarTitle, { fontFamily: quranFontFamily, color: readerTokens.text }]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.65}
+        >
           {surahName}
         </LocalizedText>
-        <View style={styles.topBarNav}>
-          <Pressable
-            testID="quran-reader-download"
-            accessibilityLabel={surahDownloaded ? t('quran.downloaded') : t('quran.download.action')}
-            accessibilityState={{ disabled: downloadDisabled }}
-            disabled={downloadDisabled}
-            onPress={() => setShowDownloadSheet(true)}
-            hitSlop={8}
-            style={[
-              styles.topBarDownloadButton,
-              {
-                backgroundColor: readerTokens.surface,
-                opacity: downloadDisabled ? 0.4 : 1,
-              },
-            ]}
-          >
-            <MaterialIcons name={surahDownloaded ? 'check-circle' : 'download'} size={20} color={readerTokens.accent} />
-          </Pressable>
+
+        <View style={[styles.topBarSide, isAndroid && styles.topBarSideAndroid]}>
           <View
             style={[
               styles.modeSwitch,
+              isAndroid && styles.modeSwitchAndroid,
               directionStyle(language),
               { borderColor: readerTokens.border, backgroundColor: readerTokens.surface },
             ]}
           >
             {([
-              {
-                id: 'hifz15' as const,
-                testID: 'quran-reader-hifz16',
-                label: t('quran.reading.hifz16.chip'),
-                selected: hifz16Line,
-                onPress: switchToHifz16,
-              },
-              {
-                id: 'translation' as const,
-                testID: 'quran-reader-translation',
-                label: t('quran.reading.translation'),
-                selected: isTranslationMode,
-                onPress: switchToTranslation,
-              },
-              {
-                id: 'tafsir' as const,
-                testID: 'quran-reader-tafsir',
-                label: t('quran.reading.tafsir.chip'),
-                selected: isTafsirMode,
-                onPress: switchToTafsir,
-              },
+              { id: 'hifz15' as const, testID: 'quran-reader-hifz16', label: t('quran.reading.hifz16.chip'), selected: hifz16Line, onPress: switchToHifz16 },
+              { id: 'translation' as const, testID: 'quran-reader-translation', label: t('quran.reading.translation'), selected: isTranslationMode, onPress: switchToTranslation },
+              { id: 'tafsir' as const, testID: 'quran-reader-tafsir', label: t('quran.reading.tafsir.chip'), selected: isTafsirMode, onPress: switchToTafsir },
             ]).map((segment) => (
               <Pressable
                 key={segment.id}
@@ -963,21 +915,17 @@ export default function QuranReaderScreen() {
                 accessibilityLabel={segment.label}
                 accessibilityState={{ selected: segment.selected }}
                 onPress={segment.onPress}
-                hitSlop={4}
+                hitSlop={isAndroid ? 6 : 4}
                 style={[
                   styles.modeSegment,
-                  segment.selected && [
-                    styles.modeSegmentActive,
-                    {
-                      backgroundColor: readerTokens.page,
-                      borderColor: readerTokens.accent,
-                    },
-                  ],
+                  isAndroid && styles.modeSegmentAndroid,
+                  segment.selected && [styles.modeSegmentActive, { backgroundColor: readerTokens.page, borderColor: readerTokens.accent }],
                 ]}
               >
                 <LocalizedText
                   style={[
                     styles.modeSegmentText,
+                    isAndroid && styles.modeSegmentTextAndroid,
                     { color: segment.selected ? readerTokens.accent : readerTokens.textSecondary },
                     segment.selected && styles.modeSegmentTextActive,
                   ]}
@@ -990,44 +938,38 @@ export default function QuranReaderScreen() {
               </Pressable>
             ))}
           </View>
-          <Pressable testID="quran-reader-settings" onPress={() => setSettingsOpen(true)} hitSlop={8}>
-            <MaterialIcons name="tune" size={22} color={readerTokens.accent} />
+          <Pressable
+            testID="quran-reader-download"
+            accessibilityLabel={surahDownloaded ? t('quran.downloaded') : t('quran.download.action')}
+            accessibilityState={{ disabled: downloadDisabled }}
+            disabled={downloadDisabled}
+            onPress={() => setShowDownloadSheet(true)}
+            hitSlop={isAndroid ? 12 : 8}
+            style={[
+              styles.topBarIconButton,
+              isAndroid && styles.topBarIconButtonAndroid,
+              { backgroundColor: readerTokens.surface, opacity: downloadDisabled ? 0.4 : 1 },
+            ]}
+          >
+            <MaterialIcons name={surahDownloaded ? 'check-circle' : 'download'} size={20} color={readerTokens.accent} />
           </Pressable>
-          <View style={[styles.surahNavigationGroup, { backgroundColor: readerTokens.surface, borderColor: readerTokens.border }]}>
-            <Pressable
-              testID="quran-reader-previous-surah"
-              accessibilityRole="button"
-              accessibilityLabel={t('quran.surah.previous')}
-              disabled={surahNumber <= 1}
-              onPress={goToPrevSurah}
-              hitSlop={4}
-              style={[styles.surahNavigationButton, surahNumber <= 1 && styles.surahNavigationDisabled]}
-            >
-              <View style={styles.iconLtr}>
-                <MaterialIcons name={prevSurahIcon} size={22} color={readerTokens.text} />
-              </View>
-            </Pressable>
-            <Pressable
-              testID="quran-reader-next-surah"
-              accessibilityRole="button"
-              accessibilityLabel={t('quran.surah.next')}
-              disabled={surahNumber >= 114}
-              onPress={goToNextSurah}
-              hitSlop={4}
-              style={[styles.surahNavigationButton, surahNumber >= 114 && styles.surahNavigationDisabled]}
-            >
-              <View style={styles.iconLtr}>
-                <MaterialIcons name={nextSurahIcon} size={22} color={readerTokens.text} />
-              </View>
-            </Pressable>
-          </View>
+          <Pressable
+            testID="quran-reader-settings"
+            onPress={() => setSettingsOpen(true)}
+            hitSlop={isAndroid ? 12 : 8}
+            style={[styles.topBarIconButton, isAndroid && styles.topBarIconButtonAndroid, { backgroundColor: readerTokens.surface }]}
+          >
+            <MaterialIcons name="tune" size={20} color={readerTokens.accent} />
+          </Pressable>
         </View>
       </View>
 
       {hifz16Line ? (
         <View style={{ flex: 1 }}>
           <Hifz15View
-            key={`hifz16-${forcedHifz?.surah ?? surahNumber}-${forcedHifz?.ayah ?? initialAyah}-${forcedHifz?.page ?? requestedHifzPage ?? 'ayah'}`}
+            // Page-only mount key: same mushaf page after a mode chip must not
+            // remount (and re-glide) just because ayah/surah params echoed.
+            key={`hifz16-page-${forcedHifz?.page ?? requestedHifzPage ?? hifzVisiblePage ?? 'boot'}`}
             surahNumber={forcedHifz?.surah ?? surahNumber}
             initialAyah={forcedHifz?.ayah ?? initialAyah}
             initialPage={forcedHifz?.page ?? requestedHifzPage}
@@ -1129,20 +1071,37 @@ const styles = StyleSheet.create({
     right: 0,
     top: 0,
     zIndex: 80,
-    elevation: 80,
+    // Always RTL for this chrome: exit on the right, then title, then actions.
+    direction: 'rtl',
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: Spacing.md,
+    paddingHorizontal: Spacing.sm,
+    gap: 8,
+  },
+  topBarIos: {
+    elevation: 80,
     borderBottomLeftRadius: 28,
     borderBottomRightRadius: 28,
+    paddingHorizontal: Spacing.md,
   },
-  topBarBackButton: {
+  topBarAndroid: {
+    elevation: 3,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
+  },
+  topBarIconButton: {
     width: 36,
     height: 36,
     borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
+  },
+  topBarIconButtonAndroid: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
   },
   iconLtr: {
     direction: 'ltr',
@@ -1150,62 +1109,57 @@ const styles = StyleSheet.create({
   topBarTitle: {
     flex: 1,
     flexShrink: 1,
-    minWidth: 72,
-    marginHorizontal: Spacing.xs,
-    fontSize: 17,
+    minWidth: 0,
+    fontSize: 16,
     textAlign: 'center',
     writingDirection: 'rtl',
   },
-  topBarNav: {
+  topBarSide: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    flexShrink: 0,
+    gap: 6,
   },
-  surahNavigationGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 18,
-    overflow: 'hidden',
-  },
-  surahNavigationButton: {
-    width: 36,
-    height: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  surahNavigationDisabled: {
-    opacity: 0.35,
-  },
-  topBarDownloadButton: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
+  topBarSideAndroid: {
+    gap: 4,
   },
   modeSwitch: {
     // Language direction (via directionStyle) matches home QuranGateway:
     // RTL reading-start = قرآنکریم | ترجمه | تفسیر
     flexDirection: 'row',
     alignItems: 'center',
+    height: 36,
     borderRadius: 12,
     borderWidth: StyleSheet.hairlineWidth,
-    padding: 2,
+    paddingHorizontal: 2,
+    gap: 2,
+  },
+  modeSwitchAndroid: {
+    height: 40,
+    borderRadius: 14,
+    paddingHorizontal: 3,
     gap: 2,
   },
   modeSegment: {
-    minHeight: 30,
+    height: 32,
     paddingHorizontal: 8,
     borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  modeSegmentAndroid: {
+    height: 34,
+    paddingHorizontal: 9,
+    borderRadius: 11,
   },
   modeSegmentActive: {
     borderWidth: 1.5,
   },
   modeSegmentText: {
     fontFamily: 'Vazirmatn-Bold',
+    fontSize: 12,
+  },
+  modeSegmentTextAndroid: {
     fontSize: 12,
   },
   modeSegmentTextActive: {

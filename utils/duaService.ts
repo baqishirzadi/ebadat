@@ -37,8 +37,10 @@ function isAvailable(): boolean {
 }
 
 async function hasNetwork(): Promise<boolean> {
+  // On Android, isInternetReachable is often a false negative (Google probe).
+  // Only skip the remote attempt when the device reports no link at all.
   const netInfo = await NetInfo.fetch();
-  return Boolean(netInfo.isConnected && netInfo.isInternetReachable !== false);
+  return netInfo.isConnected !== false;
 }
 
 function isNetworkError(error: unknown): boolean {

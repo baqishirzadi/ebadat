@@ -19,14 +19,19 @@ function entryMark(label) {
 entryMark('AppEntry begin');
 
 if (__DEV__) {
-  LogBox.ignoreLogs([
-    'Expo AV has been deprecated',
-    'expo-av has been deprecated',
-    'obtaining a push token may not work on iOS simulators',
-    'Sending `onAnimatedValueUpdate` with no listeners registered',
-    '[Startup]',
-    '[AdhanSchedule]',
-  ]);
+  if (Platform.OS === 'android') {
+    // Hide LogBox banners on Android debug installs used for device review.
+    LogBox.ignoreAllLogs(true);
+  } else {
+    LogBox.ignoreLogs([
+      'Expo AV has been deprecated',
+      'expo-av has been deprecated',
+      'obtaining a push token may not work on iOS simulators',
+      'Sending `onAnimatedValueUpdate` with no listeners registered',
+      '[Startup]',
+      '[AdhanSchedule]',
+    ]);
+  }
 }
 
 // Android's WidgetProvider/WorkManager can deliver an update while the app process is still

@@ -73,19 +73,23 @@ if (!globalAny.__EBADAT_UNHANDLED_REJECTION__) {
 }
 
 if (__DEV__) {
-  LogBox.ignoreLogs([
-    '`expo-av` has been deprecated',
-    'expo-av has been deprecated',
-    'Expo AV has been deprecated',
-    'Remote notifications are not supported in the simulator',
-    'Push notifications are not supported in the iOS Simulator',
-    'obtaining a push token may not work on iOS simulators',
-    'Legacy Architecture',
-    'The app is running using the Legacy Architecture',
-    'Sending `onAnimatedValueUpdate` with no listeners registered',
-    '[Startup]',
-    '[AdhanSchedule]',
-  ]);
+  if (Platform.OS === 'android') {
+    LogBox.ignoreAllLogs(true);
+  } else {
+    LogBox.ignoreLogs([
+      '`expo-av` has been deprecated',
+      'expo-av has been deprecated',
+      'Expo AV has been deprecated',
+      'Remote notifications are not supported in the simulator',
+      'Push notifications are not supported in the iOS Simulator',
+      'obtaining a push token may not work on iOS simulators',
+      'Legacy Architecture',
+      'The app is running using the Legacy Architecture',
+      'Sending `onAnimatedValueUpdate` with no listeners registered',
+      '[Startup]',
+      '[AdhanSchedule]',
+    ]);
+  }
 }
 
 // Keep splash screen visible while loading

@@ -6,13 +6,15 @@ import { usePermissionStepResume } from '@/hooks/usePermissionStepResume';
 import { OnboardingShell } from '@/components/onboarding/OnboardingShell';
 import { OnboardingStatusBlock } from '@/components/onboarding/OnboardingStatusBlock';
 import { useApp } from '@/context/AppContext';
+import { usePrayer } from '@/context/PrayerContext';
 import { checkCanScheduleExactAlarms, openExactAlarmSettings } from '@/utils/adhanHealth';
 import { adhanPermissionLocale, tAdhanPermission } from '@/utils/i18n/adhanPermissions';
 import { useI18n } from '@/utils/i18n/useI18n';
+import { ensurePushRegistrationOnFirstOpen } from '@/utils/pushRegistry';
 import {
-  getNextPermissionStep,
   getOnboardingStepIndex,
   getOnboardingTotalSteps,
+  markFirstOpenAdhanSetupDone,
   setPermissionOnboardingProgress,
 } from '@/utils/prayerOnboarding';
 
@@ -20,6 +22,7 @@ export default function OnboardingExactAlarmsScreen() {
   const { state: appState } = useApp();
   const locale = adhanPermissionLocale(appState.preferences.appLanguage);
   const { t } = useI18n();
+  const { requestPrayerSchedule } = usePrayer();
   const [totalSteps, setTotalSteps] = useState(4);
   const [busy, setBusy] = useState(false);
   const [shouldRender, setShouldRender] = useState(false);
@@ -27,7 +30,14 @@ export default function OnboardingExactAlarmsScreen() {
 
   useEffect(() => {
     if (Platform.OS !== 'android' || Number(Platform.Version) < 31) {
-      router.replace('/onboarding/battery' as never);
+      // No exact-alarm gate on older Android / non-Android — finish setup.
+      (async () => {
+        await markFirstOpenAdhanSetupDone();
+        ensurePushRegistrationOnFirstOpen().catch(() => {});
+        router.replace('/(tabs)');
+      })().catch(() => {
+        router.replace('/(tabs)');
+      });
       return;
     }
     setShouldRender(true);
@@ -38,9 +48,11 @@ export default function OnboardingExactAlarmsScreen() {
   }, []);
 
   const goNext = useCallback(async () => {
-    const next = await getNextPermissionStep('exact-alarms');
-    router.push(`/onboarding/${next}` as never);
-  }, []);
+    await markFirstOpenAdhanSetupDone();
+    requestPrayerSchedule('onboarding-complete').catch(() => {});
+    ensurePushRegistrationOnFirstOpen().catch(() => {});
+    router.replace('/(tabs)');
+  }, [requestPrayerSchedule]);
 
   const handleEnable = async () => {
     setBusy(true);

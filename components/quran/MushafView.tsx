@@ -86,6 +86,8 @@ export const MushafView = React.memo(function MushafView({
   const handledNavigationJumpKeyRef = useRef<string | null>(null);
   const notificationResumeTargetAyahRef = useRef<number | null>(null);
   const notificationResumeSettledRef = useRef(true);
+  /** Playing ayah seeded by a mode-chip / jumpToken open — skip one animated follow. */
+  const openSeedPlayingRef = useRef<number | null>(null);
   const pendingTypographyFollowAyahRef = useRef<number | null>(null);
   const typographyFollowSettleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const typographyFollowFallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -478,6 +480,11 @@ export const MushafView = React.memo(function MushafView({
     const isNotificationResume = resumeSource === 'notification' && jumpMode === 'continue';
     notificationResumeSettledRef.current = !isNotificationResume;
     notificationResumeTargetAyahRef.current = isNotificationResume ? clampedTarget : null;
+    // Mode chip while audio is on this ayah: land once (non-animated jump) and
+    // do not let the playback-follow effect animate the same row again.
+    const playingNow = activePlayingAyahRef.current;
+    openSeedPlayingRef.current =
+      playingNow != null && playingNow > 0 ? playingNow : null;
 
     // Render the destination first, then scroll to a row that already exists.
     setWindowStart(windowStartForAyah(clampedTarget, jumpContextRows));
@@ -546,6 +553,10 @@ export const MushafView = React.memo(function MushafView({
       notificationResumeSettledRef.current = true;
       notificationResumeTargetAyahRef.current = null;
     }
+    if (openSeedPlayingRef.current === targetAyah) {
+      return;
+    }
+    openSeedPlayingRef.current = null;
 
     followAyah(targetAyah);
   }, [surah, activePlayingAyah, surahNumber, effectiveViewMode, followAyah]);

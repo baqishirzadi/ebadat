@@ -2,7 +2,7 @@
   "expo": {
     "name": "عبادت | ibadet",
     "slug": "NamazAfghanistan",
-    "version": "2.0.62",
+    "version": "2.0.63",
     "icon": "./assets/images/icon.png",
     "scheme": "ebadat",
     "userInterfaceStyle": "automatic",
@@ -56,7 +56,7 @@
           "_expo._tcp"
         ],
         "ITSAppUsesNonExemptEncryption": false,
-        "CFBundleShortVersionString": "2.0.62"
+        "CFBundleShortVersionString": "2.0.63"
       },
       "config": {
         "usesNonExemptEncryption": false
@@ -65,7 +65,7 @@
     },
     "android": {
       "package": "com.afghandev.ebadat",
-      "versionCode": 31,
+      "versionCode": 32,
       "adaptiveIcon": {
         "backgroundColor": "#19452c",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
