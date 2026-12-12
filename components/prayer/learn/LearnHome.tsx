@@ -26,7 +26,9 @@ interface LearnHomeProps {
   onOpenMemorize: (target: MemorizeTarget) => void;
 }
 
-const ICON_FALLBACK: Record<string, React.ComponentProps<typeof MaterialIcons>['name']> = {
+type MaterialIconName = React.ComponentProps<typeof MaterialIcons>['name'];
+
+const ICON_FALLBACK: Record<string, MaterialIconName> = {
   'water-drop': 'opacity',
   shower: 'bathtub',
   mosque: 'account-balance',
@@ -38,9 +40,17 @@ const ICON_FALLBACK: Record<string, React.ComponentProps<typeof MaterialIcons>['
   school: 'school',
 };
 
-function resolveIcon(name: string | undefined): React.ComponentProps<typeof MaterialIcons>['name'] {
+const MEMORIZE_ICONS: Record<string, MaterialIconName> = {
+  tashahhud: 'menu-book',
+  qunoot: 'nightlight',
+  durood: 'favorite',
+  thana: 'auto-awesome',
+  fatiha: 'import-contacts',
+};
+
+function resolveIcon(name: string | undefined): MaterialIconName {
   if (!name) return 'menu-book';
-  return ICON_FALLBACK[name] ?? (name as React.ComponentProps<typeof MaterialIcons>['name']);
+  return ICON_FALLBACK[name] ?? (name as MaterialIconName);
 }
 
 function memorizeTitle(target: MemorizeTarget, content: ReturnType<typeof useI18n>['content'], t: ReturnType<typeof useI18n>['t']) {
@@ -71,13 +81,13 @@ export function LearnHome({ onSelectCategory, onOpenMemorize }: LearnHomeProps) 
         >
           {t('prayerLearning.memorizeFor')}
         </LocalizedText>
-        <View style={styles.longList}>
-          {MEMORIZE_LONG.map((item, index) => (
+        <View style={styles.memorizeGrid}>
+          {MEMORIZE_LONG.map((item) => (
             <Pressable
               key={item.id}
               onPress={() => onOpenMemorize(item)}
               style={({ pressed }) => [
-                styles.longCard,
+                styles.memorizeTile,
                 {
                   backgroundColor: theme.card,
                   borderColor: theme.cardBorder,
@@ -85,13 +95,15 @@ export function LearnHome({ onSelectCategory, onOpenMemorize }: LearnHomeProps) 
                 },
               ]}
             >
-              <View style={[styles.longBadge, { backgroundColor: `${theme.tint}14` }]}>
-                <LocalizedText style={[styles.longBadgeText, { color: theme.tint }]}>
-                  {index + 1}
-                </LocalizedText>
+              <View style={[styles.memorizeIcon, { backgroundColor: `${theme.tint}14` }]}>
+                <MaterialIcons
+                  name={MEMORIZE_ICONS[item.id] ?? 'menu-book'}
+                  size={20}
+                  color={theme.tint}
+                />
               </View>
               <LocalizedText
-                style={[styles.longTitle, { color: theme.text, fontFamily: bodyFont }, center]}
+                style={[styles.memorizeTitle, { color: theme.text, fontFamily: bodyFont }, center]}
                 numberOfLines={2}
               >
                 {memorizeTitle(item, content, t)}
@@ -197,31 +209,32 @@ const styles = StyleSheet.create({
     fontSize: Typography.ui.subtitle,
     fontWeight: '700',
   },
-  longList: {
+  memorizeGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
     gap: Spacing.sm,
   },
-  longCard: {
+  memorizeTile: {
+    width: '47%',
     alignItems: 'center',
-    gap: Spacing.sm,
+    gap: 6,
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: BorderRadius.lg,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.sm,
   },
-  longBadge: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+  memorizeIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  longBadgeText: {
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  longTitle: {
-    fontSize: Typography.ui.body,
+  memorizeTitle: {
+    fontSize: Typography.ui.caption,
     fontWeight: '600',
+    lineHeight: 18,
   },
   chipWrap: {
     flexDirection: 'row',

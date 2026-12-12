@@ -4,23 +4,31 @@
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Platform } from 'react-native';
+import Constants from 'expo-constants';
+import { Linking, Platform } from 'react-native';
 import * as Device from 'expo-device';
+import type { DuaRequest } from '@/types/dua';
 import * as duaStorage from './duaStorage';
-import { registerPushToken } from './duaService';
+import { registerPushToken, syncUserPushMetadata } from './duaService';
 import { isAppLanguage } from '@/utils/i18n/languages';
 
-// Conditional import - only load on native platforms, not in Expo Go
-// We also need to completely skip ALL notification logic in Expo Go (SDK 53+),
-// because remote push is not supported there and calling expo-notifications APIs
-// like getExpoPushTokenAsync will crash the app.
 let Notifications: typeof import('expo-notifications') | null = null;
 
-// Runtime detection for Expo Go using appOwnership and executionEnvironment.
-// This is synchronous so we can guard all notification calls at runtime.
+const DUA_REPLIES_CHANNEL = 'dua-replies';
+const DEFAULT_ENSURE_TIMEOUT_MS = 10_000;
+const LOCAL_NOTIFIED_KEY = '@ebadat/dua_reply_local_notified_v1';
+
+const DEFAULT_REPLY_COPY = {
+  title: 'پاسخ به درخواست شما',
+  body: 'پاسخ به درخواست شما آماده است. برای مشاهده پاسخ، اینجا را بزنید.',
+};
+
+export type DuaPushEnsureResult =
+  | { ok: true; token: string }
+  | { ok: false; reason: 'web' | 'expo_go' | 'simulator' | 'no_project' | 'permission' | 'token' | 'timeout' | 'error'; message?: string };
+
 const isExpoGo = (): boolean => {
   try {
-    const Constants = require('expo-constants').default;
     return (
       Constants.appOwnership === 'expo' ||
       Constants.executionEnvironment === Constants.ExecutionEnvironment?.StoreClient
@@ -30,120 +38,276 @@ const isExpoGo = (): boolean => {
   }
 };
 
+function getProjectId(): string {
+  return (
+    process.env.EXPO_PUBLIC_EAS_PROJECT_ID ||
+    Constants.expoConfig?.extra?.eas?.projectId ||
+    (Constants as any).manifest?.extra?.eas?.projectId ||
+    ''
+  );
+}
+
+async function loadNotifications(): Promise<typeof import('expo-notifications') | null> {
+  if (Notifications) return Notifications;
+  try {
+    Notifications = await import('expo-notifications');
+    return Notifications;
+  } catch (error) {
+    console.error('Failed to load expo-notifications:', error);
+    return null;
+  }
+}
+
+async function readAppLanguage(): Promise<string | undefined> {
+  try {
+    const raw = await AsyncStorage.getItem('@ebadat/preferences');
+    if (!raw) return undefined;
+    const parsed = JSON.parse(raw) as { appLanguage?: unknown };
+    return isAppLanguage(parsed.appLanguage) ? parsed.appLanguage : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Create/update the Android channel so reply pushes heads-up like adhan. */
+export async function ensureDuaRepliesChannel(): Promise<void> {
+  if (Platform.OS !== 'android') return;
+  const mod = await loadNotifications();
+  if (!mod) return;
+  try {
+    await mod.setNotificationChannelAsync(DUA_REPLIES_CHANNEL, {
+      name: 'Dua replies',
+      importance: mod.AndroidImportance.MAX,
+      sound: 'default',
+      vibrationPattern: [0, 250, 250, 250],
+      enableVibrate: true,
+      lockscreenVisibility: mod.AndroidNotificationVisibility.PUBLIC,
+    });
+  } catch (error) {
+    console.warn('[DuaNotifications] dua-replies channel failed:', error);
+  }
+}
+
+async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<T>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('DUA_PUSH_ENSURE_TIMEOUT')), ms);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 /**
- * Register device token for notifications
+ * Register device token for dua reply notifications.
+ * Optionally prompts once when permission is not yet granted.
  */
-export async function registerDeviceToken(clientToken: string): Promise<void> {
+export async function registerDeviceToken(
+  clientToken: string,
+  options?: { promptForPermission?: boolean },
+): Promise<DuaPushEnsureResult> {
   if (Platform.OS === 'web') {
-    return; // Notifications not supported on web
+    return { ok: false, reason: 'web' };
   }
 
-  // Skip ALL registration logic in Expo Go – remote push is not supported there
   if (isExpoGo()) {
     console.log('Skipping notification registration: Expo Go detected (no remote push)');
-    return;
+    return { ok: false, reason: 'expo_go' };
   }
 
   if (!Device.isDevice) {
     console.log('Skipping notification registration: simulator detected (remote push requires a real device)');
-    return;
+    return { ok: false, reason: 'simulator' };
   }
 
-  // Load Notifications module if not already loaded
-  if (!Notifications) {
-    try {
-      Notifications = await import('expo-notifications');
-    } catch (error) {
-      console.error('Failed to load expo-notifications:', error);
-      return;
-    }
-  }
-
-  if (!Notifications) {
-    return;
+  const mod = await loadNotifications();
+  if (!mod) {
+    return { ok: false, reason: 'error', message: 'expo-notifications unavailable' };
   }
 
   try {
-    // Never prompt from background registration; only proceed when already granted.
-    const current = await Notifications.getPermissionsAsync();
-    if (current.status !== 'granted') {
+    let permission = await mod.getPermissionsAsync();
+    if (permission.status !== 'granted' && options?.promptForPermission) {
+      permission = await mod.requestPermissionsAsync();
+    }
+    if (permission.status !== 'granted') {
       console.log('Notification permission not granted; skipping device token registration');
-      return;
+      return { ok: false, reason: 'permission' };
     }
 
-    // Get projectId from Constants or environment variable
-    let projectId: string | undefined;
-    try {
-      const Constants = await import('expo-constants');
-      projectId = Constants.default.expoConfig?.extra?.eas?.projectId;
-    } catch (error) {
-      // Silently handle Constants import errors
-    }
-
-    if (!projectId) {
-      // Try to get from Supabase URL (extract project ref)
-      const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
-      if (supabaseUrl) {
-        // Supabase URL format: https://<project-ref>.supabase.co
-        const match = supabaseUrl.match(/https:\/\/([^.]+)\.supabase\.co/);
-        if (match) {
-          // Use Supabase project ref as fallback (though Expo Push needs EAS projectId)
-          console.log('Using Supabase project ref, but Expo Push requires EAS projectId');
-        }
-      }
-    }
-
+    const projectId = getProjectId();
     if (!projectId || projectId === 'your-project-id') {
       console.log('Skipping notification registration: Invalid or missing projectId');
-      return;
+      return { ok: false, reason: 'no_project' };
     }
 
-    // getExpoPushTokenAsync can crash/throw when permission or push setup is incomplete.
-    // Never rethrow — deny/skip must leave the app running.
+    // Always ensure the high-priority channel, even when the token is unchanged.
+    await ensureDuaRepliesChannel();
+
     let token;
     try {
-      token = await Notifications.getExpoPushTokenAsync({
-        projectId,
-      });
+      token = await mod.getExpoPushTokenAsync({ projectId });
     } catch (pushTokenError: any) {
       const errorMsg = pushTokenError?.message || String(pushTokenError);
       console.log('Skipping notification registration: push token unavailable', errorMsg);
-      return;
+      return { ok: false, reason: 'token', message: errorMsg };
     }
 
     const platform = Platform.OS === 'ios' || Platform.OS === 'android' ? Platform.OS : null;
-    if (!platform) return;
+    if (!platform) return { ok: false, reason: 'error', message: 'unsupported platform' };
 
-    if (platform === 'android' && Notifications) {
-      try {
-        await Notifications.setNotificationChannelAsync('dua-replies', {
-          name: 'Dua replies',
-          importance: Notifications.AndroidImportance.HIGH,
-          sound: 'default',
-          vibrationPattern: [0, 250, 250, 250],
-        });
-      } catch {
-        // Channel setup is best-effort.
-      }
-    }
+    const appLanguage = await readAppLanguage();
+    const previous = await duaStorage.getDeviceToken();
 
-    let appLanguage: string | undefined;
+    // Keep user_metadata in sync for admin senders (same as pushRegistry).
+    let metadataSynced = false;
     try {
-      const raw = await AsyncStorage.getItem('@ebadat/preferences');
-      if (raw) {
-        const parsed = JSON.parse(raw) as { appLanguage?: unknown };
-        if (isAppLanguage(parsed.appLanguage)) appLanguage = parsed.appLanguage;
-      }
-    } catch {
-      // Language is optional for push registration.
+      await syncUserPushMetadata(clientToken, token.data, true, appLanguage);
+      metadataSynced = true;
+    } catch (error) {
+      console.warn('[DuaNotifications] syncUserPushMetadata failed:', error);
     }
 
-    if ((await duaStorage.getDeviceToken()) === token.data) return;
-    await registerPushToken(clientToken, token.data, platform, appLanguage);
+    try {
+      if (previous !== token.data || !metadataSynced) {
+        await registerPushToken(clientToken, token.data, platform, appLanguage);
+      }
+    } catch (error) {
+      console.warn('[DuaNotifications] registerPushToken failed:', error);
+      if (!metadataSynced) {
+        return {
+          ok: false,
+          reason: 'error',
+          message: error instanceof Error ? error.message : String(error),
+        };
+      }
+    }
+
     await duaStorage.saveDeviceToken(token.data);
+    return { ok: true, token: token.data };
   } catch (error: any) {
     console.error('Failed to register device token:', error);
+    return {
+      ok: false,
+      reason: 'error',
+      message: error instanceof Error ? error.message : String(error),
+    };
   }
+}
+
+/**
+ * Ensure push registration without blocking dua create forever.
+ * Caps FCM hangs with a timeout (default 10s).
+ */
+export async function ensureDuaPushRegistration(
+  clientToken: string,
+  options?: { promptForPermission?: boolean; timeoutMs?: number },
+): Promise<DuaPushEnsureResult> {
+  const timeoutMs = options?.timeoutMs ?? DEFAULT_ENSURE_TIMEOUT_MS;
+  try {
+    return await withTimeout(
+      registerDeviceToken(clientToken, {
+        promptForPermission: options?.promptForPermission,
+      }),
+      timeoutMs,
+    );
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (message === 'DUA_PUSH_ENSURE_TIMEOUT') {
+      console.warn('[DuaNotifications] ensure timed out');
+      return { ok: false, reason: 'timeout' };
+    }
+    return { ok: false, reason: 'error', message };
+  }
+}
+
+export async function openSystemNotificationSettings(): Promise<void> {
+  try {
+    await Linking.openSettings();
+  } catch (error) {
+    console.warn('[DuaNotifications] openSettings failed:', error);
+  }
+}
+
+async function readLocalNotifiedIds(): Promise<Set<string>> {
+  try {
+    const raw = await AsyncStorage.getItem(LOCAL_NOTIFIED_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return new Set();
+    return new Set(parsed.filter((id): id is string => typeof id === 'string'));
+  } catch {
+    return new Set();
+  }
+}
+
+async function writeLocalNotifiedIds(ids: Set<string>): Promise<void> {
+  const trimmed = Array.from(ids).slice(-200);
+  await AsyncStorage.setItem(LOCAL_NOTIFIED_KEY, JSON.stringify(trimmed));
+}
+
+/**
+ * Heads-up local notification (same channel as remote push) so replies are
+ * noticeable like prayer alerts even when Expo/FCM token registration fails.
+ */
+export async function presentDuaReplyLocalNotification(
+  requestId: string,
+  copy: { title: string; body: string } = DEFAULT_REPLY_COPY,
+): Promise<void> {
+  if (Platform.OS === 'web' || isExpoGo()) return;
+  const mod = await loadNotifications();
+  if (!mod) return;
+
+  await ensureDuaRepliesChannel();
+  await mod.scheduleNotificationAsync({
+    content: {
+      title: copy.title,
+      body: copy.body,
+      sound: 'default',
+      priority: mod.AndroidNotificationPriority.MAX,
+      data: {
+        type: 'dua_reply',
+        id: String(requestId),
+        requestId: String(requestId),
+        playSound: true,
+      },
+      ...(Platform.OS === 'android' ? { channelId: DUA_REPLIES_CHANNEL } : null),
+    },
+    trigger: null,
+  });
+}
+
+/**
+ * When sync/refresh finds newly answered requests the user has not seen,
+ * fire a local MAX-importance notification (adhan-like salience).
+ */
+export async function notifyUnseenDuaReplies(
+  requests: DuaRequest[],
+  seenIds: Set<string>,
+  copy: { title: string; body: string } = DEFAULT_REPLY_COPY,
+): Promise<void> {
+  const answered = requests.filter(
+    (request) => request.status === 'answered' && !!request.response && !seenIds.has(request.id),
+  );
+  if (answered.length === 0) return;
+
+  const notified = await readLocalNotifiedIds();
+  let changed = false;
+  for (const request of answered) {
+    if (notified.has(request.id)) continue;
+    try {
+      await presentDuaReplyLocalNotification(request.id, copy);
+      notified.add(request.id);
+      changed = true;
+    } catch (error) {
+      console.warn('[DuaNotifications] local reply notify failed:', error);
+    }
+  }
+  if (changed) await writeLocalNotifiedIds(notified);
 }
 
 /**
@@ -153,28 +317,20 @@ export async function setupNotificationListener(
   onNotificationReceived: (requestId: string) => void
 ): Promise<() => void> {
   if (Platform.OS === 'web') {
-    return () => {}; // Notifications not supported on web
+    return () => {};
   }
 
-  // Skip listener registration entirely in Expo Go to avoid SDK 53 crashes
   if (isExpoGo()) {
     console.log('Skipping notification listeners: Expo Go detected (no remote push)');
     return () => {};
   }
 
-  // Load Notifications module if not already loaded
-  if (!Notifications) {
-    try {
-      Notifications = await import('expo-notifications');
-    } catch (error) {
-      console.error('Failed to load expo-notifications:', error);
-      return () => {};
-    }
-  }
-
-  if (!Notifications) {
+  const mod = await loadNotifications();
+  if (!mod) {
     return () => {};
   }
+
+  await ensureDuaRepliesChannel();
 
   const openDuaRequest = async (requestId: string) => {
     onNotificationReceived(String(requestId));
@@ -188,26 +344,22 @@ export async function setupNotificationListener(
 
   const getReplyRequestId = (data: Record<string, unknown> | undefined): string | null => {
     if (data?.type === 'dua_reply' && data.id) return String(data.id);
-    // Keep compatibility with already delivered notifications during rollout.
     if (data?.type === 'dua_response' && data.requestId) return String(data.requestId);
     return null;
   };
 
-  // Listen for notification received (foreground)
-  const receivedSubscription = Notifications.addNotificationReceivedListener((notification) => {
+  const receivedSubscription = mod.addNotificationReceivedListener((notification) => {
     const requestId = getReplyRequestId(notification.request.content.data || undefined);
     if (requestId) void openDuaRequest(requestId);
   });
 
-  // Listen for notification response (user tapped)
-  const responseSubscription = Notifications.addNotificationResponseReceivedListener((response) => {
+  const responseSubscription = mod.addNotificationResponseReceivedListener((response) => {
     const requestId = getReplyRequestId(response.notification.request.content.data || undefined);
     if (requestId) void openDuaRequest(requestId);
   });
 
-  // Cold start: app opened from a dua notification
   try {
-    const last = await Notifications.getLastNotificationResponseAsync();
+    const last = await mod.getLastNotificationResponseAsync();
     const data = last?.notification?.request?.content?.data;
     const requestId = getReplyRequestId(data || undefined);
     if (requestId) void openDuaRequest(requestId);

@@ -2,7 +2,7 @@ import React from 'react';
 import { registerWidgetTaskHandler } from 'react-native-android-widget';
 
 import { PrayerTimesWidget } from '@/widgets/PrayerTimesWidget';
-import { readWidgetSnapshot } from '@/utils/widgetDataBridge';
+import { readWidgetHostCategory, readWidgetSnapshot } from '@/utils/widgetDataBridge';
 import { refreshWidgetSnapshot } from '@/utils/widgetSnapshot';
 
 registerWidgetTaskHandler(async ({ widgetInfo, widgetAction, renderWidget }) => {
@@ -22,11 +22,13 @@ registerWidgetTaskHandler(async ({ widgetInfo, widgetAction, renderWidget }) => 
     }
 
     const snapshot = refreshWidgetSnapshot(stored);
+    const hostCategory = await readWidgetHostCategory(widgetInfo.widgetId);
     renderWidget(
       <PrayerTimesWidget
         snapshot={snapshot}
         width={widgetInfo.width}
         height={widgetInfo.height}
+        hostCategory={hostCategory}
       />,
     );
   } catch (error) {

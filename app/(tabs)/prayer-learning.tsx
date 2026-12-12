@@ -1,10 +1,10 @@
 /**
- * Prayer Learning — memorize shelf first, then topic → lesson scroll flow.
+ * Prayer Learning — memorize shelf first; topics open as one full page.
  */
 
 import { LearnHome } from '@/components/prayer/learn/LearnHome';
 import { LearnLesson, type PrayerSection } from '@/components/prayer/learn/LearnLesson';
-import { LearnTopicList } from '@/components/prayer/learn/LearnTopicList';
+import { LearnTopicList, type TopicCategory } from '@/components/prayer/learn/LearnTopicList';
 import { RtlView } from '@/components/ui/RtlView';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { Spacing } from '@/constants/theme';
@@ -34,30 +34,16 @@ export default function PrayerLearningScreen() {
     [selectedCategory],
   );
 
-  const sectionIndex = useMemo(() => {
-    if (!currentCategory || !selectedSection) return -1;
-    return currentCategory.sections.findIndex((s) => s.id === selectedSection);
+  const currentSection = useMemo(() => {
+    if (!currentCategory || !selectedSection) return undefined;
+    return currentCategory.sections.find((s) => s.id === selectedSection) as
+      | PrayerSection
+      | undefined;
   }, [currentCategory, selectedSection]);
-
-  const currentSection =
-    sectionIndex >= 0 && currentCategory
-      ? (currentCategory.sections[sectionIndex] as PrayerSection)
-      : undefined;
-
-  const nextSection =
-    currentCategory && sectionIndex >= 0 && sectionIndex < currentCategory.sections.length - 1
-      ? currentCategory.sections[sectionIndex + 1]
-      : null;
 
   const handleCategoryPress = useCallback((categoryId: string) => {
     setSelectedCategory(categoryId);
     setSelectedSection(null);
-    setMemorizeFocus(null);
-    setFromMemorizeShelf(false);
-  }, []);
-
-  const handleSectionPress = useCallback((sectionId: string) => {
-    setSelectedSection(sectionId);
     setMemorizeFocus(null);
     setFromMemorizeShelf(false);
   }, []);
@@ -69,22 +55,22 @@ export default function PrayerLearningScreen() {
     setFromMemorizeShelf(true);
   }, []);
 
+  const handleJumpSection = useCallback((sectionId: string) => {
+    setSelectedSection(sectionId);
+    setMemorizeFocus(null);
+    setFromMemorizeShelf(true);
+  }, []);
+
   const handleBack = useCallback(() => {
-    if (selectedSection) {
-      if (fromMemorizeShelf) {
-        setSelectedSection(null);
-        setSelectedCategory(null);
-        setMemorizeFocus(null);
-        setFromMemorizeShelf(false);
-        return true;
-      }
+    if (selectedSection || fromMemorizeShelf) {
       setSelectedSection(null);
+      setSelectedCategory(null);
       setMemorizeFocus(null);
+      setFromMemorizeShelf(false);
       return true;
     }
     if (selectedCategory) {
       setSelectedCategory(null);
-      setFromMemorizeShelf(false);
       return true;
     }
     return false;
@@ -137,20 +123,11 @@ export default function PrayerLearningScreen() {
             categoryId={currentCategory.id}
             section={currentSection}
             memorizeFocus={memorizeFocus}
-            nextLessonTitle={
-              fromMemorizeShelf || !nextSection ? null : content(nextSection, 'title')
-            }
-            onNextLesson={
-              fromMemorizeShelf || !nextSection
-                ? null
-                : () => handleSectionPress(nextSection.id)
-            }
-            onJumpSection={handleSectionPress}
           />
         ) : selectedCategory && currentCategory ? (
           <LearnTopicList
-            sections={currentCategory.sections}
-            onSelectSection={handleSectionPress}
+            category={currentCategory as TopicCategory}
+            onJumpSection={handleJumpSection}
           />
         ) : (
           <LearnHome

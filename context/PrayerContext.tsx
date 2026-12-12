@@ -754,11 +754,18 @@ export function PrayerProvider({ children }: { children: ReactNode }) {
         handleNotification: async (notification) => {
           const { playSound, type } = notification.request.content.data || {};
           const isAdhanType = type === 'adhan' || type === 'adhan_test';
+          const isDuaReply = type === 'dua_reply' || type === 'dua_response';
+          // Foreground adhan: expo-av plays full audio; suppress system sound to avoid double playback.
+          // Dua replies (and other remote pushes) must chime so the user notices like prayer alerts.
+          const shouldPlaySound = isAdhanType
+            ? false
+            : isDuaReply
+              ? true
+              : playSound === true;
 
-          // Foreground adhan: expo-av plays full audio; suppress system notification sound to avoid double playback.
           return {
             shouldShowAlert: true,
-            shouldPlaySound: isAdhanType ? false : playSound === true,
+            shouldPlaySound,
             shouldSetBadge: false,
             shouldShowBanner: true,
             shouldShowList: true,

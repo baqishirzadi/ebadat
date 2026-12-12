@@ -51,7 +51,7 @@ function summarizePublishResult(result: PublishResult): string {
   if (result.retryRequired) {
     return `مقاله منتشر شد، ولی اعلان کامل نرفت. موفق: ${result.sent} • ناموفق: ${result.failed}. دکمه ارسال دوباره را بزنید.`;
   }
-  return `انتشار انجام شد. اعلان «مقاله روز» — موفق: ${result.sent} • ناموفق: ${result.failed}`;
+  return `انتشار انجام شد. اعلان «مقاله روز رسید» — موفق: ${result.sent} • ناموفق: ${result.failed}`;
 }
 
 function buildPreviewArticle(preview: Partial<ArticleComposerPayload> | null): Article | null {
@@ -253,7 +253,7 @@ export default function ArticleAdminScreen() {
   };
 
   const handlePublishExisting = (article: Article) => {
-    Alert.alert('انتشار مقاله', 'این مقاله منتشر شود و در صورت امکان اعلان «مقاله روز» برود؟', [
+    Alert.alert('انتشار مقاله', 'این مقاله منتشر شود و در صورت امکان اعلان «مقاله روز رسید» برود؟', [
       { text: 'انصراف', style: 'cancel' },
       {
         text: 'انتشار',
@@ -271,7 +271,7 @@ export default function ArticleAdminScreen() {
   };
 
   const handleRetryNotification = (article: Article) => {
-    Alert.alert('ارسال دوباره اعلان', 'اعلان «مقاله روز» برای این مقاله دوباره ارسال شود؟', [
+    Alert.alert('ارسال دوباره اعلان', 'اعلان «مقاله روز رسید» برای این مقاله دوباره ارسال شود؟', [
       { text: 'انصراف', style: 'cancel' },
       {
         text: 'ارسال',
@@ -348,7 +348,7 @@ export default function ArticleAdminScreen() {
             },
           ]}
         >
-          <CenteredText style={[styles.statusTitle, { color: theme.text }]}>اعلان مقاله روز</CenteredText>
+          <CenteredText style={[styles.statusTitle, { color: theme.text }]}>اعلان مقاله روز رسید</CenteredText>
           <CenteredText style={[styles.statusText, { color: theme.textSecondary }]}>
             {dailyStatus?.sentToday
               ? `امروز ارسال شده${dailyStatus.articleTitle ? `: «${dailyStatus.articleTitle}»` : '.'}`

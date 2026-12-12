@@ -107,9 +107,11 @@ async function registerTokenIfChanged(projectId: string): Promise<void> {
     try {
       await Notifications.setNotificationChannelAsync('dua-replies', {
         name: 'Dua replies',
-        importance: Notifications.AndroidImportance.HIGH,
+        importance: Notifications.AndroidImportance.MAX,
         sound: 'default',
         vibrationPattern: [0, 250, 250, 250],
+        enableVibrate: true,
+        lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
       });
     } catch (error) {
       if (__DEV__) {

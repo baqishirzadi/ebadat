@@ -1,0 +1,175 @@
+appId: com.afghandev.ebadat
+---
+# Full pre-Play pass on a physical Samsung device with release 2.0.63.
+# Welcome is folded into language; first install: language → madhhab → city →
+# notifications → exact alarms (no battery / OEM autostart).
+- launchApp:
+    clearState: true
+    permissions:
+      notifications: allow
+      location: allow
+- waitForAnimationToEnd:
+    timeout: 8000
+- extendedWaitUntil:
+    notVisible:
+      id: "spiritual-splash-overlay"
+    timeout: 30000
+    optional: true
+- extendedWaitUntil:
+    visible:
+      text: "زبان برنامه"
+    timeout: 40000
+- takeScreenshot: play-02-language
+- tapOn:
+    text: "ادامه"
+
+- extendedWaitUntil:
+    visible:
+      id: "onboarding-madhhab"
+    timeout: 15000
+- takeScreenshot: play-03-madhhab
+- tapOn:
+    text: "ادامه"
+
+- extendedWaitUntil:
+    visible:
+      text: "انتخاب کشور و شهر"
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      text: "کابل"
+    direction: DOWN
+    timeout: 15000
+- tapOn:
+    text: "کابل"
+- waitForAnimationToEnd:
+    timeout: 2000
+- tapOn:
+    text: ".*ادامه با کابل.*"
+- takeScreenshot: play-04-city
+
+- extendedWaitUntil:
+    visible:
+      id: "android-onboarding-notifications"
+    timeout: 20000
+- assertNotVisible: "فعال کردن «شروع خودکار»"
+- assertNotVisible: "خروج از صرفه‌جویی باتری"
+- takeScreenshot: play-05-notifications
+- tapOn:
+    text: "اجازه دادن"
+    optional: true
+- tapOn:
+    text: "Allow"
+    optional: true
+- tapOn:
+    text: "ALLOW"
+    optional: true
+- tapOn:
+    text: "ادامه بدون اعلان"
+    optional: true
+
+- extendedWaitUntil:
+    visible:
+      id: "android-onboarding-exact-alarms"
+    timeout: 20000
+- assertNotVisible: "شروع خودکار"
+- assertNotVisible: "خروج از صرفه‌جویی باتری"
+- takeScreenshot: play-06-exact-alarms
+- tapOn:
+    text: "ادامه بدون اذان به‌موقع"
+    optional: true
+- tapOn:
+    text: "ادامه"
+    optional: true
+
+- extendedWaitUntil:
+    visible:
+      id: "ios-home-dashboard-ready"
+    timeout: 45000
+- assertNotVisible: "شروع خودکار"
+- assertNotVisible: "خروج از صرفه‌جویی باتری"
+- assertNotVisible: "Console Error"
+- takeScreenshot: play-07-home
+
+- tapOn:
+    text: "قرآن"
+- extendedWaitUntil:
+    visible:
+      text: "قرآن"
+    timeout: 20000
+- takeScreenshot: play-08-quran-tab
+- openLink: "ebadat:///quran/1"
+- extendedWaitUntil:
+    visible:
+      id: "quran-reader-translation"
+    timeout: 25000
+- assertNotVisible: "Console Error"
+- takeScreenshot: play-09-surah-1
+- back
+- waitForAnimationToEnd:
+    timeout: 3000
+
+- tapOn:
+    text: "جنتری"
+- extendedWaitUntil:
+    visible:
+      text: "جنتری"
+    timeout: 20000
+- takeScreenshot: play-10-jantari
+
+- tapOn:
+    text: "بیشتر"
+- extendedWaitUntil:
+    visible:
+      id: "ios-more-ready"
+    timeout: 20000
+- takeScreenshot: play-11-more
+
+- openLink: "ebadat:///prayer-learning"
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible:
+      text: ".*آموزش نماز.*"
+    timeout: 20000
+- assertVisible: "برای حفظ"
+- takeScreenshot: play-12-prayer-learning-home
+- tapOn:
+    text: "وضو"
+- waitForAnimationToEnd:
+    timeout: 3000
+- extendedWaitUntil:
+    visible:
+      text: ".*شرایط.*"
+    timeout: 20000
+- assertNotVisible: "Console Error"
+- takeScreenshot: play-13-prayer-wudu
+- back
+- waitForAnimationToEnd:
+    timeout: 3000
+
+- openLink: "ebadat:///adhkar"
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible:
+      text: ".*اذکار.*"
+    timeout: 20000
+- takeScreenshot: play-14-adhkar
+
+- openLink: "ebadat:///ahadith"
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible:
+      id: "ios-ahadith-ready"
+    timeout: 20000
+- takeScreenshot: play-15-ahadith
+
+- openLink: "ebadat:///"
+- extendedWaitUntil:
+    visible:
+      id: "ios-home-dashboard-ready"
+    timeout: 20000
+- assertNotVisible: "Console Error"
+- takeScreenshot: play-16-home-final

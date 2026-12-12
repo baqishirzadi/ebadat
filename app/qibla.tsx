@@ -31,6 +31,7 @@ import { useQiblaHeading } from '@/hooks/useQiblaHeading';
 import { CityKey, getCity, localizeCityName, normalizeCityKey } from '@/utils/cities';
 import { detectLocationAndFindCity } from '@/utils/gpsLocation';
 import { getDisplayQiblaBearing, distanceToKaaba } from '@/utils/prayerTimes';
+import { displayAndroidHeading, withAndroidQiblaBearing } from '@/utils/qiblaAndroidOffset';
 import { hydratePrayerCityFromStorage } from '@/utils/qiblaLocationReady';
 import { backIconName } from '@/utils/i18n/direction';
 import { useI18n } from '@/utils/i18n/useI18n';
@@ -59,10 +60,12 @@ export default function QiblaScreen() {
   const bearingLocation = gpsCoords
     ? { ...state.location, latitude: gpsCoords.lat, longitude: gpsCoords.lon }
     : state.location;
+  // True math bearing for labels (~251° Kabul). Dial uses +10° on Android (~261°).
   const qiblaDirection = getDisplayQiblaBearing(
     bearingLocation,
     normalizeCityKey(state.settings.selectedCity),
   );
+  const dialBearing = withAndroidQiblaBearing(qiblaDirection);
   const distance = Math.round(distanceToKaaba(bearingLocation));
 
   const {
@@ -74,7 +77,7 @@ export default function QiblaScreen() {
     isDegraded,
     magneticInterference,
     isLocationPermissionDenied,
-  } = useQiblaHeading(qiblaDirection, compassActive, {
+  } = useQiblaHeading(dialBearing, compassActive, {
     latitude: bearingLocation.latitude,
     longitude: bearingLocation.longitude,
     altitude: bearingLocation.altitude ?? 0,
@@ -85,7 +88,8 @@ export default function QiblaScreen() {
   const needsCitySetup = !hasResolvedCity && locationResolveStatus === 'denied' && !isPreparing;
 
   const qiblaDirectionLabel = n(Math.round(qiblaDirection));
-  const headingLabel = n(Math.round(heading));
+  // Sensor ~261° when aligned; show math-scale ~251° so it matches "Qibla direction".
+  const headingLabel = n(Math.round(displayAndroidHeading(heading)));
   const distanceLabel = n(distance);
 
   const saveQiblaCity = useCallback(
@@ -378,7 +382,7 @@ export default function QiblaScreen() {
         <QiblaDial
           size={COMPASS_SIZE}
           headingRotation={headingRotation}
-          qiblaBearing={qiblaDirection}
+          qiblaBearing={dialBearing}
         />
         {isSensorWarming && (
           <View testID="qibla-compass-loading" style={[styles.compassOverlay, { backgroundColor: `${theme.background}CC` }]}>

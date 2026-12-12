@@ -3,22 +3,28 @@
  * Central place for all Islamic remembrances
  */
 
-import React from 'react';
+import React, { useCallback, useState } from 'react';
 
 import { View, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { UnreadCountBadge } from '@/components/dua/UnreadCountBadge';
 import { LocalizedText } from '@/components/ui/LocalizedText';
 import { RtlView } from '@/components/ui/RtlView';
 import { MaterialIcons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useApp } from '@/context/AppContext';
 import { useDua } from '@/context/DuaContext';
 import { Typography, Spacing, BorderRadius } from '@/constants/theme';
 import adhkarData from '@/data/adhkar.json';
+import {
+  DEFAULT_TASBIH_SET_ID,
+  getTasbihSet,
+  type TasbihSetId,
+} from '@/data/tasbih';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { RtlText } from '@/components/ui/RtlText';
 import { forwardChevronName } from '@/utils/i18n/direction';
 import { useI18n } from '@/utils/i18n/useI18n';
+import { loadTasbihPrefs } from '@/utils/tasbihStorage';
 
 // Category type
 interface AdhkarCategory {
@@ -37,6 +43,21 @@ export default function AdhkarScreen() {
   const router = useRouter();
   const categories = adhkarData.categories as AdhkarCategory[];
   const chevron = forwardChevronName(language);
+  const [tasbihSetId, setTasbihSetId] = useState<TasbihSetId>(DEFAULT_TASBIH_SET_ID);
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      void loadTasbihPrefs().then((prefs) => {
+        if (active) setTasbihSetId(prefs.setId);
+      });
+      return () => {
+        active = false;
+      };
+    }, []),
+  );
+
+  const tasbihSet = getTasbihSet(tasbihSetId);
 
   const handleCategoryPress = (categoryId: string) => {
     router.push(`/adhkar/${categoryId}`);
@@ -141,14 +162,14 @@ export default function AdhkarScreen() {
       >
         <RtlView style={styles.counterRow}>
           <View style={[styles.counterSideSlot, styles.counterIconWrap, { backgroundColor: `${theme.tint}18` }]}>
-            <MaterialIcons name="touch-app" size={28} color={theme.tint} />
+            <MaterialIcons name="radio-button-checked" size={28} color={theme.tint} />
           </View>
           <View style={styles.counterInfo}>
             <RtlText align="center" style={[styles.counterTitle, { color: theme.text, fontFamily }]}>
               {t('adhkar.counter')}
             </RtlText>
             <RtlText align="center" style={[styles.counterSubtitle, { color: theme.textSecondary, fontFamily }]}>
-              {t('adhkar.counter.subtitle')}
+              {t(tasbihSet.nameKey)}
             </RtlText>
           </View>
           <View style={styles.counterSideSlot}>

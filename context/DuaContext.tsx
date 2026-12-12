@@ -145,6 +145,16 @@ export function DuaProvider({ children }: { children: ReactNode }) {
       dispatch({ type: 'SET_REQUESTS', payload: requests });
       await reloadSeen();
       dispatch({ type: 'SET_ERROR', payload: null });
+      try {
+        const { notifyUnseenDuaReplies } = await import('@/utils/duaNotifications');
+        const seen = await getSeenDuaRequestIds();
+        await notifyUnseenDuaReplies(requests, seen, {
+          title: t('dua.notify.title'),
+          body: t('dua.notify.body'),
+        });
+      } catch (notifyError) {
+        console.warn('[Dua] local reply notify skipped:', notifyError);
+      }
     } catch (error) {
       console.error('Failed to refresh requests:', error);
       const cached = await duaStorage.getCachedRequests();
@@ -249,13 +259,6 @@ export function DuaProvider({ children }: { children: ReactNode }) {
         dispatch({ type: 'SET_ERROR', payload: null });
         const userId = stateRef.current.userId || (await duaStorage.getOrCreateUserId());
 
-        // Push registration must never block create — Android FCM can hang.
-        void import('@/utils/duaNotifications')
-          .then(({ registerDeviceToken }) => registerDeviceToken(userId))
-          .catch((tokenError) => {
-            console.warn('Device token registration before submit failed:', tokenError);
-          });
-
         const request = await duaService.submitRequest({
           userId,
           category,
@@ -268,6 +271,23 @@ export function DuaProvider({ children }: { children: ReactNode }) {
         dispatch({ type: 'ADD_REQUEST', payload: request });
         await duaStorage.cacheRequest(request);
         duaSync.syncIfOnline();
+
+        // After create: ensure reply push token with a hard timeout (never blocks create).
+        void import('@/utils/duaNotifications')
+          .then(({ ensureDuaPushRegistration }) =>
+            ensureDuaPushRegistration(userId, {
+              promptForPermission: true,
+              timeoutMs: 10_000,
+            }),
+          )
+          .then((result) => {
+            if (!result.ok) {
+              console.warn('[Dua] post-submit push ensure failed:', result.reason, result.message);
+            }
+          })
+          .catch((tokenError) => {
+            console.warn('Device token registration after submit failed:', tokenError);
+          });
 
         return request;
       } catch (error) {

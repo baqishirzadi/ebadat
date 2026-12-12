@@ -67,6 +67,10 @@ async function callDuaRequests<T>(body: Record<string, unknown>): Promise<T> {
     } catch {
       // Keep the response text when the function did not return JSON.
     }
+    // Production historically returned {"error":"fields"} for name:null.
+    if (String(message).trim().toLowerCase() === 'fields') {
+      throw new Error('DUA_REQUESTS_INVALID_FIELDS');
+    }
     throw new Error(message || `DUA_REQUESTS_HTTP_${response.status}`);
   }
 
@@ -149,10 +153,11 @@ async function createRemoteRequest(
   const cachedBefore = await duaStorage.getCachedRequests();
   const previousIds = new Set(cachedBefore.map((item) => item.id));
   const createdAt = new Date();
+  // Never send name:null — the currently deployed dua-requests rejects it with
+  // {"error":"fields"} (HTTP 400). Anonymous submits must omit the field.
   const result = await callDuaRequests<unknown>({
     action: 'create',
     client_token: clientToken,
-    name: null,
     category: request.category,
     gender: request.gender === 'unspecified' ? 'male' : request.gender,
     responder: request.responderId ?? null,

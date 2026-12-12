@@ -89,21 +89,54 @@ export default function NewDuaRequestScreen() {
         ? t('dua.new.success.queued')
         : t('dua.new.success.online');
 
-      Alert.alert(
-        t('dua.new.success.title'),
-        successMessage,
-        [
-          {
-            text: t('dua.new.viewRequest'),
-            onPress: () => router.replace(`/dua-request/${request.id}`),
-          },
-        ]
-      );
+      // If OS notifications are off, say so — reply pushes otherwise stay silent.
+      let pushNeedsSettings = false;
+      try {
+        const Notifications = await import('expo-notifications');
+        const { openSystemNotificationSettings } = await import('@/utils/duaNotifications');
+        const permission = await Notifications.getPermissionsAsync();
+        if (permission.status !== 'granted') {
+          pushNeedsSettings = true;
+          Alert.alert(t('dua.new.notifyTitle'), t('dua.new.notifyBody'), [
+            { text: t('dua.new.notifyLater'), style: 'cancel' },
+            {
+              text: t('dua.new.notifyOpenSettings'),
+              onPress: () => {
+                void openSystemNotificationSettings();
+              },
+            },
+          ]);
+        }
+      } catch (pushError) {
+        console.warn('Post-submit notification permission check failed:', pushError);
+      }
+
+      const showSuccess = () => {
+        Alert.alert(
+          t('dua.new.success.title'),
+          successMessage,
+          [
+            {
+              text: t('dua.new.viewRequest'),
+              onPress: () => router.replace(`/dua-request/${request.id}`),
+            },
+          ]
+        );
+      };
+
+      if (pushNeedsSettings) {
+        setTimeout(showSuccess, 400);
+      } else {
+        showSuccess();
+      }
     } catch (error) {
       console.error('Failed to submit request:', error);
+      const message = error instanceof Error ? error.message : '';
+      const isRateLimited =
+        message === 'DUA_RATE_LIMITED' || /rate[_ ]?limited/i.test(message);
       Alert.alert(
         t('common.error'),
-        t('dua.new.failure'),
+        isRateLimited ? t('dua.new.rateLimited') : t('dua.new.failure'),
         [{ text: t('common.close') }]
       );
     } finally {

@@ -96,23 +96,39 @@ async function findTodaysArticleNotification(
 async function getNotificationTokens(
   supabase: ReturnType<typeof createClient>,
 ): Promise<string[]> {
-  const { data, error } = await supabase
-    .from("user_metadata")
-    .select("device_token")
-    .eq("notification_enabled", true)
-    .not("device_token", "is", null);
+  const pageSize = 1000;
+  const tokens: string[] = [];
+  let from = 0;
 
-  if (error) {
-    throw new Error(error.message);
+  while (true) {
+    const to = from + pageSize - 1;
+    const { data, error } = await supabase
+      .from("user_metadata")
+      .select("device_token")
+      .eq("notification_enabled", true)
+      .not("device_token", "is", null)
+      .range(from, to);
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    const rows = data || [];
+    for (const entry of rows) {
+      const token = typeof entry?.device_token === "string" ? entry.device_token.trim() : "";
+      if (token.length > 0) {
+        tokens.push(token);
+      }
+    }
+
+    if (rows.length < pageSize) {
+      break;
+    }
+
+    from += pageSize;
   }
 
-  return Array.from(
-    new Set(
-      (data || [])
-        .map((entry) => (typeof entry?.device_token === "string" ? entry.device_token.trim() : ""))
-        .filter((token) => token.length > 0),
-    ),
-  );
+  return Array.from(new Set(tokens));
 }
 
 async function sendExpoBroadcast(params: {
@@ -142,6 +158,8 @@ async function sendExpoBroadcast(params: {
       title: params.title,
       body: params.body,
       sound: "default",
+      priority: "high",
+      ttl: 604800,
       data: {
         type: "article_published",
         articleId: params.articleId,
@@ -246,7 +264,7 @@ async function sendArticlePush(
   const tokens = await getNotificationTokens(supabase);
   const pushResult = await sendExpoBroadcast({
     tokens,
-    title: "مقاله روز",
+    title: "مقاله روز رسید",
     body: article.title,
     articleId: article.id,
     writerName: article.author_name,

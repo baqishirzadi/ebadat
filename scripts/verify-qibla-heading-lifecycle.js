@@ -44,7 +44,10 @@ assert(!lifecycle.isWithinHeadingDeadBand(2.0, 1.5), 'motion above dead-band pas
 
 const hookPath = path.join(__dirname, '..', 'hooks', 'useQiblaHeading.ts');
 const hookSource = fs.readFileSync(hookPath, 'utf8');
-assert(!hookSource.includes('ANDROID_HEADING_CORRECTION_DEG'), 'fixed Android −10° offset must be removed');
+assert(
+  !hookSource.includes('ANDROID_HEADING_CORRECTION_DEG'),
+  'heading must not use a fixed Android offset — dial offset is applied in the Qibla screen',
+);
 assert(!hookSource.includes('MAX_JUMP'), 'MAX_JUMP drop of large deltas must be removed');
 assert(
   hookSource.includes('shouldRestartSensorsOnBearingChange'),
@@ -55,12 +58,54 @@ assert(
   'Android hook must use the native fused heading bridge',
 );
 
+const offsetPath = path.join(__dirname, '..', 'utils', 'qiblaAndroidOffset.ts');
+const offsetSource = fs.readFileSync(offsetPath, 'utf8');
+assert(
+  offsetSource.includes('ANDROID_QIBLA_BEARING_OFFSET_DEG = 10'),
+  'Android dial Qibla bearing must shift +10° (251° math → 261° dial)',
+);
+assert(
+  offsetSource.includes('bearingDeg + ANDROID_QIBLA_BEARING_OFFSET_DEG'),
+  'withAndroidQiblaBearing must apply the +10° offset',
+);
+const qiblaScreen = fs.readFileSync(path.join(__dirname, '..', 'app', 'qibla.tsx'), 'utf8');
+assert(qiblaScreen.includes('dialBearing = withAndroidQiblaBearing'), 'dial must use Android +10° offset');
+assert(qiblaScreen.includes('useQiblaHeading(dialBearing'), 'heading hook must align to dialBearing');
+assert(qiblaScreen.includes('qiblaBearing={dialBearing}'), 'QiblaDial must use dialBearing');
+assert(
+  qiblaScreen.includes('Math.round(qiblaDirection)') && !qiblaScreen.includes('Math.round(dialBearing)'),
+  'UI label must show math qiblaDirection, not dialBearing',
+);
+assert(
+  qiblaScreen.includes('displayAndroidHeading(heading)'),
+  'current-heading label must map sensor degrees back to the math scale (−10° on Android)',
+);
+assert(
+  offsetSource.includes('headingDeg - ANDROID_QIBLA_BEARING_OFFSET_DEG'),
+  'displayAndroidHeading must subtract the +10° dial offset',
+);
+const homeCard = fs.readFileSync(path.join(__dirname, '..', 'components', 'home', 'QiblaCard.tsx'), 'utf8');
+assert(!homeCard.includes('withAndroidQiblaBearing'), 'home card must show math bearing only');
+
 const dialPath = path.join(__dirname, '..', 'components', 'qibla', 'QiblaDial.tsx');
 const dialSource = fs.readFileSync(dialPath, 'utf8');
 assert(!/\bheading\s*:/.test(dialSource.split('interface')[1]?.split('}')[0] ?? ''), 'QiblaDial must not take a separate heading prop');
 assert(dialSource.includes('headingRotation'), 'QiblaDial still rotates from the shared animated value');
+assert(dialSource.includes('kaabaStyle'), 'Kaaba marker position must animate separately so the cube stays upright');
+assert(!dialSource.includes('SvgImage'), 'Kaaba must not ride inside the rotating SVG dial');
 
 const appJson = fs.readFileSync(path.join(__dirname, '..', 'app.json'), 'utf8');
 assert(!appJson.includes('withAndroidQiblaHeading'), 'fragile expo-location heading patch plugin must be removed');
+assert(appJson.includes('"orientation": "portrait"'), 'app must declare portrait orientation');
+
+const manifest = fs.readFileSync(
+  path.join(__dirname, '..', 'android', 'app', 'src', 'main', 'AndroidManifest.xml'),
+  'utf8',
+);
+assert(manifest.includes('android:screenOrientation="portrait"'), 'Android MainActivity must lock portrait');
+
+const portraitLock = fs.readFileSync(path.join(__dirname, '..', 'hooks', 'usePortraitLock.ts'), 'utf8');
+assert(!portraitLock.includes('unlockAsync'), 'portrait lock must never unlock to landscape');
+assert(portraitLock.includes('useAppPortraitLock'), 'root portrait lock helper must exist');
 
 console.log('[verify:qibla-heading-lifecycle] OK');

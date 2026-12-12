@@ -144,8 +144,14 @@ function statsReducer(state: StatsState, action: StatsAction): StatsState {
     case 'ADD_DHIKR':
       return {
         ...state,
-        daily: { ...state.daily, dhikrCount: state.daily.dhikrCount + action.payload },
-        overall: { ...state.overall, totalDhikrCount: state.overall.totalDhikrCount + action.payload },
+        daily: {
+          ...state.daily,
+          dhikrCount: Math.max(0, state.daily.dhikrCount + action.payload),
+        },
+        overall: {
+          ...state.overall,
+          totalDhikrCount: Math.max(0, state.overall.totalDhikrCount + action.payload),
+        },
       };
     case 'ADD_QURAN_MINUTES':
       return {

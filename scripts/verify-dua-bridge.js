@@ -32,6 +32,7 @@ assert(adminFn.includes('channelId: "dua-replies"'), 'dua-admin push must set An
 assert(adminFn.includes('body.response ?? body.reply'), 'dua-admin must accept reply alias');
 assert(adminFn.includes('NOTIFY_COPY'), 'dua-admin must localize notify copy');
 assert(adminFn.includes('app_language'), 'dua-admin must read app_language');
+assert(adminFn.includes('playSound: true'), 'dua-admin push data must set playSound for foreground chime');
 
 const client = read('utils/duaService.ts');
 assert(client.includes('row.reply') && client.includes('row.response'), 'duaService must accept reply/response');
@@ -42,16 +43,29 @@ assert(
   client.includes('netInfo.isConnected !== false') && !client.includes('isInternetReachable !== false'),
   'duaService must not treat Android isInternetReachable false-negatives as offline',
 );
+assert(client.includes("action: 'create'"), 'duaService must call create');
+{
+  const createCall = client.match(/callDuaRequests<unknown>\(\{[\s\S]*?\}\)/);
+  assert(Boolean(createCall), 'duaService create payload block missing');
+  assert(
+    createCall && !/\bname\s*:/.test(createCall[0]),
+    'duaService create must omit name field (live function returns error:fields for name:null)',
+  );
+}
+assert(
+  requestsFn.includes('Never reject null name') || requestsFn.includes('hasName = typeof body.name === "string"'),
+  'dua-requests must treat null/missing name as anonymous',
+);
 
 const duaContext = read('context/DuaContext.tsx');
 assert(
-  duaContext.includes('void import(\'@/utils/duaNotifications\')') ||
-    duaContext.includes('void import("@/utils/duaNotifications")'),
-  'submit must not await push registration before create',
+  duaContext.includes('ensureDuaPushRegistration'),
+  'submit must ensure reply push registration after create',
 );
 assert(
-  !/await\s+registerDeviceToken\s*\(/.test(duaContext),
-  'submit must not await registerDeviceToken (Android FCM hang)',
+  !/await\s+registerDeviceToken\s*\(/.test(duaContext) &&
+    !/await\s+ensureDuaPushRegistration\s*\(/.test(duaContext),
+  'submit must not await push registration (Android FCM hang)',
 );
 
 const newScreen = read('app/dua-request/new.tsx');
@@ -72,6 +86,30 @@ assert(
 const notify = read('utils/duaNotifications.ts');
 assert(notify.includes("type === 'dua_reply'"), 'app listener must handle dua_reply');
 assert(notify.includes('dua-replies'), 'app must create dua-replies Android channel');
+assert(
+  notify.includes('AndroidImportance.MAX'),
+  'dua-replies channel must use MAX importance like adhan',
+);
+assert(
+  notify.includes('syncUserPushMetadata') && notify.includes('registerPushToken'),
+  'dua push registration must sync user_metadata and register_push',
+);
+assert(notify.includes('ensureDuaPushRegistration'), 'must export ensureDuaPushRegistration with timeout');
+assert(notify.includes('EXPO_PUBLIC_EAS_PROJECT_ID'), 'dua push must resolve EAS projectId like pushRegistry');
+assert(
+  notify.includes('notifyUnseenDuaReplies') && notify.includes('presentDuaReplyLocalNotification'),
+  'must present local MAX dua-replies notification when answers sync',
+);
+assert(
+  duaContext.includes('notifyUnseenDuaReplies'),
+  'DuaContext refresh must trigger local reply notifications',
+);
+
+const prayer = read('context/PrayerContext.tsx');
+assert(
+  prayer.includes("type === 'dua_reply'") && prayer.includes('shouldPlaySound'),
+  'foreground handler must play sound for dua_reply',
+);
 
 const migration = read('supabase/migrations/033_user_metadata_app_language.sql');
 assert(migration.includes('app_language'), 'migration must add app_language');

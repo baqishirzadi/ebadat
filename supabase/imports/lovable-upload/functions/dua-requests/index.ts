@@ -106,10 +106,13 @@ serve(async (req) => {
 
       const responderId = typeof body.responder === "string" && body.responder
         ? body.responder
-        : null;
+        : (typeof body.responder_id === "string" && body.responder_id
+          ? body.responder_id
+          : null);
       const responderName = responderId
         ? (RESPONDER_NAMES[responderId] ?? responderId)
         : null;
+      // Treat missing / null / blank name as anonymous. Never reject null name.
       const hasName = typeof body.name === "string" && body.name.trim().length > 0;
 
       const insertPayload: Record<string, unknown> = {

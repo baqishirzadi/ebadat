@@ -11,6 +11,10 @@ interface WidgetDataNativeModule {
 
 /** Same file name written by WidgetDataStore.kt into Android filesDir. */
 const ANDROID_SNAPSHOT_FILE_NAME = 'ebadat_widget_snapshot.json';
+/** Same file name written by WidgetHostStore.kt into Android filesDir. */
+const ANDROID_HOSTS_FILE_NAME = 'ebadat_widget_hosts.json';
+
+export type WidgetHostCategory = 'home_screen' | 'keyguard';
 
 function getModule(): WidgetDataNativeModule | null {
   const module = (NativeModules as { WidgetDataModule?: WidgetDataNativeModule }).WidgetDataModule;
@@ -18,10 +22,14 @@ function getModule(): WidgetDataNativeModule | null {
   return module;
 }
 
-function androidSnapshotFileUri(): string | null {
+function androidFilesDirUri(fileName: string): string | null {
   const documentDirectory = FileSystem.documentDirectory;
   if (!documentDirectory) return null;
-  return `${documentDirectory}${ANDROID_SNAPSHOT_FILE_NAME}`;
+  return `${documentDirectory}${fileName}`;
+}
+
+function androidSnapshotFileUri(): string | null {
+  return androidFilesDirUri(ANDROID_SNAPSHOT_FILE_NAME);
 }
 
 async function readAndroidSnapshotFile(): Promise<string | null> {
@@ -96,5 +104,28 @@ export async function readWidgetSnapshot(): Promise<WidgetSnapshot | null> {
     return parseWidgetSnapshot(fileRaw);
   } catch {
     return null;
+  }
+}
+
+/**
+ * Host category recorded by PrayerTimesWidget before each redraw. Falls back to
+ * home_screen when the map is missing so home widgets keep the full card.
+ */
+export async function readWidgetHostCategory(widgetId: number): Promise<WidgetHostCategory> {
+  if (Platform.OS !== 'android') return 'home_screen';
+  const uri = androidFilesDirUri(ANDROID_HOSTS_FILE_NAME);
+  if (!uri) return 'home_screen';
+
+  try {
+    const info = await FileSystem.getInfoAsync(uri);
+    if (!info.exists) return 'home_screen';
+    const raw = await FileSystem.readAsStringAsync(uri);
+    if (!raw?.trim()) return 'home_screen';
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const value = parsed[String(widgetId)];
+    return value === 'keyguard' ? 'keyguard' : 'home_screen';
+  } catch (error) {
+    console.warn('[WidgetDataBridge] Failed to read widget host map:', error);
+    return 'home_screen';
   }
 }

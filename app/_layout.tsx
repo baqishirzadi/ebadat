@@ -25,6 +25,7 @@ import { ScholarProvider } from '@/context/ScholarContext';
 import { StartupBootstrapProvider, useStartupBootstrap } from '@/context/StartupBootstrapContext';
 import { StartupPhaseProvider, useStartupPhase } from '@/context/StartupPhaseContext';
 import { StatsProvider } from '@/context/StatsContext';
+import { useAppPortraitLock } from '@/hooks/usePortraitLock';
 import { preloadPopularSurahs } from '@/hooks/useSurahData';
 import '@/utils/cityDatabase';
 import { getSavedPrayerCityKey, isFirstOpenAdhanSetupDone, runPermissionOnboardingGrandfatherMigration } from '@/utils/prayerOnboarding';
@@ -447,6 +448,7 @@ function RootLayoutNav() {
 }
 
 export default function RootLayout() {
+  useAppPortraitLock();
   const [fontsLoaded, setFontsLoaded] = useState(true);
   const [fontPhaseDone, setFontPhaseDone] = useState(false);
   const [showSpiritualSplash, setShowSpiritualSplash] = useState(true);

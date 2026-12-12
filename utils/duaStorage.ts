@@ -21,8 +21,15 @@ const STORAGE_KEYS = {
 
 let clientTokenPromise: Promise<string> | null = null;
 
+/** Live dua-requests accepts only 16–128 chars of [A-Za-z0-9_-]. */
+const CLIENT_TOKEN_PATTERN = /^[A-Za-z0-9_-]{16,128}$/;
+
 function createClientToken(bytes: Uint8Array): string {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function isValidClientToken(value: string | null | undefined): value is string {
+  return typeof value === 'string' && CLIENT_TOKEN_PATTERN.test(value);
 }
 
 async function loadOrCreateClientToken(): Promise<string> {
@@ -31,13 +38,14 @@ async function loadOrCreateClientToken(): Promise<string> {
     : SecureStore.getItemAsync(STORAGE_KEYS.CLIENT_TOKEN_SECURE);
   let token = await readSecure;
 
-  if (!token) {
+  if (!isValidClientToken(token)) {
     // Recover a persisted token first, then preserve IDs from earlier app versions.
-    token = await AsyncStorage.getItem(STORAGE_KEYS.CLIENT_TOKEN)
+    const recovered = await AsyncStorage.getItem(STORAGE_KEYS.CLIENT_TOKEN)
       ?? await AsyncStorage.getItem(STORAGE_KEYS.USER_ID);
+    token = isValidClientToken(recovered) ? recovered : null;
   }
 
-  if (!token) {
+  if (!isValidClientToken(token)) {
     token = createClientToken(await Crypto.getRandomBytesAsync(32));
   }
 

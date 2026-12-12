@@ -194,6 +194,15 @@ function sunriseCaption(language: string): string {
   return 'طلوع آفتاب';
 }
 
+/** Lock-screen slot is tight; Pashto uses the short form like iOS accessory. */
+function lockScreenSunriseCaption(language: string): string {
+  if (language === 'turkish') return 'Güneş';
+  if (language === 'english') return 'Sunrise';
+  if (language === 'arabic') return 'الشروق';
+  if (language === 'pashto') return 'لمر';
+  return 'طلوع آفتاب';
+}
+
 function remainingSuffix(language: string): string {
   if (language === 'turkish') return 'kaldı';
   if (language === 'english') return 'left';
@@ -250,9 +259,151 @@ interface PrayerTimesWidgetProps {
   /** Android supplies the actual widget bounds (dp) for every update/resize. */
   width?: number;
   height?: number;
+  /** Keyguard uses the compact 2x3 iOS-style grid; home keeps the full card. */
+  hostCategory?: 'home_screen' | 'keyguard';
 }
 
-export function PrayerTimesWidget({ snapshot, width = 250, height = 152 }: PrayerTimesWidgetProps) {
+type LockCell = { key: string; name: string; time: string };
+
+function buildLockScreenCells(snapshot: WidgetSnapshot, language: string): LockCell[] {
+  const isLatin = language === 'english' || language === 'turkish';
+  const localizeDigits = (value: string) =>
+    isLatin ? toLatinNumeralsString(value) : toArabicNumeralsString(toLatinNumeralsString(value));
+
+  const named = (key: 'fajr' | 'dhuhr' | 'asr' | 'maghrib' | 'isha'): LockCell => {
+    const entry = snapshot.prayers.find((prayer) => prayer.key === key);
+    if (!entry) return { key, name: '', time: '' };
+    return {
+      key,
+      name: prayerDisplayName(entry, language),
+      time: widgetPrayerClock(entry, language),
+    };
+  };
+
+  const sunriseParts = (isLatin
+    ? (snapshot.sunriseDisplayEnglish || snapshot.sunriseDisplay || '')
+    : language === 'pashto'
+      ? (snapshot.sunriseDisplayPashto || snapshot.sunriseDisplay || '')
+      : (snapshot.sunriseDisplay || '')
+  ).trim().split(/\s+/).filter(Boolean);
+  const sunriseTime = sunriseParts.length ? localizeDigits(sunriseParts.slice(-1)[0] || '') : '';
+
+  return [
+    named('fajr'),
+    { key: 'sunrise', name: lockScreenSunriseCaption(language), time: sunriseTime },
+    named('dhuhr'),
+    named('asr'),
+    named('maghrib'),
+    named('isha'),
+  ];
+}
+
+function LockScreenPrayerGrid({
+  snapshot,
+  height,
+}: {
+  snapshot: WidgetSnapshot;
+  width: number;
+  height: number;
+}) {
+  const language = snapshot.appLanguage || 'dari';
+  const isLatin = language === 'english' || language === 'turkish';
+  const boldFontFamily = 'Vazirmatn-Bold';
+  const cells = buildLockScreenCells(snapshot, language);
+  // Reading order matches iOS accessory: Fajr, Sunrise, Dhuhr / Asr, Maghrib, Isha.
+  // RTL languages reverse each row so Fajr sits on the right.
+  const top = isLatin ? cells.slice(0, 3) : [...cells.slice(0, 3)].reverse();
+  const bottom = isLatin ? cells.slice(3, 6) : [...cells.slice(3, 6)].reverse();
+  const rowH = Math.max(1, Math.floor(height / 2));
+  const nameSize = Math.min(12, Math.max(9, Math.round(rowH * 0.28)));
+  const timeSize = Math.min(26, Math.max(18, Math.round(rowH * 0.62)));
+  const textShadow = {
+    textShadowColor: '#000000e6' as const,
+    textShadowRadius: 1.4,
+    textShadowOffset: { width: 0, height: 0.9 },
+  };
+
+  const renderRow = (row: LockCell[], rowKey: string) => (
+    <FlexWidget
+      key={rowKey}
+      style={{
+        width: 'match_parent',
+        height: rowH,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      {row.map((cell) => (
+        <FlexWidget
+          key={cell.key}
+          style={{
+            flex: 1,
+            width: 0,
+            height: 'match_parent',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            paddingHorizontal: 1,
+          }}
+        >
+          <TextWidget
+            text={cell.name}
+            maxLines={1}
+            allowFontScaling={false}
+            style={{
+              fontSize: nameSize,
+              fontFamily: boldFontFamily,
+              color: TEXT_SECONDARY,
+              textAlign: 'center',
+              adjustsFontSizeToFit: true,
+              ...textShadow,
+              textShadowRadius: 0.8,
+            }}
+          />
+          <TextWidget
+            text={cell.time || '—'}
+            maxLines={1}
+            allowFontScaling={false}
+            style={{
+              fontSize: timeSize,
+              fontFamily: boldFontFamily,
+              color: TEXT_PRIMARY,
+              textAlign: 'center',
+              adjustsFontSizeToFit: true,
+              ...textShadow,
+            }}
+          />
+        </FlexWidget>
+      ))}
+    </FlexWidget>
+  );
+
+  return (
+    <FlexWidget
+      style={{
+        height: 'match_parent',
+        width: 'match_parent',
+        backgroundColor: '#00000000',
+        flexDirection: 'column',
+        justifyContent: 'center',
+        alignItems: 'center',
+        paddingHorizontal: 1,
+      }}
+      clickAction="OPEN_APP"
+    >
+      {renderRow(top, 'lock-top')}
+      {renderRow(bottom, 'lock-bottom')}
+    </FlexWidget>
+  );
+}
+
+export function PrayerTimesWidget({
+  snapshot,
+  width = 250,
+  height = 152,
+  hostCategory = 'home_screen',
+}: PrayerTimesWidgetProps) {
   const language = snapshot?.appLanguage || 'dari';
   const isPashto = language === 'pashto';
   const isTurkish = language === 'turkish';
@@ -260,6 +411,10 @@ export function PrayerTimesWidget({ snapshot, width = 250, height = 152 }: Praye
   const isLatin = language === 'english' || isTurkish;
   const boldFontFamily = 'Vazirmatn-Bold';
   const regularFontFamily = 'Vazirmatn';
+
+  if (hostCategory === 'keyguard' && snapshot) {
+    return <LockScreenPrayerGrid snapshot={snapshot} width={width} height={height} />;
+  }
 
   // Four flexible bands on the real 4-cell size; narrow launchers shrink by width too.
   const scale = Math.min(1.05, Math.max(0.62, Math.min(height / 152, width / 250)));

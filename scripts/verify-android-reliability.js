@@ -23,6 +23,16 @@ const widgetProvider = read('android/app/src/main/java/com/afghandev/ebadat/widg
 for (const marker of ['ACTION_DATE_CHANGED', 'ACTION_TIME_CHANGED', 'ACTION_TIMEZONE_CHANGED', 'onUpdate(context, manager, ids)', 'WidgetRefreshScheduler']) {
   assert(widgetProvider.includes(marker), `Android widget is missing ${marker} refresh handling`);
 }
+assert(widgetProvider.includes('WidgetHostStore'), 'Android widget must record host category via WidgetHostStore');
+assert(
+  widgetProvider.indexOf('WidgetHostStore.INSTANCE.recordAll') < widgetProvider.indexOf('super.onUpdate'),
+  'Host category must be recorded before super.onUpdate so the lock-screen layout is ready',
+);
+assert(widgetProvider.includes('onAppWidgetOptionsChanged'), 'Keyguard host flips must force a redraw when size is unchanged');
+const widgetHostStore = read('android/app/src/main/java/com/afghandev/ebadat/WidgetHostStore.kt');
+assert(widgetHostStore.includes('ebadat_widget_hosts.json'), 'Widget host map file name is missing');
+assert(widgetHostStore.includes('AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD'), 'Widget host store must detect keyguard category');
+assert(widgetHostStore.includes('HOST_KEYGUARD'), 'Widget host store must expose keyguard token');
 const widgetRefresh = read('android/app/src/main/java/com/afghandev/ebadat/WidgetRefreshScheduler.kt');
 assert(widgetRefresh.includes('WIDGET_PRAYER_ROLLOVER'), 'Widget prayer-boundary alarm action is missing');
 assert(widgetRefresh.includes('nextBoundaryMs'), 'Widget refresh scheduler does not derive the next prayer boundary');
@@ -35,6 +45,11 @@ const widgetStore = read('android/app/src/main/java/com/afghandev/ebadat/WidgetD
 assert(widgetStore.includes('.commit()'), 'Widget snapshot save must commit synchronously so reloads see currentPrayer');
 const widgetTask = read('widgets/widgetTaskHandler.tsx');
 assert(widgetTask.includes('refreshWidgetSnapshot(stored)'), 'Widget task does not refresh the stored snapshot');
+assert(widgetTask.includes('readWidgetHostCategory'), 'Widget task must pass host category into the layout');
+assert(widgetTask.includes('hostCategory={hostCategory}'), 'Widget task must forward hostCategory to PrayerTimesWidget');
+const widgetBridge = read('utils/widgetDataBridge.ts');
+assert(widgetBridge.includes('ebadat_widget_hosts.json'), 'Widget bridge must read the host category map file');
+assert(widgetBridge.includes("value === 'keyguard'"), 'Widget bridge must recognize keyguard host category');
 const widgetSnapshot = read('utils/widgetSnapshot.ts');
 assert(widgetSnapshot.includes('version: 7'), 'Widget snapshot schema was not bumped to version 7');
 assert(!widgetSnapshot.includes('getWidgetHadithForDateKey'), 'Prayer widget snapshots still select daily Hadith');
@@ -42,6 +57,12 @@ const androidWidgetUi = read('widgets/PrayerTimesWidget.tsx');
 assert(!androidWidgetUi.includes('snapshot.hadithText') && !androidWidgetUi.includes('حدیث روز'), 'Android widget still renders daily Hadith');
 assert(widgetSnapshot.includes('currentPrayer: getCurrentPrayerFromEntries'), 'Widget prayer rollover refresh is missing');
 assert(androidWidgetUi.includes('activePrayerKey'), 'Android widget must keep a current-prayer highlight fallback');
+assert(androidWidgetUi.includes("hostCategory === 'keyguard'"), 'Android lock-screen layout branch is missing');
+assert(androidWidgetUi.includes('LockScreenPrayerGrid'), 'Android lock-screen 2x3 grid is missing');
+assert(androidWidgetUi.includes("key: 'sunrise'"), 'Lock-screen grid must include sunrise between fajr and dhuhr');
+assert(androidWidgetUi.includes('lockScreenSunriseCaption'), 'Lock-screen sunrise caption helper is missing');
+assert(androidWidgetUi.includes('named(\'fajr\')') || androidWidgetUi.includes('named("fajr")'), 'Lock-screen grid must start with fajr');
+assert(androidWidgetUi.includes('activePrayerKey') && androidWidgetUi.includes('sunriseText'), 'Home widget date/sunrise strip must remain');
 
 const cities = read('utils/cities.ts');
 const featuredMatch = cities.match(/AFGHANISTAN_FEATURED_CITY_KEYS\s*=\s*\[([\s\S]*?)\]\s*as const/);

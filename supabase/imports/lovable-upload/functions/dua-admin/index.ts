@@ -193,6 +193,8 @@ serve(async (req) => {
               // Legacy keys kept for older installed builds.
               requestId: String(id),
               userId,
+              // App foreground handler plays sound when this is set / for dua_reply.
+              playSound: true,
             },
           }),
         });

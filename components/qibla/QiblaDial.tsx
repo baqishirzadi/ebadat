@@ -1,6 +1,6 @@
 import React, { memo } from 'react';
-import { StyleSheet, View } from 'react-native';
-import Svg, { Circle, Image as SvgImage, Line, Polygon, Text as SvgText } from 'react-native-svg';
+import { Image, StyleSheet, View } from 'react-native';
+import Svg, { Circle, Line, Polygon, Text as SvgText } from 'react-native-svg';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 
 import { useApp } from '@/context/AppContext';
@@ -33,17 +33,23 @@ export const QiblaDial = memo(function QiblaDial({ size, headingRotation, qiblaB
   const center = size / 2;
   const kaabaRadius = radius - 26;
   const kaabaBox = 30;
-
-  // Kaaba sits on the rotating rose at absolute bearing from north.
-  // Rose rotates by -heading, so relative to the fixed top pointer the marker
-  // appears at qiblaBearing - heading — always in sync with the cardinals.
-  const kaabaAngleRad = (qiblaBearing * Math.PI) / 180;
-  const kaabaX = center + kaabaRadius * Math.sin(kaabaAngleRad);
-  const kaabaY = center - kaabaRadius * Math.cos(kaabaAngleRad);
+  const haloR = kaabaBox / 2 + 5;
 
   const dialStyle = useAnimatedStyle(() => ({
     transform: [{ rotate: `${headingRotation.value}deg` }],
   }));
+
+  // Kaaba stays upright on screen; only its position tracks the rose.
+  // headingRotation is -heading, so angle = qiblaBearing - heading.
+  const kaabaStyle = useAnimatedStyle(() => {
+    const angleDeg = qiblaBearing + headingRotation.value;
+    const rad = (angleDeg * Math.PI) / 180;
+    const x = center + kaabaRadius * Math.sin(rad) - kaabaBox / 2;
+    const y = center - kaabaRadius * Math.cos(rad) - kaabaBox / 2;
+    return {
+      transform: [{ translateX: x }, { translateY: y }],
+    };
+  });
 
   const ticks = Array.from({ length: 72 }).map((_, i) => {
     const angle = (i * 5 * Math.PI) / 180;
@@ -74,7 +80,7 @@ export const QiblaDial = memo(function QiblaDial({ size, headingRotation, qiblaB
         </Svg>
       </View>
 
-      {/* Rotating dial: circle, ticks, cardinals, and Kaaba — one transform clock */}
+      {/* Rotating dial: circle, ticks, cardinals only */}
       <Animated.View style={[StyleSheet.absoluteFill, dialStyle]}>
         <Svg width={size} height={size}>
           <Circle cx={center} cy={center} r={radius} stroke={theme.cardBorder} strokeWidth={3} fill={theme.card} />
@@ -95,23 +101,36 @@ export const QiblaDial = memo(function QiblaDial({ size, headingRotation, qiblaB
               </SvgText>
             );
           })}
-          <Circle
-            cx={kaabaX}
-            cy={kaabaY}
-            r={kaabaBox / 2 + 5}
-            fill={theme.background}
-            stroke={theme.tint}
-            strokeWidth={2}
-          />
-          <SvgImage
-            href={KAABA_SOURCE}
-            x={kaabaX - kaabaBox / 2}
-            y={kaabaY - kaabaBox / 2}
-            width={kaabaBox}
-            height={kaabaBox}
-            preserveAspectRatio="xMidYMid meet"
-          />
         </Svg>
+      </Animated.View>
+
+      {/* Upright Kaaba marker — position synced to dial, image never tilts */}
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          styles.kaabaWrap,
+          {
+            width: kaabaBox,
+            height: kaabaBox,
+          },
+          kaabaStyle,
+        ]}
+      >
+        <View
+          style={[
+            styles.kaabaHalo,
+            {
+              width: haloR * 2,
+              height: haloR * 2,
+              borderRadius: haloR,
+              marginLeft: kaabaBox / 2 - haloR,
+              marginTop: kaabaBox / 2 - haloR,
+              backgroundColor: theme.background,
+              borderColor: theme.tint,
+            },
+          ]}
+        />
+        <Image source={KAABA_SOURCE} style={styles.kaabaImage} resizeMode="contain" />
       </Animated.View>
 
       <View style={[styles.hub, { backgroundColor: theme.background, borderColor: theme.cardBorder }]}>
@@ -131,6 +150,20 @@ const styles = StyleSheet.create({
     left: '50%',
     marginLeft: -12,
     zIndex: 10,
+  },
+  kaabaWrap: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    zIndex: 6,
+  },
+  kaabaHalo: {
+    position: 'absolute',
+    borderWidth: 2,
+  },
+  kaabaImage: {
+    width: '100%',
+    height: '100%',
   },
   hub: {
     position: 'absolute',
