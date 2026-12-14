@@ -91,7 +91,9 @@ export function evaluateIOSActivationReschedule(params: {
     return { shouldReschedule: true, reason: 'ios-stale-sync' };
   }
 
-  const minExpectedPending = expectedNext24hAdhanCount > 0 ? 1 : 0;
+  const minExpectedPending = expectedNext24hAdhanCount > 0
+    ? Math.max(expectedNext24hAdhanCount * 3, 1)
+    : 0;
   if (pendingAdhanCount < minExpectedPending) {
     return { shouldReschedule: true, reason: 'ios-pending-low' };
   }

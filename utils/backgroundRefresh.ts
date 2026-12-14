@@ -2,14 +2,35 @@ import * as BackgroundTask from 'expo-background-task';
 import * as TaskManager from 'expo-task-manager';
 import { Platform } from 'react-native';
 
-import { triggerPrayerScheduleFromBackground } from '@/utils/prayerScheduleCoordinator';
+import {
+  triggerHadithScheduleFromBackground,
+  waitForHadithScheduleCallback,
+} from '@/utils/hadithScheduleCoordinator';
+import {
+  triggerPrayerScheduleFromBackground,
+  waitForPrayerScheduleCallback,
+} from '@/utils/prayerScheduleCoordinator';
 
 export const ADHAN_BACKGROUND_TASK = 'ebadat-adhan-schedule-refresh';
 
 TaskManager.defineTask(ADHAN_BACKGROUND_TASK, async () => {
   try {
-    const handled = await triggerPrayerScheduleFromBackground('ios-background-task');
-    return handled ? BackgroundTask.BackgroundTaskResult.Success : BackgroundTask.BackgroundTaskResult.Success;
+    const prayerReady = await waitForPrayerScheduleCallback();
+    const hadithReady = await waitForHadithScheduleCallback();
+    if (!prayerReady) {
+      await triggerPrayerScheduleFromBackground('ios-background-task');
+      return BackgroundTask.BackgroundTaskResult.Failed;
+    }
+
+    const prayerHandled = await triggerPrayerScheduleFromBackground('ios-background-task');
+    const hadithHandled = hadithReady
+      ? await triggerHadithScheduleFromBackground('ios-background-task')
+      : false;
+
+    if (!prayerHandled || !hadithHandled) {
+      return BackgroundTask.BackgroundTaskResult.Failed;
+    }
+    return BackgroundTask.BackgroundTaskResult.Success;
   } catch (error) {
     if (__DEV__) {
       console.warn('[BackgroundRefresh] Task failed:', error);

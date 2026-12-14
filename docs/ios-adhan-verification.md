@@ -14,9 +14,20 @@ without double-adjusting locations that already had it.
 iOS maintains a rolling 8-day Adhan window, reduced to 4 days when early
 reminders are enabled to stay below the 64-notification system limit. The
 schedule is topped up on app activation, location changes, timezone changes,
-permission changes, and background refresh. This rolling model is the supported
-plan for future months; a full year of pending iOS notifications is neither
-possible nor reliable.
+permission changes, and background refresh. A full 90 days of pending iOS
+notifications is neither possible nor reliable.
+
+After this version is opened once, the app uploads a 90-day prayer and Hadith
+timetable. While the local window is still valid, the phone uses local
+notifications. After `local_adhan_until` / `local_hadith_until`, the
+`notification-dispatch` function sends Expo pushes for the remaining days, up
+to 90. The same prayer or Hadith day is never sent twice because dispatch
+skips events still covered locally and records each `event_key`.
+
+Deploy `notification-coverage` and `notification-dispatch` to the live Lovable
+project, apply `035_notification_coverage.sql`, and keep the minute cron
+running. Until those server pieces are live, coverage after the local window
+cannot continue.
 
 iOS does not provide Android's exact-alarm API. Validation therefore checks the
 scheduled local-notification timestamp and actual delivery under the user's
@@ -27,6 +38,13 @@ permissions and Focus settings.
 - City selected and notification permission granted
 - Ahadith daily notifications enabled (default)
 - Optional: calendar Qamari notifications enabled
+
+## 0. Ninety-day coverage after one open
+
+1. Install this version, grant notifications, and open the app once with a city selected.
+2. Confirm `notification-coverage` accepted the upload and `horizon_end` is about 90 days ahead.
+3. Leave the app closed past the local window.
+4. **Expected:** Adhan and daily Hadith still arrive by Expo push, with the CAF Adhan sound, and without a duplicate local notification for the same prayer.
 
 ## 1. Pending notification budget
 

@@ -9,6 +9,7 @@ import { getCalendarTruth } from './calendarTruth';
 import { displayHijriToGregorian } from './hijriOffset';
 import { SPECIAL_DAYS } from './islamicCalendar';
 import { IOS_CALENDAR_MAX_EVENTS } from './notificationBudget';
+import { enforceIosNotificationBudget } from './iosNotificationBudget';
 import { pickContent } from './i18n/content';
 import { translateUi } from './i18n/catalog';
 import { readPersistedAppLanguage } from './i18n/languages';
@@ -203,6 +204,9 @@ export async function scheduleCalendarNotifications(
     }
     if (scheduledCount > 0) {
       await AsyncStorage.setItem('@ebadat/calendar_qamari_scheduled_v1', '1');
+    }
+    if (Platform.OS === 'ios') {
+      await enforceIosNotificationBudget(NotificationsModule);
     }
   } catch (error) {
     console.error('Failed to schedule calendar notifications:', error);

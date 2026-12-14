@@ -30,6 +30,7 @@
       "requireFullScreen": true,
       "bundleIdentifier": "com.afghandev.ebadat",
       "entitlements": {
+        "aps-environment": "production",
         "com.apple.developer.usernotifications.time-sensitive": true,
         "com.apple.security.application-groups": [
           "group.com.afghandev.ebadat"
@@ -38,7 +39,8 @@
       "infoPlist": {
         "UIBackgroundModes": [
           "audio",
-          "processing"
+          "processing",
+          "remote-notification"
         ],
         "BGTaskSchedulerPermittedIdentifiers": [
           "com.expo.modules.backgroundtask.processing"

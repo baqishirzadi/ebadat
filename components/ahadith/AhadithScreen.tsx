@@ -24,7 +24,7 @@ import { verifyHadithAdminPin } from '@/utils/hadithAdminService';
 import { useI18n } from '@/utils/i18n/useI18n';
 
 export function AhadithScreen() {
-  const params = useLocalSearchParams<{ section?: string }>();
+  const params = useLocalSearchParams<{ section?: string; dateKey?: string }>();
   const router = useRouter();
   const { theme } = useApp();
   const { t, language } = useI18n();
@@ -37,6 +37,7 @@ export function AhadithScreen() {
     goToNextDay,
     goToPreviousDay,
     goToToday,
+    showDailyHadithForDateKey,
     refreshDaily,
     isRefreshing,
     isLoading,
@@ -60,7 +61,10 @@ export function AhadithScreen() {
     if (params.section === 'daily') {
       setSection('daily');
     }
-  }, [params.section, setSection]);
+    if (typeof params.dateKey === 'string' && params.dateKey.length > 0) {
+      showDailyHadithForDateKey(params.dateKey);
+    }
+  }, [params.section, params.dateKey, setSection, showDailyHadithForDateKey]);
 
   const [showAdminPinModal, setShowAdminPinModal] = useState(false);
   const [adminPin, setAdminPin] = useState('');
