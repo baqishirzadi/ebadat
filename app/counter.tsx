@@ -1,19 +1,17 @@
 /**
  * Smart digital tasbih — guided Afghan dhikr sessions.
- * One tap counts; reaching a target advances to the next phrase.
+ * One tap, or volume-down, counts; volume-up undoes.
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-} from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Stack, useNavigation, useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
+import { useKeepAwake } from 'expo-keep-awake';
 import { MaterialIcons } from '@expo/vector-icons';
 import Svg, { Circle } from 'react-native-svg';
+import { VolumeManager } from 'react-native-volume-manager';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import CenteredText from '@/components/CenteredText';
 import { BorderRadius, Spacing, Typography } from '@/constants/theme';
@@ -32,6 +30,7 @@ import {
 } from '@/data/dhikrSessions';
 import { useApp } from '@/context/AppContext';
 import { useStats } from '@/context/StatsContext';
+import { getQuranFontFamily } from '@/hooks/useFonts';
 import { useI18n } from '@/utils/i18n/useI18n';
 import {
   clearLegacyTasbihPrefs,
@@ -39,8 +38,9 @@ import {
   saveTasbihPrefs,
 } from '@/utils/tasbihStorage';
 
-const RING = 248;
-const STROKE = 8;
+const RING = 216;
+const STROKE = 11;
+const QURAN_FONT = getQuranFontFamily();
 
 function pulseForCount(nextCount: number, target: number): void {
   if (nextCount >= target) {
@@ -55,7 +55,10 @@ function pulseForCount(nextCount: number, target: number): void {
 }
 
 export default function CounterScreen() {
+  useKeepAwake('dhikr-counter');
+
   const { theme } = useApp();
+  const insets = useSafeAreaInsets();
   const { t, n } = useI18n();
   const { addDhikr } = useStats();
   const navigation = useNavigation();
@@ -72,6 +75,8 @@ export default function CounterScreen() {
   const sessionCountedRef = useRef(0);
   const persistTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lockRef = useRef(false);
+  const tapRef = useRef<() => void>(() => {});
+  const undoRef = useRef<() => void>(() => {});
 
   const steps = useMemo(
     () => stepsForSession(sessionId, freePhraseId, freeTarget),
@@ -214,6 +219,49 @@ export default function CounterScreen() {
     }
   }, [addDhikr, completed, count, ready, stepIndex, steps]);
 
+  tapRef.current = completed ? () => resetSession() : handleTap;
+  undoRef.current = handleUndo;
+
+  useEffect(() => {
+    let lastVolume: number | null = null;
+    let restoring = false;
+    let cancelled = false;
+
+    void VolumeManager.showNativeVolumeUI({ enabled: false }).catch(() => {});
+    void VolumeManager.getVolume()
+      .then((result) => {
+        if (!cancelled) lastVolume = result.volume;
+      })
+      .catch(() => {});
+
+    const sub = VolumeManager.addVolumeListener((result) => {
+      if (restoring) return;
+      const next = result.volume;
+      if (lastVolume == null) {
+        lastVolume = next;
+        return;
+      }
+      const delta = next - lastVolume;
+      if (Math.abs(delta) < 0.001) return;
+      const previous = lastVolume;
+      lastVolume = previous;
+      restoring = true;
+      void VolumeManager.setVolume(previous)
+        .catch(() => {})
+        .finally(() => {
+          restoring = false;
+        });
+      if (delta < 0) tapRef.current();
+      else undoRef.current();
+    });
+
+    return () => {
+      cancelled = true;
+      sub.remove();
+      void VolumeManager.showNativeVolumeUI({ enabled: true }).catch(() => {});
+    };
+  }, []);
+
   const handleBack = useCallback(() => {
     if (navigation.canGoBack()) {
       router.back();
@@ -226,59 +274,159 @@ export default function CounterScreen() {
   const r = (RING - STROKE) / 2;
   const circ = 2 * Math.PI * r;
   const accent = theme.tint || '#1b6b45';
+  const countLabel = completed ? t('dhikr.again') : t('tasbih.hint');
 
   return (
     <View
       testID="ios-counter-ready"
-      style={[styles.root, { backgroundColor: theme.background || '#f4f6f5' }]}
+      style={[
+        styles.root,
+        {
+          backgroundColor: theme.background || '#f4f6f5',
+          paddingTop: insets.top + 10,
+          paddingBottom: Math.max(insets.bottom, 12),
+        },
+      ]}
     >
-      <Stack.Screen
-        options={{
-          title: t('adhkar.counter'),
-          headerStyle: { backgroundColor: theme.background || '#f4f6f5' },
-          headerTintColor: theme.text || '#0f172a',
-          headerTitleStyle: { color: theme.text || '#0f172a', fontWeight: '600' },
-          headerShadowVisible: false,
-          presentation: 'modal',
-          headerLeft: () => (
-            <Pressable onPress={handleBack} hitSlop={10} style={styles.headerBackButton}>
-              <MaterialIcons name="arrow-forward" size={24} color={theme.text || '#0f172a'} />
-            </Pressable>
-          ),
-        }}
-      />
+      <Stack.Screen options={{ headerShown: false, presentation: 'modal' }} />
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.sessionRow}
+      <View style={styles.topBar}>
+        <Pressable
+          onPress={handleBack}
+          hitSlop={8}
+          style={[styles.backBtn, { backgroundColor: theme.card, borderColor: theme.cardBorder || 'rgba(0,0,0,0.08)' }]}
+          accessibilityRole="button"
+          accessibilityLabel={t('dhikr.undo')}
+        >
+          <MaterialIcons name="arrow-forward" size={22} color={theme.text} />
+        </Pressable>
+        <View style={styles.topTitles}>
+          <CenteredText style={[styles.topTitle, { color: theme.text }]}>{t('adhkar.counter')}</CenteredText>
+          <CenteredText style={[styles.topSubtitle, { color: theme.textSecondary }]}>
+            {t(session.nameKey)}
+          </CenteredText>
+        </View>
+        <View style={styles.topSpacer} />
+      </View>
+
+      <Pressable
+        testID="ios-counter-tap-area"
+        onPress={completed ? () => resetSession() : handleTap}
+        style={styles.countSurface}
+        accessibilityRole="button"
+        accessibilityLabel={countLabel}
       >
-        {DHIKR_SESSIONS.map((item) => {
-          const active = item.id === sessionId;
-          return (
-            <Pressable
-              key={item.id}
-              onPress={() => {
-                if (item.id === sessionId) return;
-                resetSession(item.id, freePhraseId, freeTarget);
-              }}
+        <View style={[styles.hero, { backgroundColor: accent }]}>
+          <View style={styles.heroMeta}>
+            <View style={styles.heroPill}>
+              <CenteredText style={[styles.heroPillText, { color: theme.onTint || '#fff' }]}>
+                {completed
+                  ? t('dhikr.sessionDone')
+                  : t('dhikr.stepOf', { current: n(stepIndex + 1), total: n(steps.length) })}
+              </CenteredText>
+            </View>
+            <CenteredText style={[styles.heroSession, { color: theme.onTint || '#fff' }]}>
+              {t(session.nameKey)}
+            </CenteredText>
+          </View>
+          <CenteredText
+            style={[styles.arabic, { color: theme.onTint || '#fff', fontFamily: QURAN_FONT }]}
+          >
+            {step?.arabic ?? ''}
+          </CenteredText>
+          <View style={[styles.goldLine, { backgroundColor: theme.accent || '#d4af37' }]} />
+          <CenteredText style={[styles.meaning, { color: theme.onTint || '#fff' }]}>
+            {step ? t(step.meaningKey) : ''}
+          </CenteredText>
+        </View>
+
+        <View style={styles.tapWrap}>
+          <Svg width={RING} height={RING}>
+            <Circle
+              cx={RING / 2}
+              cy={RING / 2}
+              r={r}
+              stroke={theme.divider || 'rgba(15,23,42,0.08)'}
+              strokeWidth={STROKE}
+              fill="none"
+            />
+            <Circle
+              cx={RING / 2}
+              cy={RING / 2}
+              r={r}
+              stroke={accent}
+              strokeWidth={STROKE}
+              fill="none"
+              strokeDasharray={`${circ} ${circ}`}
+              strokeDashoffset={circ * (1 - progress)}
+              strokeLinecap="round"
+              transform={`rotate(-90 ${RING / 2} ${RING / 2})`}
+            />
+          </Svg>
+          <View
+            style={[
+              styles.ringInner,
+              { backgroundColor: theme.card, borderColor: theme.divider || 'rgba(0,0,0,0.06)' },
+            ]}
+            pointerEvents="none"
+          />
+          <View style={styles.countBlock} pointerEvents="none">
+            {completed ? (
+              <>
+                <CenteredText style={[styles.doneTitle, { color: accent }]}>
+                  {t('dhikr.sessionDone')}
+                </CenteredText>
+                <CenteredText style={[styles.doneSub, { color: theme.textSecondary }]}>
+                  {t('dhikr.sessionTotal', { count: n(sessionTotal) })}
+                </CenteredText>
+                <CenteredText style={[styles.hint, { color: theme.textSecondary }]}>
+                  {t('dhikr.again')}
+                </CenteredText>
+              </>
+            ) : (
+              <>
+                <CenteredText style={[styles.count, { color: theme.text }]}>{n(count)}</CenteredText>
+                <CenteredText style={[styles.of, { color: theme.textSecondary }]}>
+                  {t('tasbih.of', { count: n(target) })}
+                </CenteredText>
+              </>
+            )}
+          </View>
+        </View>
+
+        <View style={styles.beadsRow} pointerEvents="none">
+          {Array.from({ length: 10 }).map((_, i) => (
+            <View
+              key={i}
               style={[
-                styles.sessionChip,
+                styles.bead,
                 {
-                  backgroundColor: active ? accent : theme.card,
-                  borderColor: active ? accent : theme.cardBorder || 'rgba(0,0,0,0.08)',
+                  backgroundColor:
+                    i < Math.round(progress * 10) ? accent : theme.divider || 'rgba(0,0,0,0.10)',
                 },
               ]}
-            >
-              <CenteredText
-                style={[styles.sessionChipText, { color: active ? theme.onTint || '#fff' : theme.text }]}
-              >
-                {t(item.nameKey)}
-              </CenteredText>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
+            />
+          ))}
+        </View>
+
+        {!completed ? (
+          <View
+            style={[
+              styles.hintPill,
+              { backgroundColor: theme.card, borderColor: theme.cardBorder || 'rgba(0,0,0,0.08)' },
+            ]}
+          >
+            <MaterialIcons name="touch-app" size={16} color={accent} />
+            <CenteredText style={[styles.hint, { color: theme.textSecondary }]}>
+              {t('tasbih.hint')}
+            </CenteredText>
+          </View>
+        ) : null}
+
+        <CenteredText style={[styles.statsLine, { color: theme.textSecondary }]}>
+          {`${t('tasbih.totalLabel')}: ${n(sessionTotal)}  •  ${t(session.nameKey)}: ${n(sessionCap)}`}
+        </CenteredText>
+      </Pressable>
 
       {sessionId === 'free' ? (
         <View style={styles.freeBlock}>
@@ -301,7 +449,9 @@ export default function CounterScreen() {
                     },
                   ]}
                 >
-                  <CenteredText style={[styles.phraseChipText, { color: theme.text }]}>
+                  <CenteredText
+                    style={[styles.phraseChipText, { color: theme.text, fontFamily: QURAN_FONT }]}
+                  >
                     {phrase.arabic}
                   </CenteredText>
                 </Pressable>
@@ -323,7 +473,9 @@ export default function CounterScreen() {
                     },
                   ]}
                 >
-                  <CenteredText style={{ color: active ? theme.onTint || '#fff' : theme.text, fontWeight: '700' }}>
+                  <CenteredText
+                    style={{ color: active ? theme.onTint || '#fff' : theme.text, fontWeight: '700' }}
+                  >
                     {n(value)}
                   </CenteredText>
                 </Pressable>
@@ -333,94 +485,44 @@ export default function CounterScreen() {
         </View>
       ) : null}
 
-      <CenteredText style={[styles.stepLabel, { color: theme.textSecondary }]}>
-        {completed
-          ? t('dhikr.sessionDone')
-          : t('dhikr.stepOf', { current: n(stepIndex + 1), total: n(steps.length) })}
-      </CenteredText>
-
-      <CenteredText style={[styles.arabic, { color: theme.arabicText || theme.text }]}>
-        {step?.arabic ?? ''}
-      </CenteredText>
-      <CenteredText style={[styles.meaning, { color: theme.translationText || theme.textSecondary }]}>
-        {step ? t(step.meaningKey) : ''}
-      </CenteredText>
-
-      <Pressable
-        testID="ios-counter-tap-area"
-        onPress={completed ? () => resetSession() : handleTap}
-        style={styles.tapWrap}
-        accessibilityRole="button"
-        accessibilityLabel={completed ? t('dhikr.again') : t('tasbih.hint')}
+      <View
+        style={[
+          styles.sessionsPanel,
+          { backgroundColor: theme.card, borderColor: theme.cardBorder || 'rgba(0,0,0,0.08)' },
+        ]}
       >
-        <Svg width={RING} height={RING}>
-          <Circle
-            cx={RING / 2}
-            cy={RING / 2}
-            r={r}
-            stroke={theme.divider || 'rgba(15,23,42,0.08)'}
-            strokeWidth={STROKE}
-            fill="none"
-          />
-          <Circle
-            cx={RING / 2}
-            cy={RING / 2}
-            r={r}
-            stroke={accent}
-            strokeWidth={STROKE}
-            fill="none"
-            strokeDasharray={`${circ} ${circ}`}
-            strokeDashoffset={circ * (1 - progress)}
-            strokeLinecap="round"
-            transform={`rotate(-90 ${RING / 2} ${RING / 2})`}
-          />
-        </Svg>
-        <View style={styles.countBlock} pointerEvents="none">
-          {completed ? (
-            <>
-              <CenteredText style={[styles.doneTitle, { color: accent }]}>
-                {t('dhikr.sessionDone')}
-              </CenteredText>
-              <CenteredText style={[styles.doneSub, { color: theme.textSecondary }]}>
-                {t('dhikr.sessionTotal', { count: n(sessionTotal) })}
-              </CenteredText>
-              <CenteredText style={[styles.hint, { color: theme.textSecondary }]}>
-                {t('dhikr.again')}
-              </CenteredText>
-            </>
-          ) : (
-            <>
-              <CenteredText style={[styles.count, { color: theme.text }]}>{n(count)}</CenteredText>
-              <CenteredText style={[styles.of, { color: theme.textSecondary }]}>
-                {t('tasbih.of', { count: n(target) })}
-              </CenteredText>
-            </>
-          )}
-        </View>
-      </Pressable>
-
-      {!completed ? (
-        <CenteredText style={[styles.hint, { color: theme.textSecondary }]}>
-          {t('tasbih.hint')}
+        <CenteredText style={[styles.sessionsLabel, { color: theme.textSecondary }]}>
+          {t('dhikr.sessions')}
         </CenteredText>
-      ) : null}
-
-      <View style={styles.footer}>
-        <View style={styles.stat}>
-          <CenteredText style={[styles.statValue, { color: theme.text }]}>
-            {n(sessionTotal)}
-          </CenteredText>
-          <CenteredText style={[styles.statLabel, { color: theme.textSecondary }]}>
-            {t('tasbih.totalLabel')}
-          </CenteredText>
-        </View>
-        <View style={styles.stat}>
-          <CenteredText style={[styles.statValue, { color: theme.text }]}>
-            {n(sessionCap)}
-          </CenteredText>
-          <CenteredText style={[styles.statLabel, { color: theme.textSecondary }]}>
-            {t(session.nameKey)}
-          </CenteredText>
+        <View style={styles.sessionWrap}>
+          {DHIKR_SESSIONS.map((item) => {
+            const active = item.id === sessionId;
+            return (
+              <Pressable
+                key={item.id}
+                onPress={() => {
+                  if (item.id === sessionId) return;
+                  resetSession(item.id, freePhraseId, freeTarget);
+                }}
+                style={[
+                  styles.sessionChip,
+                  {
+                    backgroundColor: active ? accent : theme.background,
+                    borderColor: active ? accent : theme.cardBorder || 'rgba(0,0,0,0.08)',
+                  },
+                ]}
+              >
+                <CenteredText
+                  style={[
+                    styles.sessionChipText,
+                    { color: active ? theme.onTint || '#fff' : theme.text },
+                  ]}
+                >
+                  {t(item.nameKey)}
+                </CenteredText>
+              </Pressable>
+            );
+          })}
         </View>
       </View>
 
@@ -451,28 +553,102 @@ export default function CounterScreen() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    paddingBottom: Spacing.lg,
   },
-  headerBackButton: {
-    width: 40,
-    height: 40,
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: Spacing.md,
+    gap: 12,
+  },
+  backBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  sessionRow: {
-    paddingHorizontal: Spacing.md,
-    paddingTop: Spacing.sm,
-    gap: 8,
+  topTitles: {
+    flex: 1,
     alignItems: 'center',
   },
+  topTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+  },
+  topSubtitle: {
+    marginTop: 1,
+    fontSize: 12,
+  },
+  topSpacer: {
+    width: 44,
+  },
+  hero: {
+    alignSelf: 'stretch',
+    marginHorizontal: Spacing.md,
+    marginTop: 12,
+    borderRadius: 26,
+    paddingHorizontal: 18,
+    paddingTop: 14,
+    paddingBottom: 16,
+    alignItems: 'center',
+  },
+  heroMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    alignSelf: 'stretch',
+  },
+  heroPill: {
+    borderRadius: BorderRadius.full,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.35)',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  heroPillText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  heroSession: {
+    fontSize: 12,
+    fontWeight: '600',
+    opacity: 0.9,
+  },
+  goldLine: {
+    width: 38,
+    height: 3,
+    borderRadius: 2,
+    marginTop: 8,
+  },
+  sessionsPanel: {
+    marginHorizontal: Spacing.md,
+    marginTop: 12,
+    borderRadius: 22,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingTop: 10,
+    paddingBottom: 12,
+  },
+  sessionsLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    marginBottom: 8,
+  },
+  sessionWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 8,
+  },
   sessionChip: {
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: BorderRadius.full,
     borderWidth: 1,
   },
   sessionChipText: {
-    fontSize: Typography.ui.caption,
+    fontSize: 12,
     fontWeight: '600',
   },
   freeBlock: {
@@ -488,11 +664,11 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 14,
     borderWidth: 1,
-    maxWidth: 220,
+    maxWidth: 240,
   },
   phraseChipText: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontSize: 16,
+    lineHeight: 28,
   },
   targetRow: {
     flexDirection: 'row',
@@ -507,32 +683,58 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.full,
     borderWidth: 1,
   },
-  stepLabel: {
-    marginTop: Spacing.md,
-    fontSize: Typography.ui.caption,
-    fontWeight: '600',
+  countSurface: {
+    flex: 1,
+    alignItems: 'center',
   },
   arabic: {
-    marginTop: Spacing.sm,
-    paddingHorizontal: Spacing.lg,
-    fontSize: 28,
-    lineHeight: 44,
-    fontWeight: '600',
+    marginTop: 10,
+    paddingHorizontal: 4,
+    fontSize: 30,
+    lineHeight: 50,
     textAlign: 'center',
   },
   meaning: {
-    marginTop: 4,
-    paddingHorizontal: Spacing.lg,
+    marginTop: 8,
+    paddingHorizontal: 4,
     fontSize: Typography.ui.caption,
+    lineHeight: 20,
     textAlign: 'center',
+    opacity: 0.92,
   },
   tapWrap: {
-    alignSelf: 'center',
-    marginTop: Spacing.md,
+    marginTop: 12,
     width: RING,
     height: RING,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  ringInner: {
+    position: 'absolute',
+    width: RING - 34,
+    height: RING - 34,
+    borderRadius: (RING - 34) / 2,
+    borderWidth: 1,
+  },
+  beadsRow: {
+    flexDirection: 'row',
+    gap: 7,
+    marginTop: 14,
+  },
+  bead: {
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+  },
+  hintPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 10,
+    borderWidth: 1,
+    borderRadius: BorderRadius.full,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
   },
   countBlock: {
     ...StyleSheet.absoluteFillObject,
@@ -541,9 +743,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 28,
   },
   count: {
-    fontSize: 56,
+    fontSize: 76,
     fontWeight: '700',
-    lineHeight: 68,
+    lineHeight: 88,
   },
   of: {
     marginTop: 2,
@@ -558,32 +760,18 @@ const styles = StyleSheet.create({
     fontSize: Typography.ui.caption,
   },
   hint: {
-    marginTop: Spacing.sm,
     fontSize: Typography.ui.caption,
   },
-  footer: {
-    marginTop: 'auto',
-    flexDirection: 'row',
-    justifyContent: 'center',
-    gap: 36,
-    paddingTop: Spacing.md,
-  },
-  stat: {
-    alignItems: 'center',
-  },
-  statValue: {
-    fontSize: 20,
-    fontWeight: '700',
-  },
-  statLabel: {
-    marginTop: 2,
-    fontSize: 11,
+  statsLine: {
+    marginTop: 10,
+    fontSize: 12,
+    fontWeight: '600',
   },
   actions: {
     flexDirection: 'row',
     justifyContent: 'center',
     gap: 12,
-    marginTop: Spacing.md,
+    marginTop: Spacing.sm,
     paddingHorizontal: Spacing.lg,
   },
   actionBtn: {

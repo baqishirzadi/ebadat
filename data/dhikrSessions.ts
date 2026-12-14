@@ -1,6 +1,7 @@
 /**
  * Guided dhikr sessions common in Afghan (Hanafi) practice.
  * One tap = one recitation; finishing a target advances the session.
+ * Morning and evening Arabic is copied from data/adhkar.json.
  */
 
 export type DhikrSessionId =
@@ -10,22 +11,41 @@ export type DhikrSessionId =
   | 'istighfar'
   | 'salawat'
   | 'subhan_bihamdihi'
+  | 'hasbiyallah'
+  | 'hawqala'
+  | 'subhan_azeem'
+  | 'morning'
+  | 'evening'
   | 'free';
 
 export type FreeTarget = 33 | 100 | 1000;
 
+export type DhikrMeaningKey =
+  | 'dhikr.meaning.subhan'
+  | 'dhikr.meaning.hamd'
+  | 'dhikr.meaning.akbar'
+  | 'dhikr.meaning.tahlil'
+  | 'dhikr.meaning.istighfar'
+  | 'dhikr.meaning.salawat'
+  | 'dhikr.meaning.bihamdihi'
+  | 'dhikr.meaning.tahlil_full'
+  | 'dhikr.meaning.hasbiyallah'
+  | 'dhikr.meaning.hawqala'
+  | 'dhikr.meaning.azeem'
+  | 'dhikr.meaning.morning_open'
+  | 'dhikr.meaning.afiyah'
+  | 'dhikr.meaning.bismillah_harm'
+  | 'dhikr.meaning.raditu'
+  | 'dhikr.meaning.tahlil_ten'
+  | 'dhikr.meaning.istighfar_tawba'
+  | 'dhikr.meaning.evening_open'
+  | 'dhikr.meaning.evening_bika'
+  | 'dhikr.meaning.evening_refuge';
+
 export interface DhikrStep {
   id: string;
   arabic: string;
-  meaningKey:
-    | 'dhikr.meaning.subhan'
-    | 'dhikr.meaning.hamd'
-    | 'dhikr.meaning.akbar'
-    | 'dhikr.meaning.tahlil'
-    | 'dhikr.meaning.istighfar'
-    | 'dhikr.meaning.salawat'
-    | 'dhikr.meaning.bihamdihi'
-    | 'dhikr.meaning.tahlil_full';
+  meaningKey: DhikrMeaningKey;
   target: number;
 }
 
@@ -73,7 +93,94 @@ export const FREE_PHRASES: readonly Omit<DhikrStep, 'target'>[] = [
     arabic: 'سُبْحَانَ ٱللَّٰهِ وَبِحَمْدِهِ',
     meaningKey: 'dhikr.meaning.bihamdihi',
   },
+  {
+    id: 'hasbiyallah',
+    arabic: 'حَسْبِيَ ٱللَّٰهُ لَا إِلَٰهَ إِلَّا هُوَ عَلَيْهِ تَوَكَّلْتُ وَهُوَ رَبُّ ٱلْعَرْشِ ٱلْعَظِيمِ',
+    meaningKey: 'dhikr.meaning.hasbiyallah',
+  },
+  {
+    id: 'hawqala',
+    arabic: 'لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِٱللَّٰهِ',
+    meaningKey: 'dhikr.meaning.hawqala',
+  },
+  {
+    id: 'azeem',
+    arabic: 'سُبْحَانَ ٱللَّٰهِ ٱلْعَظِيمِ',
+    meaningKey: 'dhikr.meaning.azeem',
+  },
 ] as const;
+
+const MORNING_STEPS: readonly DhikrStep[] = [
+  {
+    id: 'm1',
+    arabic:
+      'أَصْبَحْنَا وَأَصْبَحَ الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ',
+    meaningKey: 'dhikr.meaning.morning_open',
+    target: 1,
+  },
+  {
+    id: 'm5',
+    arabic:
+      'اللَّهُمَّ عَافِنِي فِي بَدَنِي، اللَّهُمَّ عَافِنِي فِي سَمْعِي، اللَّهُمَّ عَافِنِي فِي بَصَرِي، لَا إِلَهَ إِلَّا أَنْتَ',
+    meaningKey: 'dhikr.meaning.afiyah',
+    target: 3,
+  },
+  {
+    id: 'm6',
+    arabic:
+      'بِسْمِ اللَّهِ الَّذِي لَا يَضُرُّ مَعَ اسْمِهِ شَيْءٌ فِي الْأَرْضِ وَلَا فِي السَّمَاءِ وَهُوَ السَّمِيعُ الْعَلِيمُ',
+    meaningKey: 'dhikr.meaning.bismillah_harm',
+    target: 3,
+  },
+  {
+    id: 'm7',
+    arabic: 'رَضِيتُ بِاللَّهِ رَبًّا، وَبِالْإِسْلَامِ دِينًا، وَبِمُحَمَّدٍ ﷺ نَبِيًّا',
+    meaningKey: 'dhikr.meaning.raditu',
+    target: 3,
+  },
+  {
+    id: 'm8',
+    arabic: 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ',
+    meaningKey: 'dhikr.meaning.bihamdihi',
+    target: 100,
+  },
+  {
+    id: 'm9',
+    arabic:
+      'لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ',
+    meaningKey: 'dhikr.meaning.tahlil_ten',
+    target: 10,
+  },
+  {
+    id: 'm10',
+    arabic: 'أَسْتَغْفِرُ اللَّهَ وَأَتُوبُ إِلَيْهِ',
+    meaningKey: 'dhikr.meaning.istighfar_tawba',
+    target: 100,
+  },
+];
+
+const EVENING_STEPS: readonly DhikrStep[] = [
+  {
+    id: 'e1',
+    arabic:
+      'أَمْسَيْنَا وَأَمْسَى الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ',
+    meaningKey: 'dhikr.meaning.evening_open',
+    target: 1,
+  },
+  {
+    id: 'e2',
+    arabic:
+      'اللَّهُمَّ بِكَ أَمْسَيْنَا، وَبِكَ أَصْبَحْنَا، وَبِكَ نَحْيَا، وَبِكَ نَمُوتُ، وَإِلَيْكَ الْمَصِيرُ',
+    meaningKey: 'dhikr.meaning.evening_bika',
+    target: 1,
+  },
+  {
+    id: 'e3',
+    arabic: 'أَعُوذُ بِكَلِمَاتِ اللَّهِ التَّامَّاتِ مِنْ شَرِّ مَا خَلَقَ',
+    meaningKey: 'dhikr.meaning.evening_refuge',
+    target: 3,
+  },
+];
 
 export const DHIKR_SESSIONS: readonly DhikrSession[] = [
   {
@@ -184,6 +291,52 @@ export const DHIKR_SESSIONS: readonly DhikrSession[] = [
         target: 100,
       },
     ],
+  },
+  {
+    id: 'hasbiyallah',
+    nameKey: 'dhikr.session.hasbiyallah',
+    steps: [
+      {
+        id: 'hasbiyallah7',
+        arabic: 'حَسْبِيَ ٱللَّٰهُ لَا إِلَٰهَ إِلَّا هُوَ عَلَيْهِ تَوَكَّلْتُ وَهُوَ رَبُّ ٱلْعَرْشِ ٱلْعَظِيمِ',
+        meaningKey: 'dhikr.meaning.hasbiyallah',
+        target: 7,
+      },
+    ],
+  },
+  {
+    id: 'hawqala',
+    nameKey: 'dhikr.session.hawqala',
+    steps: [
+      {
+        id: 'hawqala10',
+        arabic: 'لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِٱللَّٰهِ',
+        meaningKey: 'dhikr.meaning.hawqala',
+        target: 10,
+      },
+    ],
+  },
+  {
+    id: 'subhan_azeem',
+    nameKey: 'dhikr.session.subhan_azeem',
+    steps: [
+      {
+        id: 'azeem100',
+        arabic: 'سُبْحَانَ ٱللَّٰهِ ٱلْعَظِيمِ',
+        meaningKey: 'dhikr.meaning.azeem',
+        target: 100,
+      },
+    ],
+  },
+  {
+    id: 'morning',
+    nameKey: 'dhikr.session.morning',
+    steps: MORNING_STEPS,
+  },
+  {
+    id: 'evening',
+    nameKey: 'dhikr.session.evening',
+    steps: EVENING_STEPS,
   },
   {
     id: 'free',

@@ -160,11 +160,9 @@ object AdhanScheduleManager {
     )
 
     val existing = AdhanAlarmScheduler.getStored(appContext).firstOrNull { it.id == MAINTENANCE_ALARM_ID }
-    if (existing != null && kotlin.math.abs(existing.triggerAtMs - triggerAtMs) <= 60_000L) {
-      return
-    }
-
-    if (existing != null) {
+    // Always re-arm the OS alarm. A matching store row is not proof the alarm
+    // survived an app update, because package replacement can drop pending alarms.
+    if (existing != null && kotlin.math.abs(existing.triggerAtMs - triggerAtMs) > 60_000L) {
       AdhanAlarmScheduler.cancel(appContext, MAINTENANCE_ALARM_ID)
     }
     AdhanAlarmScheduler.schedule(appContext, payload)
