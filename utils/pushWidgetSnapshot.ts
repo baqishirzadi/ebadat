@@ -22,14 +22,15 @@ async function refreshAndroidWidget(snapshot: ReturnType<typeof buildWidgetSnaps
     const { refreshWidgetSnapshot } = await import('@/utils/widgetSnapshot');
 
     const freshSnapshot = refreshWidgetSnapshot(snapshot);
-    const infos = await getWidgetInfo('PrayerTimesWidget');
-    if (!infos.length) {
-      console.warn('[pushWidgetSnapshot] no PrayerTimesWidget on launcher');
+    const homeInfos = await getWidgetInfo('PrayerTimesWidget');
+    const lockInfos = await getWidgetInfo('PrayerTimesLockWidget');
+    if (!homeInfos.length && !lockInfos.length) {
+      console.warn('[pushWidgetSnapshot] no prayer widgets on launcher or lock screen');
       return;
     }
 
-    await Promise.all(
-      infos.map((info) =>
+    await Promise.all([
+      ...homeInfos.map((info) =>
         requestWidgetUpdateById({
           widgetName: 'PrayerTimesWidget',
           widgetId: info.widgetId,
@@ -41,7 +42,20 @@ async function refreshAndroidWidget(snapshot: ReturnType<typeof buildWidgetSnaps
             }),
         }),
       ),
-    );
+      ...lockInfos.map((info) =>
+        requestWidgetUpdateById({
+          widgetName: 'PrayerTimesLockWidget',
+          widgetId: info.widgetId,
+          renderWidget: (widgetInfo) =>
+            React.createElement(PrayerTimesWidget, {
+              snapshot: freshSnapshot,
+              width: widgetInfo.width,
+              height: widgetInfo.height,
+              hostCategory: 'keyguard',
+            }),
+        }),
+      ),
+    ]);
   } catch (error) {
     console.warn('[pushWidgetSnapshot] Android widget refresh failed:', error);
   }

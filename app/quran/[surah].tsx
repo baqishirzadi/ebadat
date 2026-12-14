@@ -16,7 +16,7 @@ import { useApp } from '@/context/AppContext';
 import { useQuranData } from '@/hooks/useQuranData';
 import { pinSurahInCache } from '@/hooks/useSurahData';
 import { getQuranFontFamily } from '@/hooks/useFonts';
-import { MushafView, AudioPlayer, Hifz15View, QuranDownloadCard, TafsirView, QURAN_COMPACT_PLAYER_HEIGHT } from '@/components/quran';
+import { MushafView, AudioPlayer, Hifz15View, QuranDownloadCard, TafsirView, QURAN_COMPACT_PLAYER_HEIGHT, QURAN_FULL_PLAYER_RESERVED_HEIGHT } from '@/components/quran';
 import type { QuranReadingMode } from '@/types/quran';
 import audioManager, { getQuranPlaybackErrorMessage } from '@/utils/quranAudio';
 import {
@@ -42,7 +42,6 @@ import { QuranReaderSettingsSheet } from '@/components/quran/QuranReaderSettings
 import { useQuranReaderSettings } from '@/hooks/useQuranReaderSettings';
 
 const SURAH_TOP_BAR_HEIGHT = 56;
-const QURAN_AUDIO_PLAYER_RESERVED_HEIGHT = 148;
 const QURAN_FONT_SIZES = ['small', 'medium', 'large', 'xlarge'] as const;
 
 type ForcedHifzTarget = {
@@ -298,7 +297,7 @@ export default function QuranReaderScreen() {
   }, [forcedScrollTarget, initialAyah, surahNumber]);
 
   const [showAudioPlayer, setShowAudioPlayer] = useState(false);
-  const [playerHeight, setPlayerHeight] = useState(QURAN_AUDIO_PLAYER_RESERVED_HEIGHT);
+  const [playerHeight, setPlayerHeight] = useState(QURAN_FULL_PLAYER_RESERVED_HEIGHT + insets.bottom);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentlyPlaying, setCurrentlyPlaying] = useState<{
     surah: number;
@@ -696,7 +695,7 @@ export default function QuranReaderScreen() {
     // Lock the tall dock height before the list mounts so the first frame does
     // not inherit the compact mushaf inset and then jump when AudioPlayer measures.
     if (target.audioFollowed) {
-      setPlayerHeight(QURAN_AUDIO_PLAYER_RESERVED_HEIGHT);
+      setPlayerHeight(QURAN_FULL_PLAYER_RESERVED_HEIGHT + insets.bottom);
     }
     setCurrentlyPlaying(target.audioFollowed ? { surah: target.surah, ayah: target.ayah } : null);
     setIsPlaying(target.audioFollowed && target.isPlaying);
@@ -706,13 +705,13 @@ export default function QuranReaderScreen() {
     setTranslationVisibleAyah(target.ayah);
     setQuranReadingMode('translation');
     applyScrollModeRoute(target);
-  }, [applyScrollModeRoute, isTranslationMode, resolveModeSwitchTarget, setQuranReadingMode]);
+  }, [applyScrollModeRoute, insets.bottom, isTranslationMode, resolveModeSwitchTarget, setQuranReadingMode]);
 
   const switchToTafsir = useCallback(() => {
     if (isTafsirMode) return;
     const target = resolveModeSwitchTarget();
     if (target.audioFollowed) {
-      setPlayerHeight(QURAN_AUDIO_PLAYER_RESERVED_HEIGHT);
+      setPlayerHeight(QURAN_FULL_PLAYER_RESERVED_HEIGHT + insets.bottom);
     }
     setCurrentlyPlaying(target.audioFollowed ? { surah: target.surah, ayah: target.ayah } : null);
     setIsPlaying(target.audioFollowed && target.isPlaying);
@@ -722,7 +721,7 @@ export default function QuranReaderScreen() {
     setTafsirVisibleAyah(target.ayah);
     setQuranReadingMode('tafsir');
     applyScrollModeRoute(target);
-  }, [applyScrollModeRoute, isTafsirMode, resolveModeSwitchTarget, setQuranReadingMode]);
+  }, [applyScrollModeRoute, insets.bottom, isTafsirMode, resolveModeSwitchTarget, setQuranReadingMode]);
 
   /** One-tap bridge from a translation row into tafsir for that exact ayah. */
   const openTafsirForAyah = useCallback((targetSurah: number, targetAyah: number) => {
@@ -838,7 +837,7 @@ export default function QuranReaderScreen() {
     ? insets.bottom + QURAN_COMPACT_PLAYER_HEIGHT
     : audioDockVisible
       ? playerHeight
-      : Spacing.xxl;
+      : Spacing.xxl + insets.bottom;
 
   // Reader mode is a persisted Quran preference. Keep the screen inert until
   // AsyncStorage has resolved it so a launch-time tap cannot be applied to

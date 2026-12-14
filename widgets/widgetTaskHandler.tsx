@@ -6,7 +6,9 @@ import { readWidgetHostCategory, readWidgetSnapshot } from '@/utils/widgetDataBr
 import { refreshWidgetSnapshot } from '@/utils/widgetSnapshot';
 
 registerWidgetTaskHandler(async ({ widgetInfo, widgetAction, renderWidget }) => {
-  if (widgetInfo.widgetName !== 'PrayerTimesWidget') return;
+  const isHomeWidget = widgetInfo.widgetName === 'PrayerTimesWidget';
+  const isLockWidget = widgetInfo.widgetName === 'PrayerTimesLockWidget';
+  if (!isHomeWidget && !isLockWidget) return;
 
   if (widgetAction === 'WIDGET_DELETED') {
     return;
@@ -22,12 +24,18 @@ registerWidgetTaskHandler(async ({ widgetInfo, widgetAction, renderWidget }) => 
     }
 
     const snapshot = refreshWidgetSnapshot(stored);
-    const hostCategory = await readWidgetHostCategory(widgetInfo.widgetId);
+    const hostCategory = isLockWidget
+      ? 'keyguard'
+      : await readWidgetHostCategory(widgetInfo.widgetId);
+    // Samsung lock hosts omit the standard size keys, so the task can arrive
+    // with 0x0. The Brief slot on this phone is about 137x61 dp.
+    const width = widgetInfo.width > 0 ? widgetInfo.width : isLockWidget ? 137 : 250;
+    const height = widgetInfo.height > 0 ? widgetInfo.height : isLockWidget ? 61 : 152;
     renderWidget(
       <PrayerTimesWidget
         snapshot={snapshot}
-        width={widgetInfo.width}
-        height={widgetInfo.height}
+        width={width}
+        height={height}
         hostCategory={hostCategory}
       />,
     );

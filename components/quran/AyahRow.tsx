@@ -9,6 +9,7 @@ import {
   Text,
   StyleSheet,
   Pressable,
+  Platform,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useApp, useBookmarks } from '@/context/AppContext';
@@ -115,7 +116,10 @@ export const AyahRow = memo(function AyahRow({
               fontSize: translationSize,
               fontFamily,
               // Arabic pause marks clip on Android below about 1.55.
-              lineHeight: Math.round(translationSize * (latin ? 1.35 : 1.55)),
+              // Persian/Pashto/Arabic descenders (ج، ی، چ) need the extra room
+              // and Android font padding, which QuranText otherwise turns off.
+              lineHeight: Math.round(translationSize * (latin ? 1.45 : 1.75)),
+              ...(Platform.OS === 'android' && !latin ? { includeFontPadding: true } : null),
             },
           ]}
         >
@@ -270,7 +274,8 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   translationContainer: {
-    paddingVertical: 2,
+    paddingTop: 2,
+    paddingBottom: 6,
     alignItems: 'stretch',
     width: '100%',
   },

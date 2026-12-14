@@ -6,6 +6,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   FlatList,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -69,7 +70,8 @@ interface TafsirViewProps {
 }
 
 /** Comfortable long-form commentary spacing (Dari/Pashto prose). */
-const COMMENTARY_LINE_HEIGHT = 1.95;
+const COMMENTARY_LINE_HEIGHT = 2.08;
+const androidCommentaryPad = Platform.OS === 'android' ? ({ includeFontPadding: true } as const) : null;
 const FALLBACK_ITEM_HEIGHT = 220;
 /** Passage card flush under the reader header (Arabic first). */
 const FOLLOW_VIEW_POSITION = 0;
@@ -199,6 +201,7 @@ export const TafsirView = React.memo(function TafsirView({
     fontSize: translationSize,
     fontFamily: commentaryFontFamily,
     lineHeight: commentaryLineHeight,
+    ...androidCommentaryPad,
   }), [commentaryFontFamily, commentaryLineHeight, translationColor, translationSize]);
 
   const boldLabelStyle = useMemo<TextStyle>(() => ({
@@ -206,6 +209,7 @@ export const TafsirView = React.memo(function TafsirView({
     fontSize: translationSize,
     fontFamily: commentaryBoldFontFamily,
     lineHeight: commentaryLineHeight,
+    ...androidCommentaryPad,
   }), [accentColor, commentaryBoldFontFamily, commentaryLineHeight, translationSize]);
 
   const honorificStyle = useMemo<TextStyle>(() => ({
@@ -213,6 +217,7 @@ export const TafsirView = React.memo(function TafsirView({
     fontSize: honorificSize,
     fontFamily: honorificFontsLoaded ? honorificFontFamily : commentaryFontFamily,
     lineHeight: honorificLineHeight,
+    ...androidCommentaryPad,
   }), [
     commentaryFontFamily,
     honorificFontFamily,
@@ -792,6 +797,7 @@ const styles = StyleSheet.create({
     textAlign: 'right',
     writingDirection: 'rtl',
     width: '100%',
+    ...(Platform.OS === 'android' ? { includeFontPadding: true } : null),
   },
   headerBlock: {
     paddingVertical: Spacing.md,

@@ -3,7 +3,9 @@ package com.afghandev.ebadat
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
+import android.os.Build
 import android.util.Log
+import android.util.SizeF
 import org.json.JSONObject
 import java.io.File
 
@@ -17,6 +19,47 @@ object WidgetHostStore {
   const val HOST_HOME = "home_screen"
   const val HOST_KEYGUARD = "keyguard"
   private const val TAG = "WidgetHostStore"
+
+  /**
+   * Samsung lock/AOD hosts publish only `appWidgetSizes`. The RN widget library
+   * reads the standard min/max keys and draws nothing when those are 0.
+   */
+  fun ensureRenderableSize(context: Context, widgetId: Int) {
+    try {
+      val manager = AppWidgetManager.getInstance(context)
+      val options = manager.getAppWidgetOptions(widgetId)
+      val minW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
+      val maxW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0)
+      val minH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
+      val maxH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
+      if (minW > 0 && maxW > 0 && minH > 0 && maxH > 0) return
+
+      var width = 0
+      var height = 0
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val sizes = options.getParcelableArrayList("appWidgetSizes", SizeF::class.java)
+        val size = sizes?.firstOrNull()
+        if (size != null) {
+          width = size.width.toInt()
+          height = size.height.toInt()
+        }
+      }
+      if (width <= 0) width = 137
+      if (height <= 0) height = 61
+
+      options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, width)
+      options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, width)
+      options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, height)
+      options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, height)
+      manager.updateAppWidgetOptions(widgetId, options)
+    } catch (error: Exception) {
+      Log.w(TAG, "Failed to seed widget size for $widgetId", error)
+    }
+  }
+
+  fun ensureRenderableSize(context: Context, widgetIds: IntArray) {
+    for (id in widgetIds) ensureRenderableSize(context, id)
+  }
 
   fun record(context: Context, widgetId: Int): String {
     val category = resolveCategory(context, widgetId)
@@ -54,6 +97,11 @@ object WidgetHostStore {
   }
 
   private fun resolveCategory(context: Context, widgetId: Int): String {
+    val provider = AppWidgetManager.getInstance(context).getAppWidgetInfo(widgetId)
+    if (provider?.provider?.className?.endsWith(".PrayerTimesLockWidget") == true) {
+      return HOST_KEYGUARD
+    }
+
     val options = AppWidgetManager.getInstance(context).getAppWidgetOptions(widgetId)
     val hostCategory = options.getInt(
       AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY,

@@ -25,12 +25,23 @@ import audioManager, {
   DEFAULT_QURAN_RECITER,
 } from '@/utils/quranAudio';
 import { MaterialIcons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Modal, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ReciterPortrait } from '@/components/quran/ReciterPortrait';
+import { RECITER_PORTRAITS } from '@/utils/quranReciterPortraits';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 /** Content height reserved under the 15-line mushaf (excludes safe-area inset). */
 export const QURAN_COMPACT_PLAYER_HEIGHT = 64;
+/**
+ * First-paint height of the full translation/tafsir player, excluding the system inset.
+ * Card min height 122 + top inset pad 4 + bottom pad 8.
+ */
+export const QURAN_FULL_PLAYER_RESERVED_HEIGHT = 134;
+
+const PORTRAIT_CREAM = '#F4EFE6';
+const PORTRAIT_INK = '#1E2421';
 
 interface AudioPlayerProps {
   surahNumber: number;
@@ -95,6 +106,10 @@ export function AudioPlayer({
   const isRtl = isRtlLanguage(language);
   const prevIcon: keyof typeof MaterialIcons.glyphMap = isRtl ? 'skip-next' : 'skip-previous';
   const nextIcon: keyof typeof MaterialIcons.glyphMap = isRtl ? 'skip-previous' : 'skip-next';
+  // The full card is direction-locked to LTR, so transport icons follow the physical row.
+  const fullPrevIcon: keyof typeof MaterialIcons.glyphMap = 'skip-previous';
+  const fullNextIcon: keyof typeof MaterialIcons.glyphMap = 'skip-next';
+  const playIconColor = '#FFFFFF';
 
   useEffect(() => {
     setCurrentReciter(audioManager.getReciter());
@@ -208,9 +223,9 @@ export function AudioPlayer({
         styles.container,
         compact ? styles.containerCompact : styles.containerFull,
         {
-          backgroundColor: compact ? palette.surface : palette.page,
-          borderTopColor: palette.divider,
-          paddingBottom: compact ? insets.bottom : Math.max(insets.bottom - 10, Spacing.sm),
+          backgroundColor: compact ? palette.surface : 'transparent',
+          borderTopColor: compact ? palette.divider : 'transparent',
+          paddingBottom: compact ? insets.bottom : Math.max(insets.bottom, Spacing.sm),
           // Compact: height comes from the fixed controls band + safe-area padding.
           // Do not set an outer height — Android was crushing the row into the inset.
         },
@@ -237,7 +252,7 @@ export function AudioPlayer({
           compact ? null : styles.content,
           compact
             ? styles.contentCompact
-            : [styles.card, { backgroundColor: palette.surface, borderColor: palette.border }],
+            : [styles.card, { backgroundColor: palette.surface, borderColor: palette.border, borderWidth: StyleSheet.hairlineWidth }],
         ]}
         pointerEvents="auto"
       >
@@ -272,18 +287,23 @@ export function AudioPlayer({
               accessibilityLabel={t('quran.audio.selectReciter')}
               style={[styles.metaButtonCompact, { backgroundColor: palette.page }]}
             >
-              <CenteredText
-                style={[styles.metaTitleCompact, { color: palette.text }]}
-                numberOfLines={1}
-              >
-                {`سورة ${surahArabic} · ${ayahOfLabel}`}
-              </CenteredText>
-              <CenteredText
-                style={[styles.metaSubtitleCompact, { color: palette.textSecondary }]}
-                numberOfLines={1}
-              >
-                {RECITERS[currentReciter].name}
-              </CenteredText>
+              <View style={styles.compactReciterRow}>
+                <ReciterPortrait reciter={currentReciter} size={28} borderColor={palette.accent} />
+                <View style={styles.compactReciterCopy}>
+                  <CenteredText
+                    style={[styles.metaTitleCompact, { color: palette.text }]}
+                    numberOfLines={1}
+                  >
+                    {`سورة ${surahArabic} · ${ayahOfLabel}`}
+                  </CenteredText>
+                  <CenteredText
+                    style={[styles.metaSubtitleCompact, { color: palette.textSecondary }]}
+                    numberOfLines={1}
+                  >
+                    {RECITERS[currentReciter].name}
+                  </CenteredText>
+                </View>
+              </View>
             </Pressable>
 
             <Pressable
@@ -340,160 +360,159 @@ export function AudioPlayer({
         ) : (
           <>
             <Pressable
+              testID="quran-audio-reciter"
               onPress={() => setShowReciterModal(true)}
+              accessibilityRole="button"
               accessibilityLabel={t('quran.audio.selectReciter')}
-              style={({ pressed }) => [styles.fullHeader, pressed && styles.controlButtonPressed]}
+              style={({ pressed }) => [styles.portraitRail, pressed && styles.controlButtonPressed]}
             >
-              <View style={[styles.ayahMedallion, { borderColor: palette.accent, backgroundColor: palette.page }]}>
-                <CenteredText
-                  style={[styles.ayahMedallionText, { color: palette.accent }]}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.6}
-                >
-                  {toArabicNumerals(ayahNumber)}
-                </CenteredText>
+              <Image
+                source={RECITER_PORTRAITS[currentReciter]}
+                style={styles.playerPortrait}
+                resizeMode="cover"
+                accessibilityIgnoresInvertColors
+              />
+              <LinearGradient
+                colors={['transparent', palette.surface]}
+                start={{ x: 0.35, y: 0 }}
+                end={{ x: 1, y: 0 }}
+                style={styles.portraitFade}
+                pointerEvents="none"
+              />
+              <LinearGradient
+                colors={['transparent', 'rgba(8, 18, 14, 0.88)']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 0, y: 1 }}
+                style={styles.portraitNameScrim}
+                pointerEvents="none"
+              />
+              <View style={styles.portraitChangeBadge} pointerEvents="none">
+                <MaterialIcons name="swap-horiz" size={13} color={PORTRAIT_INK} />
+                <Text style={[styles.portraitChangeText, { color: PORTRAIT_INK }]} numberOfLines={1}>
+                  {t('quran.audio.changeReciter')}
+                </Text>
               </View>
-              <View style={styles.fullMeta}>
-                <CenteredText
-                  style={[styles.fullSurahName, { color: palette.text, fontFamily: getQuranFontFamily() }]}
+              <CenteredText style={styles.portraitName} numberOfLines={2}>
+                {RECITERS[currentReciter].name}
+              </CenteredText>
+            </Pressable>
+
+            <View style={styles.fullBody}>
+              <View style={styles.fullHeader}>
+                <Text
+                  style={[styles.fullSurahName, { fontFamily: getQuranFontFamily(), color: palette.text }]}
                   numberOfLines={1}
                   ellipsizeMode="tail"
                 >
                   {`سورة ${surahArabic}`}
-                </CenteredText>
-                <View style={styles.reciterLine}>
-                  <MaterialIcons name="person" size={14} color={palette.accent} />
-                  <CenteredText
-                    style={[styles.reciterLineText, { color: palette.textSecondary }]}
-                    numberOfLines={1}
-                    ellipsizeMode="tail"
-                  >
-                    {RECITERS[currentReciter].name}
-                  </CenteredText>
-                  <MaterialIcons name="expand-more" size={16} color={palette.accent} />
-                </View>
-              </View>
-            </Pressable>
-
-            <View style={styles.fullProgressBlock}>
-              <View style={[styles.fullProgressTrack, { backgroundColor: palette.divider }]}>
-                <View
-                  style={[styles.progressFill, { backgroundColor: palette.accent, width: progressWidth }]}
-                />
-              </View>
-              <View style={styles.fullProgressLabels}>
+                </Text>
                 <CenteredText
                   testID="quran-audio-current-ayah"
-                  style={[styles.fullProgressText, { color: palette.textSecondary }]}
-                  numberOfLines={1}
-                >
-                  سوره {toArabicNumerals(surahNumber)} · آیه {toArabicNumerals(ayahNumber)}
-                </CenteredText>
-                <CenteredText
-                  accessibilityLabel={ayahOfLabel}
-                  style={[styles.fullProgressText, { color: palette.textSecondary }]}
+                  accessibilityLabel={`سوره ${toArabicNumerals(surahNumber)} · آیه ${toArabicNumerals(ayahNumber)}. ${ayahOfLabel}`}
+                  style={[styles.ayahCounter, { color: palette.textSecondary }]}
                   numberOfLines={1}
                 >
                   {toArabicNumerals(ayahNumber)} / {toArabicNumerals(resolvedScopeEnd)}
                 </CenteredText>
               </View>
-            </View>
 
-            <View style={styles.controlsSection}>
-              <Pressable
-                testID="quran-playback-speed"
-                onPress={() => setShowSpeedModal(true)}
-                style={({ pressed }) => [
-                  styles.sideButton,
-                  { backgroundColor: palette.page, borderColor: palette.divider },
-                  pressed && styles.controlButtonPressed,
-                ]}
-              >
-                <CenteredText style={[styles.speedButtonText, { color: palette.text }]}>
-                  {playbackRate === 1 ? '1x' : `${playbackRate}x`}
+              <View style={[styles.fullProgressTrack, { backgroundColor: palette.divider }]}>
+                <View style={[styles.fullProgressFill, { width: progressWidth, backgroundColor: palette.accent }]} />
+              </View>
+
+              <View style={styles.controlsSection}>
+                <Pressable
+                  testID="quran-playback-speed"
+                  onPress={() => setShowSpeedModal(true)}
+                  style={({ pressed }) => [
+                    styles.sideButton,
+                    pressed && styles.controlButtonPressed,
+                  ]}
+                >
+                  <CenteredText style={[styles.speedButtonText, { color: palette.text }]}>
+                    {playbackRate === 1 ? '1x' : `${playbackRate}x`}
+                  </CenteredText>
+                </Pressable>
+
+                <Pressable
+                  testID="quran-audio-prev"
+                  accessibilityLabel={t('quran.audio.prevAyah')}
+                  disabled={!canSkipPrevious}
+                  onPress={() => void handleSkip(-1)}
+                  style={({ pressed }) => [
+                    styles.skipButton,
+                    (!canSkipPrevious || pressed) && styles.controlButtonPressed,
+                  ]}
+                >
+                  <MaterialIcons
+                    name={fullPrevIcon}
+                    size={28}
+                    color={canSkipPrevious ? palette.text : palette.textSecondary}
+                  />
+                </Pressable>
+
+                <Pressable
+                  testID="quran-audio-toggle"
+                  onPress={handlePlayPause}
+                  disabled={playback.status === 'preparing'}
+                  style={({ pressed }) => [
+                    styles.playButton,
+                    {
+                      backgroundColor: palette.accent,
+                      opacity: playback.status === 'preparing' ? 0.75 : 1,
+                    },
+                    pressed && styles.playButtonPressed,
+                  ]}
+                >
+                  {isPreparing ? (
+                    <ActivityIndicator size="small" color={playIconColor} />
+                  ) : (
+                    <MaterialIcons name={isPlaying ? 'pause' : 'play-arrow'} size={28} color={playIconColor} />
+                  )}
+                </Pressable>
+
+                <Pressable
+                  testID="quran-audio-next"
+                  accessibilityLabel={t('quran.audio.nextAyah')}
+                  disabled={!canSkipNext}
+                  onPress={() => void handleSkip(1)}
+                  style={({ pressed }) => [
+                    styles.skipButton,
+                    (!canSkipNext || pressed) && styles.controlButtonPressed,
+                  ]}
+                >
+                  <MaterialIcons
+                    name={fullNextIcon}
+                    size={28}
+                    color={canSkipNext ? palette.text : palette.textSecondary}
+                  />
+                </Pressable>
+
+                <Pressable
+                  testID="quran-audio-close"
+                  accessibilityLabel={t('common.close')}
+                  onPress={handleClose}
+                  style={({ pressed }) => [
+                    styles.sideButton,
+                    pressed && styles.controlButtonPressed,
+                  ]}
+                >
+                  <MaterialIcons name="close" size={20} color={palette.textSecondary} />
+                </Pressable>
+              </View>
+
+              {statusText ? (
+                <CenteredText
+                  style={[
+                    styles.statusText,
+                    { color: playback.status === 'error' ? '#DC2626' : palette.textSecondary },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {statusText}
                 </CenteredText>
-              </Pressable>
-
-              <Pressable
-                testID="quran-audio-prev"
-                accessibilityLabel={t('quran.audio.prevAyah')}
-                disabled={!canSkipPrevious}
-                onPress={() => void handleSkip(-1)}
-                style={({ pressed }) => [
-                  styles.skipButton,
-                  (!canSkipPrevious || pressed) && styles.controlButtonPressed,
-                ]}
-              >
-                <MaterialIcons
-                  name={prevIcon}
-                  size={30}
-                  color={canSkipPrevious ? palette.text : palette.divider}
-                />
-              </Pressable>
-
-              <Pressable
-                testID="quran-audio-toggle"
-                onPress={handlePlayPause}
-                disabled={playback.status === 'preparing'}
-                style={({ pressed }) => [
-                  styles.playButton,
-                  {
-                    backgroundColor: palette.accent,
-                    opacity: playback.status === 'preparing' ? 0.75 : 1,
-                  },
-                  pressed && styles.playButtonPressed,
-                ]}
-              >
-                {isPreparing ? (
-                  <ActivityIndicator size="small" color={onAccent} />
-                ) : (
-                  <MaterialIcons name={isPlaying ? 'pause' : 'play-arrow'} size={34} color={onAccent} />
-                )}
-              </Pressable>
-
-              <Pressable
-                testID="quran-audio-next"
-                accessibilityLabel={t('quran.audio.nextAyah')}
-                disabled={!canSkipNext}
-                onPress={() => void handleSkip(1)}
-                style={({ pressed }) => [
-                  styles.skipButton,
-                  (!canSkipNext || pressed) && styles.controlButtonPressed,
-                ]}
-              >
-                <MaterialIcons
-                  name={nextIcon}
-                  size={30}
-                  color={canSkipNext ? palette.text : palette.divider}
-                />
-              </Pressable>
-
-              <Pressable
-                testID="quran-audio-close"
-                accessibilityLabel={t('common.close')}
-                onPress={handleClose}
-                style={({ pressed }) => [
-                  styles.sideButton,
-                  { backgroundColor: palette.page, borderColor: palette.divider },
-                  pressed && styles.controlButtonPressed,
-                ]}
-              >
-                <MaterialIcons name="close" size={20} color={palette.textSecondary} />
-              </Pressable>
+              ) : null}
             </View>
-
-            {statusText ? (
-              <CenteredText
-                style={[
-                  styles.statusText,
-                  { color: playback.status === 'error' ? '#DC2626' : palette.textSecondary },
-                ]}
-                numberOfLines={1}
-              >
-                {statusText}
-              </CenteredText>
-            ) : null}
           </>
         )}
       </View>
@@ -505,7 +524,7 @@ export function AudioPlayer({
         onRequestClose={() => setShowReciterModal(false)}
       >
         <Pressable style={styles.modalOverlay} onPress={() => setShowReciterModal(false)}>
-          <View style={[styles.modalContent, { backgroundColor: palette.page }]}>
+          <View style={[styles.modalContent, { backgroundColor: palette.page, direction: 'ltr' }]}>
             <CenteredText style={[styles.modalTitle, { color: palette.text }]}>
               {t('quran.audio.selectReciter')}
             </CenteredText>
@@ -523,6 +542,7 @@ export function AudioPlayer({
                   currentReciter === reciter.key && { backgroundColor: palette.surface },
                 ]}
               >
+                <ReciterPortrait reciter={reciter.key} size={44} borderColor={palette.accent} />
                 <View style={styles.reciterOptionText}>
                   <CenteredText style={[styles.reciterOptionName, { color: palette.text }]}>
                     {reciter.name}
@@ -531,8 +551,10 @@ export function AudioPlayer({
                     {reciter.quality}
                   </CenteredText>
                 </View>
-                {currentReciter === reciter.key && (
+                {currentReciter === reciter.key ? (
                   <MaterialIcons name="check" size={24} color={palette.accent} />
+                ) : (
+                  <View style={styles.reciterCheckSpacer} />
                 )}
               </Pressable>
             ))}
@@ -616,89 +638,125 @@ const styles = StyleSheet.create({
     borderRadius: 2,
   },
   content: {
-    flexDirection: 'column',
+    flexDirection: 'row',
+    direction: 'ltr',
     minHeight: 122,
-    paddingHorizontal: Spacing.md,
-    paddingTop: Spacing.sm,
-    paddingBottom: Spacing.xs,
-    gap: Spacing.sm,
-    justifyContent: 'center',
+    alignItems: 'stretch',
   },
   card: {
-    borderRadius: 22,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingTop: 12,
-    paddingBottom: 10,
-    gap: 10,
+    borderRadius: 20,
+    overflow: 'hidden',
     shadowColor: '#000',
-    shadowOpacity: 0.12,
-    shadowRadius: 14,
+    shadowOpacity: 0.22,
+    shadowRadius: 12,
     shadowOffset: { width: 0, height: 4 },
     elevation: 8,
   },
-  fullHeader: {
+  portraitRail: {
+    width: 84,
+    alignSelf: 'stretch',
+    overflow: 'hidden',
+    justifyContent: 'flex-end',
+  },
+  playerPortrait: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    width: 84,
+    height: '100%',
+  },
+  portraitFade: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    width: 28,
+  },
+  portraitNameScrim: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 52,
+  },
+  portraitChangeBadge: {
+    position: 'absolute',
+    top: 6,
+    left: 5,
+    right: 5,
+    minHeight: 20,
+    borderRadius: 10,
+    backgroundColor: PORTRAIT_CREAM,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-  },
-  ayahMedallion: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    borderWidth: 1.5,
-    alignItems: 'center',
     justifyContent: 'center',
+    gap: 2,
     paddingHorizontal: 4,
   },
-  ayahMedallionText: {
+  portraitChangeText: {
     fontFamily: 'Vazirmatn',
-    fontSize: 15,
+    fontSize: 9,
+    lineHeight: 12,
     fontWeight: '800',
     textAlign: 'center',
   },
-  reciterLine: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    maxWidth: '100%',
-  },
-  reciterLineText: {
-    flexShrink: 1,
-    fontSize: 12,
+  portraitName: {
+    paddingHorizontal: 6,
+    paddingBottom: 8,
+    paddingTop: 4,
     fontFamily: 'Vazirmatn',
-    fontWeight: '600',
+    fontSize: 10,
+    lineHeight: 13,
+    fontWeight: '700',
+    color: PORTRAIT_CREAM,
+    textAlign: 'center',
     writingDirection: 'rtl',
   },
-  fullProgressBlock: {
-    gap: 4,
+  fullBody: {
+    flex: 1,
+    minWidth: 0,
+    justifyContent: 'center',
+    paddingLeft: 4,
+    paddingRight: 12,
+    paddingVertical: 10,
+    gap: 8,
+  },
+  fullHeader: {
+    flexDirection: 'row',
+    direction: 'ltr',
+    alignItems: 'center',
+    gap: 12,
   },
   fullProgressTrack: {
     height: 4,
     borderRadius: 2,
     overflow: 'hidden',
   },
-  fullProgressLabels: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+  fullProgressFill: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    borderRadius: 2,
   },
-  fullProgressText: {
+  ayahCounter: {
     fontFamily: 'Vazirmatn',
-    fontSize: 11,
-    fontWeight: '600',
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: '700',
+    marginLeft: 4,
   },
   sideButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    borderWidth: StyleSheet.hairlineWidth,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
   },
   skipButton: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -727,6 +785,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 1,
+  },
+  compactReciterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    width: '100%',
+  },
+  compactReciterCopy: {
+    flex: 1,
+    minWidth: 0,
+    alignItems: 'center',
   },
   metaTitleCompact: {
     width: '100%',
@@ -766,29 +835,24 @@ const styles = StyleSheet.create({
     padding: 4,
     borderRadius: BorderRadius.full,
   },
-  fullMeta: {
+  fullSurahName: {
     flex: 1,
     minWidth: 0,
-    alignItems: 'flex-start',
-    gap: 2,
-  },
-  fullSurahName: {
-    fontSize: 20,
-    lineHeight: 32,
-    textAlign: 'left',
+    fontSize: 18,
+    lineHeight: 26,
+    textAlign: 'right',
     writingDirection: 'rtl',
   },
   controlsSection: {
     flexDirection: 'row',
+    direction: 'ltr',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 4,
   },
   statusText: {
     fontFamily: 'Vazirmatn',
     fontSize: 11,
     lineHeight: 16,
-    minHeight: 16,
     textAlign: 'center',
     writingDirection: 'rtl',
   },
@@ -799,9 +863,9 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   playButton: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
+    width: 46,
+    height: 46,
+    borderRadius: 23,
     justifyContent: 'center',
     alignItems: 'center',
     shadowColor: '#000',
@@ -846,11 +910,16 @@ const styles = StyleSheet.create({
   },
   modalOption: {
     flexDirection: 'row',
+    direction: 'ltr',
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'space-between',
     padding: Spacing.md,
     borderBottomWidth: 1,
     gap: Spacing.sm,
+  },
+  reciterCheckSpacer: {
+    width: 24,
+    height: 24,
   },
   reciterOptionText: {
     flex: 1,

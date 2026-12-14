@@ -315,12 +315,13 @@ function LockScreenPrayerGrid({
   const top = isLatin ? cells.slice(0, 3) : [...cells.slice(0, 3)].reverse();
   const bottom = isLatin ? cells.slice(3, 6) : [...cells.slice(3, 6)].reverse();
   const rowH = Math.max(1, Math.floor(height / 2));
-  const nameSize = Math.min(12, Math.max(9, Math.round(rowH * 0.28)));
-  const timeSize = Math.min(26, Math.max(18, Math.round(rowH * 0.62)));
+  // Samsung Brief lock widgets are only ~2x1, so type has to shrink with the slot.
+  const nameSize = Math.min(12, Math.max(7, Math.round(rowH * 0.28)));
+  const timeSize = Math.min(26, Math.max(11, Math.round(rowH * 0.58)));
   const textShadow = {
-    textShadowColor: '#000000e6' as const,
-    textShadowRadius: 1.4,
-    textShadowOffset: { width: 0, height: 0.9 },
+    textShadowColor: '#00000099' as const,
+    textShadowRadius: 0.25,
+    textShadowOffset: { width: 0, height: 0.35 },
   };
 
   const renderRow = (row: LockCell[], rowKey: string) => (
@@ -358,7 +359,7 @@ function LockScreenPrayerGrid({
               textAlign: 'center',
               adjustsFontSizeToFit: true,
               ...textShadow,
-              textShadowRadius: 0.8,
+              textShadowRadius: 0.15,
             }}
           />
           <TextWidget
@@ -618,18 +619,16 @@ export function PrayerTimesWidget({
     />
   );
 
-  // Integer flex weights only: the native builder stores weight via getInt(),
-  // which truncates fractions like 0.25 to 0 and collapses the date row.
-  const dateCells = isLatin
+  // Equal side weights keep the wrap-content sunrise cluster on the widget centerline.
+  // Integer flex only: the native builder stores weight via getInt().
+  const sideDates = isLatin
     ? [
-        { key: 'gregorian', text: gregorianText, color: TEXT_SECONDARY as `#${string}`, weight: 25 },
-        { key: 'sunrise', text: sunriseText, color: SUN_AMBER as `#${string}`, weight: 38 },
-        { key: 'calendar', text: calendarText, color: TEXT_PRIMARY as `#${string}`, weight: 37 },
+        { key: 'gregorian', text: gregorianText, color: TEXT_SECONDARY as `#${string}` },
+        { key: 'calendar', text: calendarText, color: TEXT_PRIMARY as `#${string}` },
       ]
     : [
-        { key: 'calendar', text: calendarText, color: TEXT_PRIMARY as `#${string}`, weight: 37 },
-        { key: 'sunrise', text: sunriseText, color: SUN_AMBER as `#${string}`, weight: 38 },
-        { key: 'gregorian', text: gregorianText, color: TEXT_SECONDARY as `#${string}`, weight: 25 },
+        { key: 'calendar', text: calendarText, color: TEXT_PRIMARY as `#${string}` },
+        { key: 'gregorian', text: gregorianText, color: TEXT_SECONDARY as `#${string}` },
       ];
 
   return (
@@ -672,7 +671,7 @@ export function PrayerTimesWidget({
           />
         </FlexWidget>
 
-        {/* Dates band: gregorian | sun+time | hijri/shamsi */}
+        {/* Dates band: side date | centered sun+time | side date */}
         <FlexWidget
           style={{
             width: 'match_parent',
@@ -681,60 +680,77 @@ export function PrayerTimesWidget({
             marginTop: bandGap,
           }}
         >
-          {dateCells.map((cell) => (
-            <FlexWidget
-              key={cell.key}
+          <FlexWidget
+            style={{
+              flex: 1,
+              width: 0,
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <TextWidget
+              text={sideDates[0].text}
+              maxLines={1}
+              allowFontScaling={false}
               style={{
-                flex: cell.weight,
-                width: 0,
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'center',
+                width: 'match_parent',
+                textAlign: 'center',
+                fontSize: dateLineSize,
+                fontFamily: boldFontFamily,
+                color: sideDates[0].color,
+                adjustsFontSizeToFit: true,
               }}
-            >
-              {cell.key === 'sunrise' ? (
-                // No React.Fragment: the Android widget tree builder rejects fragments.
-                <FlexWidget
-                  style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <SvgWidget
-                    svg={SUN_SVG}
-                    style={{ width: sunSize, height: sunSize, marginHorizontal: 3 }}
-                  />
-                  <TextWidget
-                    text={cell.text}
-                    maxLines={1}
-                    allowFontScaling={false}
-                    style={{
-                      textAlign: 'center',
-                      fontSize: dateLineSize,
-                      fontFamily: boldFontFamily,
-                      color: cell.color,
-                      adjustsFontSizeToFit: true,
-                    }}
-                  />
-                </FlexWidget>
-              ) : (
-                <TextWidget
-                  text={cell.text}
-                  maxLines={1}
-                  allowFontScaling={false}
-                  style={{
-                    width: 'match_parent',
-                    textAlign: 'center',
-                    fontSize: dateLineSize,
-                    fontFamily: boldFontFamily,
-                    color: cell.color,
-                    adjustsFontSizeToFit: true,
-                  }}
-                />
-              )}
-            </FlexWidget>
-          ))}
+            />
+          </FlexWidget>
+          {/* No React.Fragment: the Android widget tree builder rejects fragments. */}
+          <FlexWidget
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <SvgWidget
+              svg={SUN_SVG}
+              style={{ width: sunSize, height: sunSize, marginHorizontal: 3 }}
+            />
+            <TextWidget
+              text={sunriseText}
+              maxLines={1}
+              allowFontScaling={false}
+              style={{
+                textAlign: 'center',
+                fontSize: dateLineSize,
+                fontFamily: boldFontFamily,
+                color: SUN_AMBER,
+                adjustsFontSizeToFit: true,
+              }}
+            />
+          </FlexWidget>
+          <FlexWidget
+            style={{
+              flex: 1,
+              width: 0,
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <TextWidget
+              text={sideDates[1].text}
+              maxLines={1}
+              allowFontScaling={false}
+              style={{
+                width: 'match_parent',
+                textAlign: 'center',
+                fontSize: dateLineSize,
+                fontFamily: boldFontFamily,
+                color: sideDates[1].color,
+                adjustsFontSizeToFit: true,
+              }}
+            />
+          </FlexWidget>
         </FlexWidget>
 
         {/* Prayer chips band */}

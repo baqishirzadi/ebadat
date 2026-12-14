@@ -140,11 +140,11 @@ appId: com.afghandev.ebadat
       id: quran-audio-current-ayah
     timeout: 15000
 - assertVisible:
-    text: "سوره ١ · آیه ١"
+    text: "١ / ٧"
 - tapOn:
     id: quran-audio-toggle
 - assertVisible:
-    text: "سوره ١ · آیه ١"
+    text: "١ / ٧"
 - tapOn:
     id: quran-reader-back-to-list
 - extendedWaitUntil:
@@ -171,7 +171,7 @@ appId: com.afghandev.ebadat
 - assertVisible:
     id: quran-ayah-row-2-1
 - assertVisible:
-    text: "سوره ١ · آیه ١"
+    text: "١ / ٧"
 - takeScreenshot: android-quran-audio-keeps-open-surah
 - tapOn:
     id: quran-audio-close
@@ -206,7 +206,7 @@ appId: com.afghandev.ebadat
       id: quran-audio-current-ayah
     timeout: 15000
 - assertVisible:
-    text: "سوره ٢ · آیه ٢٥٥"
+    text: "٢٥٥ / ٢٨٦"
 - tapOn:
     id: quran-reader-settings
 - tapOn:
@@ -229,7 +229,7 @@ appId: com.afghandev.ebadat
 - assertVisible:
     id: quran-audio-current-ayah
 - assertVisible:
-    text: "سوره ٢ · آیه ٢٥٥"
+    text: "٢٥٥ / ٢٨٦"
 - takeScreenshot: android-quran-playing-follow-after-font-change
 - tapOn:
     id: quran-audio-close
@@ -298,7 +298,7 @@ appId: com.afghandev.ebadat
       id: quran-ayah-row-2-142
     timeout: 15000
 - assertVisible:
-    text: "سوره ٢ · آیه ١٤٢"
+    text: "١٤٢ / ٢٨٦"
 - tapOn:
     id: quran-audio-close
 # Mode round trip on the last mushaf page, with audio stopped.

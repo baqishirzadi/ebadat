@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Samsung One UI Brief / lock-screen widget flags. Declared locally so
+         the provider XML can use the same attribute names the keyguard reads. -->
+    <attr name="targetHost" format="flags">
+        <flag name="home" value="1" />
+        <flag name="lock_and_aod" value="2" />
+        <flag name="cover" value="4" />
+        <flag name="edge" value="8" />
+        <flag name="dex_home" value="16" />
+        <flag name="smart_page" value="32" />
+    </attr>
+    <attr name="widgetSize" format="flags">
+        <flag name="tiny" value="1" />
+        <flag name="small" value="2" />
+        <flag name="wideSmall" value="4" />
+        <flag name="medium" value="8" />
+        <flag name="large" value="16" />
+        <flag name="extraLarge" value="32" />
+        <flag name="extraLargeLong" value="64" />
+    </attr>
+    <attr name="widgetStyle" format="flags">
+        <flag name="colorful" value="1" />
+        <flag name="monotone" value="2" />
+    </attr>
+    <attr name="configureLockScreen" format="string" />
+</resources>

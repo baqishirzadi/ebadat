@@ -1,8 +1,5 @@
 package com.afghandev.ebadat
 
-import android.appwidget.AppWidgetManager
-import android.content.ComponentName
-import android.content.Intent
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
@@ -38,15 +35,7 @@ class WidgetDataModule(private val reactContext: ReactApplicationContext) :
   fun reloadWidget(promise: Promise) {
     try {
       val context = reactContext.applicationContext
-      val manager = AppWidgetManager.getInstance(context)
-      val component = ComponentName(context, "com.afghandev.ebadat.widget.PrayerTimesWidget")
-      val ids = manager.getAppWidgetIds(component)
-      if (ids.isNotEmpty()) {
-        val intent = Intent(context, Class.forName("com.afghandev.ebadat.widget.PrayerTimesWidget"))
-        intent.action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
-        intent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
-        context.sendBroadcast(intent)
-      }
+      WidgetReloadHelper.reloadPrayerWidget(context)
       promise.resolve(true)
     } catch (error: Exception) {
       promise.reject("widget_reload_failed", error)

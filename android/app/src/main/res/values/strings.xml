@@ -4,4 +4,5 @@
   <string name="expo_splash_screen_resize_mode" translatable="false">contain</string>
   <string name="expo_splash_screen_status_bar_translucent" translatable="false">false</string>
   <string name="widget_prayertimeswidget_description" translatable="false">تاریخ امروز، طلوع آفتاب و اوقات نماز</string>
+  <string name="widget_prayertimeslockwidget_description" translatable="false">اوقات نماز و طلوع آفتاب روی صفحه قفل</string>
 </resources>

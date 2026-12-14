@@ -95,6 +95,13 @@ export const MushafView = React.memo(function MushafView({
   const pendingFollowScrollRef = useRef<number | null>(null);
   // Stops onStartReached from prepending again before the previous chunk renders.
   const prependArmedRef = useRef(true);
+  // After a mode-switch landing, do not prepend earlier ayahs until the reader
+  // scrolls. Prepending on Android can shift the pinned ayah downward.
+  const landingHoldAyahRef = useRef<number | null>(null);
+  const scrollOffsetRef = useRef(0);
+  const prependAnchorRef = useRef<{ ayah: number; y: number } | null>(null);
+  // Exact jump already scrolled once; a later viewable confirmation must not scroll again.
+  const jumpLandedRef = useRef(false);
 
   const [surah, setSurah] = useState<Surah | undefined>();
   const [isLoading, setIsLoading] = useState(true);
@@ -268,6 +275,7 @@ export const MushafView = React.memo(function MushafView({
     if (pendingTypographyFollowAyahRef.current !== ayahNumber) return;
     pendingTypographyFollowAyahRef.current = null;
     clearTypographyFollowTimers();
+    if (landingHoldAyahRef.current != null) return;
     if (activePlayingAyahRef.current !== ayahNumber) return;
 
     void ayahFitsAbovePlayer(ayahNumber).then((fits) => {
@@ -397,6 +405,10 @@ export const MushafView = React.memo(function MushafView({
     const sessionId = ++activeJumpSessionIdRef.current;
     resetJumpSessionState();
     pendingTargetAyahRef.current = ayahNumber;
+    jumpLandedRef.current = false;
+    if (exactJump) {
+      landingHoldAyahRef.current = ayahNumber;
+    }
     setIsSearchJumping(showSearchOverlay);
 
     logJumpDev('start', { token: jumpToken, ayahNumber, sessionId, mode: jumpMode });
@@ -414,10 +426,18 @@ export const MushafView = React.memo(function MushafView({
               completeJumpSession(ayahNumber);
               return;
             }
+            // The row is already on screen after the landing scroll. Do not
+            // scroll again — a second scrollToIndex is what the reader sees as
+            // the ayah dropping a moment later.
+            if (jumpLandedRef.current && viewableAyahNumbersRef.current.has(ayahNumber)) {
+              completeJumpSession(ayahNumber);
+              return;
+            }
             if (remaining <= 0) {
               markJumpFailed(ayahNumber, 'not_visible');
               return;
             }
+            jumpLandedRef.current = true;
             scrollToAyahIndex(ayahNumber, false);
             retryTimerRef.current = setTimeout(() => confirm(remaining - 1), 200);
           });
@@ -525,6 +545,9 @@ export const MushafView = React.memo(function MushafView({
       skipTypographyFollowResetRef.current = false;
       return;
     }
+    if (landingHoldAyahRef.current != null) {
+      return;
+    }
     const playingAyah = activePlayingAyahRef.current;
     if (playingAyah) {
       pendingTypographyFollowAyahRef.current = playingAyah;
@@ -546,6 +569,9 @@ export const MushafView = React.memo(function MushafView({
     if (!surah || !activePlayingAyah) return;
 
     const targetAyah = activePlayingAyah;
+    if (landingHoldAyahRef.current === targetAyah) {
+      return;
+    }
     if (!notificationResumeSettledRef.current) {
       if (notificationResumeTargetAyahRef.current === targetAyah) {
         return;
@@ -764,13 +790,65 @@ export const MushafView = React.memo(function MushafView({
     // index and lands on the wrong ayah, so wait until the jump has settled,
     // and only prepend one chunk at a time.
     if (pendingTargetAyahRef.current !== null) return;
+    if (landingHoldAyahRef.current != null) return;
     if (!prependArmedRef.current) return;
     prependArmedRef.current = false;
-    setWindowStart((current) => (current === 0 ? current : Math.max(0, current - WINDOW_PREPEND_CHUNK)));
+    const anchorAyah = lastReportedAyahRef.current;
+    const anchorNode = anchorAyah != null ? ayahRowRefs.current.get(anchorAyah) : undefined;
+    const prepend = () => {
+      setWindowStart((current) => (current === 0 ? current : Math.max(0, current - WINDOW_PREPEND_CHUNK)));
+    };
+    if (anchorAyah != null && anchorNode) {
+      anchorNode.measureInWindow((_x, y) => {
+        if (Number.isFinite(y)) {
+          prependAnchorRef.current = { ayah: anchorAyah, y };
+        }
+        prepend();
+      });
+    } else {
+      prepend();
+    }
     setTimeout(() => {
       prependArmedRef.current = true;
     }, 300);
   }, []);
+
+  useEffect(() => {
+    const anchor = prependAnchorRef.current;
+    if (!anchor) return;
+    let innerFrame = 0;
+    const frame = requestAnimationFrame(() => {
+      innerFrame = requestAnimationFrame(() => {
+        const node = ayahRowRefs.current.get(anchor.ayah);
+        if (!node || !flatListRef.current) {
+          prependAnchorRef.current = null;
+          return;
+        }
+        node.measureInWindow((_x, y) => {
+          prependAnchorRef.current = null;
+          if (!Number.isFinite(y) || !flatListRef.current) return;
+          const drift = y - anchor.y;
+          if (Math.abs(drift) < 2) return;
+          flatListRef.current.scrollToOffset({
+            offset: Math.max(0, scrollOffsetRef.current + drift),
+            animated: false,
+          });
+        });
+      });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      if (innerFrame) cancelAnimationFrame(innerFrame);
+    };
+  }, [windowStart]);
+
+  const releaseLandingHold = useCallback(() => {
+    if (landingHoldAyahRef.current == null) return;
+    landingHoldAyahRef.current = null;
+    if (windowStart > 0) {
+      revealEarlierAyahs();
+    }
+  }, [revealEarlierAyahs, windowStart]);
 
   // Render Mushaf page mode
   const renderMushafPage = useCallback(() => {
@@ -911,6 +989,11 @@ export const MushafView = React.memo(function MushafView({
           maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
           onStartReached={windowStart > 0 ? revealEarlierAyahs : undefined}
           onStartReachedThreshold={0.5}
+          onScrollBeginDrag={releaseLandingHold}
+          onScroll={(event) => {
+            scrollOffsetRef.current = event.nativeEvent.contentOffset.y;
+          }}
+          scrollEventThrottle={16}
           initialNumToRender={STABLE_LIST_RENDER_CONFIG.initialNumToRender}
           maxToRenderPerBatch={STABLE_LIST_RENDER_CONFIG.maxToRenderPerBatch}
           windowSize={STABLE_LIST_RENDER_CONFIG.windowSize}

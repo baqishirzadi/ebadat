@@ -20,7 +20,7 @@ assert(mufti.includes('ToastAndroid') && mufti.includes('AccessibilityInfo'), 'M
 assert(!mufti.includes('mufti-copy-response'), 'Mufti still renders a persistent copy control');
 
 const widgetProvider = read('android/app/src/main/java/com/afghandev/ebadat/widget/PrayerTimesWidget.java');
-for (const marker of ['ACTION_DATE_CHANGED', 'ACTION_TIME_CHANGED', 'ACTION_TIMEZONE_CHANGED', 'onUpdate(context, manager, ids)', 'WidgetRefreshScheduler']) {
+for (const marker of ['ACTION_DATE_CHANGED', 'ACTION_TIME_CHANGED', 'ACTION_TIMEZONE_CHANGED', 'reloadPrayerWidget', 'WidgetRefreshScheduler']) {
   assert(widgetProvider.includes(marker), `Android widget is missing ${marker} refresh handling`);
 }
 assert(widgetProvider.includes('WidgetHostStore'), 'Android widget must record host category via WidgetHostStore');
@@ -32,6 +32,12 @@ assert(widgetProvider.includes('onAppWidgetOptionsChanged'), 'Keyguard host flip
 const widgetHostStore = read('android/app/src/main/java/com/afghandev/ebadat/WidgetHostStore.kt');
 assert(widgetHostStore.includes('ebadat_widget_hosts.json'), 'Widget host map file name is missing');
 assert(widgetHostStore.includes('AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD'), 'Widget host store must detect keyguard category');
+assert(widgetHostStore.includes('appWidgetSizes'), 'Samsung lock widgets must copy appWidgetSizes into standard size options');
+assert(widgetHostStore.includes('ensureRenderableSize'), 'Widget host store must seed zero lock-widget sizes before draw');
+assert(
+  read('node_modules/react-native-android-widget/android/src/main/java/com/reactnativeandroidwidget/RNWidgetUtil.java').includes('.widget." + widgetName'),
+  'Lock widget click registration must resolve the provider class when Samsung hides it from installed providers',
+);
 assert(widgetHostStore.includes('HOST_KEYGUARD'), 'Widget host store must expose keyguard token');
 const widgetRefresh = read('android/app/src/main/java/com/afghandev/ebadat/WidgetRefreshScheduler.kt');
 assert(widgetRefresh.includes('WIDGET_PRAYER_ROLLOVER'), 'Widget prayer-boundary alarm action is missing');
@@ -63,6 +69,16 @@ assert(androidWidgetUi.includes("key: 'sunrise'"), 'Lock-screen grid must includ
 assert(androidWidgetUi.includes('lockScreenSunriseCaption'), 'Lock-screen sunrise caption helper is missing');
 assert(androidWidgetUi.includes('named(\'fajr\')') || androidWidgetUi.includes('named("fajr")'), 'Lock-screen grid must start with fajr');
 assert(androidWidgetUi.includes('activePrayerKey') && androidWidgetUi.includes('sunriseText'), 'Home widget date/sunrise strip must remain');
+const lockProviderXml = read('android/app/src/main/res/xml/widgetprovider_prayertimeslockwidget.xml');
+assert(lockProviderXml.includes('app:targetHost="lock_and_aod|cover"'), 'Samsung lock widget must target lock_and_aod');
+assert(lockProviderXml.includes('app:widgetSize="small"'), 'Samsung lock widget must use the 2x1 Brief size');
+assert(lockProviderXml.includes('app:widgetStyle="monotone"'), 'Samsung lock widget must request monotone style');
+const manifest = read('android/app/src/main/AndroidManifest.xml');
+assert(manifest.includes('.widget.PrayerTimesLockWidget'), 'Manifest must register the Samsung lock widget receiver');
+assert(manifest.includes('android:name="widgetStyle"') && manifest.includes('android:value="complication"'), 'Lock widget receiver must declare Samsung complication style');
+assert(widgetTask.includes("PrayerTimesLockWidget"), 'Widget task must render the Samsung lock widget');
+assert(read('android/app/src/main/java/com/afghandev/ebadat/WidgetReloadHelper.kt').includes('PrayerTimesLockWidget'), 'Widget reload must refresh the lock widget');
+assert(read('android/app/src/main/java/com/afghandev/ebadat/WidgetHostStore.kt').includes('PrayerTimesLockWidget'), 'Lock widget provider must always record keyguard');
 
 const cities = read('utils/cities.ts');
 const featuredMatch = cities.match(/AFGHANISTAN_FEATURED_CITY_KEYS\s*=\s*\[([\s\S]*?)\]\s*as const/);

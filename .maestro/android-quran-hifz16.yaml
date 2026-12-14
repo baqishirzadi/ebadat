@@ -144,7 +144,7 @@ appId: com.afghandev.ebadat
 - assertVisible:
     id: quran-audio-current-ayah
 - assertVisible:
-    text: "سوره ٢ · آیه ٢"
+    text: "٢ / ٢٨٦"
 - takeScreenshot: android-quran-translation-playing-ayah
 - tapOn:
     id: quran-reader-hifz16

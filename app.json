@@ -134,6 +134,7 @@
       ],
       "./plugins/withSplashScreenBackground",
       "./plugins/withPrayerWidget",
+      "./plugins/withSamsungLockWidget",
       [
         "react-native-android-widget",
         {

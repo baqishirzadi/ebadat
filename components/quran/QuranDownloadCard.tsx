@@ -3,6 +3,7 @@ import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, View } fro
 import { MaterialIcons } from '@expo/vector-icons';
 
 import CenteredText from '@/components/CenteredText';
+import { ReciterPortrait } from '@/components/quran/ReciterPortrait';
 import { BorderRadius, Spacing, Typography, type ThemeColors } from '@/constants/theme';
 import { useI18n } from '@/utils/i18n/useI18n';
 import { formatNumber } from '@/utils/numbers';
@@ -243,6 +244,7 @@ export function QuranDownloadCard({
                     ]}
                   >
                     {selected ? <MaterialIcons name="check" size={20} color={theme.tint} /> : <View style={styles.checkSpacer} />}
+                    <ReciterPortrait reciter={item.key} size={40} borderColor={selected ? theme.tint : theme.divider} />
                     <View style={styles.reciterCopy}>
                       <CenteredText style={[styles.reciterOptionName, { color: selected ? theme.tint : theme.text }]}>
                         {item.name}

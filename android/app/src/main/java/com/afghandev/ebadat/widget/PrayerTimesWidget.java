@@ -28,11 +28,7 @@ public class PrayerTimesWidget extends RNWidgetProvider {
         if (Intent.ACTION_DATE_CHANGED.equals(action)
                 || Intent.ACTION_TIME_CHANGED.equals(action)
                 || Intent.ACTION_TIMEZONE_CHANGED.equals(action)) {
-            AppWidgetManager manager = AppWidgetManager.getInstance(context);
-            int[] ids = manager.getAppWidgetIds(new ComponentName(context, PrayerTimesWidget.class));
-            if (ids.length > 0) {
-                onUpdate(context, manager, ids);
-            }
+            com.afghandev.ebadat.WidgetReloadHelper.INSTANCE.reloadPrayerWidget(context);
             return;
         }
         super.onReceive(context, intent);
@@ -44,6 +40,7 @@ public class PrayerTimesWidget extends RNWidgetProvider {
      */
     @Override
     public void onUpdate(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
+        WidgetHostStore.INSTANCE.ensureRenderableSize(context, appWidgetIds);
         WidgetHostStore.INSTANCE.recordAll(context, appWidgetIds);
         super.onUpdate(context, appWidgetManager, appWidgetIds);
     }
@@ -60,6 +57,7 @@ public class PrayerTimesWidget extends RNWidgetProvider {
             int appWidgetId,
             Bundle newOptions
     ) {
+        WidgetHostStore.INSTANCE.ensureRenderableSize(context, appWidgetId);
         String previous = WidgetHostStore.INSTANCE.read(context, appWidgetId);
         String next = WidgetHostStore.INSTANCE.record(context, appWidgetId);
         super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions);

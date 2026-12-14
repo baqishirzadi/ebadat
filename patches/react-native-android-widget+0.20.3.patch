@@ -1,0 +1,28 @@
+diff --git a/node_modules/react-native-android-widget/android/src/main/java/com/reactnativeandroidwidget/RNWidgetUtil.java b/node_modules/react-native-android-widget/android/src/main/java/com/reactnativeandroidwidget/RNWidgetUtil.java
+index a057c09..454c0c6 100644
+--- a/node_modules/react-native-android-widget/android/src/main/java/com/reactnativeandroidwidget/RNWidgetUtil.java
++++ b/node_modules/react-native-android-widget/android/src/main/java/com/reactnativeandroidwidget/RNWidgetUtil.java
+@@ -92,12 +92,21 @@ public class RNWidgetUtil {
+ 
+         for (AppWidgetProviderInfo providerInfo : installedProviders) {
+             if (providerInfo.provider.getPackageName().equals(context.getPackageName())
+-                && providerInfo.provider.getShortClassName().endsWith("." + widgetName)) {
++                && (providerInfo.provider.getShortClassName().endsWith("." + widgetName)
++                    || providerInfo.provider.getClassName().endsWith("." + widgetName))) {
+ 
+                 return providerInfo.provider.getClassName();
+             }
+         }
+ 
+-        return null;
++        // Samsung lock/AOD providers can be missing from getInstalledProviders()
++        // inside the app process. The click PendingIntent still needs the class.
++        String fallback = context.getPackageName() + ".widget." + widgetName;
++        try {
++            context.getPackageManager().getReceiverInfo(new ComponentName(context, fallback), 0);
++            return fallback;
++        } catch (Exception ignored) {
++            return null;
++        }
+     }
+ }

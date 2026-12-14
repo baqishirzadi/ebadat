@@ -1,11 +1,11 @@
 /**
  * Juz reader — shell, theme, settings, modes, follow, and jumps aligned with the Surah reader.
- * Hifz15 stays on the Surah route; this screen hosts translation + tafsir only.
+ * Translation and tafsir stay on this screen. The قرآنکریم chip opens the shared 15-line mushaf.
  */
 
 import AppCenteredText from '@/components/CenteredText';
 import { LocalizedText } from '@/components/ui/LocalizedText';
-import { AudioPlayer, AyahRow, QuranDownloadCard, SurahDecoratedCard, TafsirView } from '@/components/quran';
+import { AudioPlayer, AyahRow, QuranDownloadCard, SurahDecoratedCard, TafsirView, QURAN_FULL_PLAYER_RESERVED_HEIGHT } from '@/components/quran';
 import { QuranReaderSettingsSheet } from '@/components/quran/QuranReaderSettingsSheet';
 import { QuranText } from '@/components/quran/QuranText';
 import { Spacing, Typography } from '@/constants/theme';
@@ -17,9 +17,9 @@ import { getPortraitWindowSize } from '@/hooks/usePortraitLock';
 import { useQuranData } from '@/hooks/useQuranData';
 import { useQuranReaderSettings } from '@/hooks/useQuranReaderSettings';
 import type { Ayah, QuranReadingMode } from '@/types/quran';
-import { backIconName, directionStyle, forwardChevronName } from '@/utils/i18n/direction';
-import { isRtlLanguage } from '@/utils/i18n/languages';
+import { backIconName, directionStyle } from '@/utils/i18n/direction';
 import { useI18n } from '@/utils/i18n/useI18n';
+import { findHifzJuzStartAyah, findHifzPageForAyah } from '@/utils/hifz16';
 import { audioManager, DEFAULT_QURAN_RECITER, getQuranPlaybackErrorMessage, type ReciterKey } from '@/utils/quranAudio';
 import {
   getDownloadManifest,
@@ -35,6 +35,7 @@ import {
   Alert,
   BackHandler,
   FlatList,
+  Platform,
   Pressable,
   StyleSheet,
   View,
@@ -68,7 +69,6 @@ type JuzListItem =
 
 const AYAH_FOLLOW_VIEW_POSITION = 0;
 const JUZ_TOP_BAR_HEIGHT = 56;
-const QURAN_AUDIO_PLAYER_RESERVED_HEIGHT = 148;
 const AYAH_FOLLOW_EXTRA_TOP_OFFSET = 8;
 const FOLLOW_EDGE_SLACK = 12;
 const FOLLOW_HARD_SNAP_DELAY = 160;
@@ -102,13 +102,13 @@ export default function JuzReaderScreen() {
   const quranFontFamily = getQuranFontFamily(state.preferences.quranFont);
   const arabicSize = Typography.arabic[state.preferences.arabicFontSize];
   const backIcon = backIconName(language);
-  const nextJuzIcon = forwardChevronName(language);
-  const prevJuzIcon = isRtlLanguage(language) ? 'chevron-right' : 'chevron-left';
+  const isAndroid = Platform.OS === 'android';
 
   const readingMode: QuranReadingMode = state.preferences.quranReadingMode ?? (
     state.preferences.hifz16Line === false ? 'translation' : 'hifz15'
   );
-  // Juz never hosts hifz15 — fall back to translation when preference is hifz.
+  // This screen hosts translation and tafsir. A saved hifz15 preference still
+  // lands here from deep links; the قرآنکریم chip then opens the mushaf.
   const effectiveMode: 'translation' | 'tafsir' =
     readingMode === 'tafsir' ? 'tafsir' : 'translation';
   const isTafsirMode = effectiveMode === 'tafsir';
@@ -153,7 +153,7 @@ export default function JuzReaderScreen() {
   const [currentlyPlaying, setCurrentlyPlaying] = useState<{ surah: number; ayah: number } | null>(null);
   const [showAudioPlayer, setShowAudioPlayer] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [playerHeight, setPlayerHeight] = useState(QURAN_AUDIO_PLAYER_RESERVED_HEIGHT);
+  const [playerHeight, setPlayerHeight] = useState(QURAN_FULL_PLAYER_RESERVED_HEIGHT + insets.bottom);
   const [showDownloadSheet, setShowDownloadSheet] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [downloadReciter, setDownloadReciter] = useState<ReciterKey>(DEFAULT_QURAN_RECITER);
@@ -177,7 +177,7 @@ export default function JuzReaderScreen() {
   const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 50, minimumViewTime: 200 });
 
   const contentPaddingTop = insets.top + JUZ_TOP_BAR_HEIGHT + Spacing.sm;
-  const contentPaddingBottom = showAudioPlayer ? playerHeight : Spacing.xxl;
+  const contentPaddingBottom = showAudioPlayer ? playerHeight : Spacing.xxl + insets.bottom;
   const ayahFollowViewOffset = insets.top + JUZ_TOP_BAR_HEIGHT + AYAH_FOLLOW_EXTRA_TOP_OFFSET;
   const juzDownloadScope = useMemo(() => getJuzDownloadScope(juzNumber), [juzNumber]);
   const juzDownloadKey = useMemo(
@@ -837,6 +837,16 @@ export default function JuzReaderScreen() {
     applyModeRoute({ ...target, mode: 'tafsir' });
   }, [applyModeRoute, isTafsirMode, resolveModeSwitchTarget, setQuranReadingMode]);
 
+  const switchToHifz15 = useCallback(() => {
+    const target = resolveModeSwitchTarget();
+    const juzStart = findHifzJuzStartAyah(juzNumber);
+    const surah = target.surah > 0 ? target.surah : (juzStart?.surah ?? 1);
+    const ayah = target.ayah > 0 ? target.ayah : (juzStart?.ayah ?? 1);
+    const page = findHifzPageForAyah(surah, ayah) ?? juzStart?.page ?? 1;
+    setQuranReadingMode('hifz15');
+    router.push(`/quran/${surah}?ayah=${ayah}&hifzPage=${page}&mode=hifz15`);
+  }, [juzNumber, resolveModeSwitchTarget, router, setQuranReadingMode]);
+
   const openTafsirForAyah = useCallback((targetSurah: number, targetAyah: number) => {
     const ayah = Math.max(1, targetAyah);
     const snapshot = audioManager.getPlaybackSnapshot();
@@ -861,16 +871,6 @@ export default function JuzReaderScreen() {
     },
     [effectiveMode, router],
   );
-
-  const goToPrevJuz = useCallback(() => {
-    if (juzNumber <= 1) return;
-    router.replace(`/quran/juz/${juzNumber - 1}?mode=${effectiveMode}`);
-  }, [effectiveMode, juzNumber, router]);
-
-  const goToNextJuz = useCallback(() => {
-    if (juzNumber >= 30) return;
-    router.replace(`/quran/juz/${juzNumber + 1}?mode=${effectiveMode}`);
-  }, [effectiveMode, juzNumber, router]);
 
   const onViewableItemsChanged = useCallback(
     ({ viewableItems }: { viewableItems: ViewToken<JuzListItem>[] }) => {
@@ -1032,8 +1032,9 @@ export default function JuzReaderScreen() {
   }
 
   const currentSurahArabic = getSurahName(currentVisibleSurahNumber)?.arabic ?? '';
-  const titleText = `${t('quran.juzTitle', { number: n(juzNumber) })} • ${t('quran.search.surahLabel', { number: currentSurahArabic })}`;
-
+  const titleText = currentSurahArabic
+    ? `سورة ${currentSurahArabic}`
+    : t('quran.juzTitle', { number: n(juzNumber) });
   return (
     <View style={[styles.container, { backgroundColor: readerTokens.page }]}>
       <StatusBar style={readerTokens.isDark ? 'light' : 'dark'} />
@@ -1041,11 +1042,12 @@ export default function JuzReaderScreen() {
       <View
         style={[
           styles.topBar,
-          directionStyle(language),
+          isAndroid ? styles.topBarAndroid : styles.topBarIos,
           {
             paddingTop: insets.top,
             height: insets.top + JUZ_TOP_BAR_HEIGHT,
             backgroundColor: readerTokens.page,
+            borderBottomColor: readerTokens.border,
           },
         ]}
       >
@@ -1053,11 +1055,11 @@ export default function JuzReaderScreen() {
           testID="quran-juz-back"
           accessibilityRole="button"
           onPress={handleHeaderBack}
-          hitSlop={8}
-          style={styles.topBarBackButton}
+          hitSlop={isAndroid ? 12 : 8}
+          style={[styles.topBarBackButton, isAndroid && styles.topBarIconButtonAndroid, { backgroundColor: readerTokens.surface }]}
         >
           <View style={styles.iconLtr}>
-            <MaterialIcons name={backIcon} size={24} color={readerTokens.text} />
+            <MaterialIcons name={backIcon} size={22} color={readerTokens.text} />
           </View>
         </Pressable>
 
@@ -1071,29 +1073,23 @@ export default function JuzReaderScreen() {
           {titleText}
         </LocalizedText>
 
-        <View style={styles.topBarNav}>
-          <Pressable
-            testID="quran-download-juz-header"
-            accessibilityLabel={juzDownloaded ? t('quran.downloaded') : t('quran.download.action')}
-            onPress={() => setShowDownloadSheet(true)}
-            hitSlop={8}
-            style={[styles.topBarDownloadButton, { backgroundColor: readerTokens.surface }]}
-          >
-            <MaterialIcons
-              name={juzDownloaded ? 'check-circle' : 'download'}
-              size={20}
-              color={readerTokens.accent}
-            />
-          </Pressable>
-
+        <View style={[styles.topBarSide, isAndroid && styles.topBarSideAndroid]}>
           <View
             style={[
               styles.modeSwitch,
+              isAndroid && styles.modeSwitchAndroid,
               directionStyle(language),
               { borderColor: readerTokens.border, backgroundColor: readerTokens.surface },
             ]}
           >
             {([
+              {
+                id: 'hifz15' as const,
+                testID: 'quran-juz-hifz16',
+                label: t('quran.reading.hifz16.chip'),
+                selected: false,
+                onPress: switchToHifz15,
+              },
               {
                 id: 'translation' as const,
                 testID: 'quran-juz-translation',
@@ -1115,9 +1111,10 @@ export default function JuzReaderScreen() {
                 accessibilityLabel={segment.label}
                 accessibilityState={{ selected: segment.selected }}
                 onPress={segment.onPress}
-                hitSlop={4}
+                hitSlop={isAndroid ? 6 : 4}
                 style={[
                   styles.modeSegment,
+                  isAndroid && styles.modeSegmentAndroid,
                   segment.selected && [
                     styles.modeSegmentActive,
                     {
@@ -1130,6 +1127,7 @@ export default function JuzReaderScreen() {
                 <LocalizedText
                   style={[
                     styles.modeSegmentText,
+                    isAndroid && styles.modeSegmentTextAndroid,
                     { color: segment.selected ? readerTokens.accent : readerTokens.textSecondary },
                     segment.selected && styles.modeSegmentTextActive,
                   ]}
@@ -1143,43 +1141,28 @@ export default function JuzReaderScreen() {
             ))}
           </View>
 
-          <Pressable testID="quran-juz-settings" onPress={() => setSettingsOpen(true)} hitSlop={8}>
-            <MaterialIcons name="tune" size={22} color={readerTokens.accent} />
+          <Pressable
+            testID="quran-download-juz-header"
+            accessibilityLabel={juzDownloaded ? t('quran.downloaded') : t('quran.download.action')}
+            onPress={() => setShowDownloadSheet(true)}
+            hitSlop={isAndroid ? 12 : 8}
+            style={[styles.topBarDownloadButton, isAndroid && styles.topBarIconButtonAndroid, { backgroundColor: readerTokens.surface }]}
+          >
+            <MaterialIcons
+              name={juzDownloaded ? 'check-circle' : 'download'}
+              size={20}
+              color={readerTokens.accent}
+            />
           </Pressable>
 
-          <View
-            style={[
-              styles.juzNavigationGroup,
-              { backgroundColor: readerTokens.surface, borderColor: readerTokens.border },
-            ]}
+          <Pressable
+            testID="quran-juz-settings"
+            onPress={() => setSettingsOpen(true)}
+            hitSlop={isAndroid ? 12 : 8}
+            style={[styles.topBarDownloadButton, isAndroid && styles.topBarIconButtonAndroid, { backgroundColor: readerTokens.surface }]}
           >
-            <Pressable
-              testID="quran-juz-previous"
-              accessibilityRole="button"
-              accessibilityLabel={t('quran.juz.previous')}
-              disabled={juzNumber <= 1}
-              onPress={goToPrevJuz}
-              hitSlop={4}
-              style={[styles.juzNavigationButton, juzNumber <= 1 && styles.juzNavigationDisabled]}
-            >
-              <View style={styles.iconLtr}>
-                <MaterialIcons name={prevJuzIcon} size={22} color={readerTokens.text} />
-              </View>
-            </Pressable>
-            <Pressable
-              testID="quran-juz-next"
-              accessibilityRole="button"
-              accessibilityLabel={t('quran.juz.next')}
-              disabled={juzNumber >= 30}
-              onPress={goToNextJuz}
-              hitSlop={4}
-              style={[styles.juzNavigationButton, juzNumber >= 30 && styles.juzNavigationDisabled]}
-            >
-              <View style={styles.iconLtr}>
-                <MaterialIcons name={nextJuzIcon} size={22} color={readerTokens.text} />
-              </View>
-            </Pressable>
-          </View>
+            <MaterialIcons name="tune" size={20} color={readerTokens.accent} />
+          </Pressable>
         </View>
       </View>
 
@@ -1314,13 +1297,24 @@ const styles = StyleSheet.create({
     right: 0,
     top: 0,
     zIndex: 80,
-    elevation: 80,
+    // Always RTL for this chrome: exit on the right, then title, then actions.
+    direction: 'rtl',
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: Spacing.md,
+    paddingHorizontal: Spacing.sm,
+    gap: 8,
+  },
+  topBarIos: {
+    elevation: 80,
     borderBottomLeftRadius: 28,
     borderBottomRightRadius: 28,
+    paddingHorizontal: Spacing.md,
+  },
+  topBarAndroid: {
+    elevation: 3,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
   },
   topBarBackButton: {
     width: 36,
@@ -1328,6 +1322,12 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
+  },
+  topBarIconButtonAndroid: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
   },
   iconLtr: {
     direction: 'ltr',
@@ -1335,38 +1335,54 @@ const styles = StyleSheet.create({
   topBarTitle: {
     flex: 1,
     flexShrink: 1,
-    minWidth: 72,
-    marginHorizontal: Spacing.xs,
-    fontSize: 17,
+    minWidth: 0,
+    fontSize: 16,
     textAlign: 'center',
     writingDirection: 'rtl',
   },
-  topBarNav: {
+  topBarSide: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    flexShrink: 0,
+    gap: 6,
+  },
+  topBarSideAndroid: {
+    gap: 4,
   },
   topBarDownloadButton: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
   modeSwitch: {
     flexDirection: 'row',
     alignItems: 'center',
+    height: 36,
     borderRadius: 12,
     borderWidth: StyleSheet.hairlineWidth,
-    padding: 2,
+    paddingHorizontal: 2,
+    gap: 2,
+  },
+  modeSwitchAndroid: {
+    height: 40,
+    borderRadius: 14,
+    paddingHorizontal: 3,
     gap: 2,
   },
   modeSegment: {
-    minHeight: 30,
+    height: 32,
     paddingHorizontal: 8,
     borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  modeSegmentAndroid: {
+    height: 34,
+    paddingHorizontal: 9,
+    borderRadius: 11,
   },
   modeSegmentActive: {
     borderWidth: 1.5,
@@ -1375,24 +1391,11 @@ const styles = StyleSheet.create({
     fontFamily: 'Vazirmatn-Bold',
     fontSize: 12,
   },
+  modeSegmentTextAndroid: {
+    fontSize: 12,
+  },
   modeSegmentTextActive: {
     fontWeight: '700',
-  },
-  juzNavigationGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 18,
-    overflow: 'hidden',
-  },
-  juzNavigationButton: {
-    width: 36,
-    height: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  juzNavigationDisabled: {
-    opacity: 0.35,
   },
   listContent: {
     paddingBottom: Spacing.xxl,

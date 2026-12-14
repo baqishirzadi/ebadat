@@ -36,6 +36,7 @@ export const quranMessages = {
   'quran.audio.nextAyah': { dari: 'آیه بعد', pashto: 'راتلونکی آیت', english: 'Next ayah', turkish: 'Sonraki ayet', arabic: 'الآية التالية' },
   'quran.audio.ayahOf': { dari: 'آیه {ayah} از {total}', pashto: 'آیت {ayah} له {total} څخه', english: 'Ayah {ayah} of {total}', turkish: 'Ayet {ayah} / {total}', arabic: 'آية {ayah} من {total}' },
   'quran.audio.selectReciter': { dari: 'انتخاب قاری', pashto: 'قاري غوره کړئ', english: 'Choose reciter', turkish: 'Karî seç', arabic: 'اختيار القارئ' },
+  'quran.audio.changeReciter': { dari: 'تغییر قاری', pashto: 'قاري بدل کړئ', english: 'Change reciter', turkish: 'Karîyi değiştir', arabic: 'تغيير القارئ' },
   'quran.audio.selectReciterHint': {
     dari: 'برای تغییر قاری، یکی از گزینه‌ها را انتخاب کنید',
     pashto: 'د قاري بدلولو لپاره یو غوره کړئ',

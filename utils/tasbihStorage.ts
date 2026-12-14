@@ -1,70 +1,103 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import {
-  DEFAULT_TASBIH_LENGTH,
-  DEFAULT_TASBIH_SET_ID,
-  isTasbihLength,
-  isTasbihSetId,
-  isTasbihStoneId,
-  type TasbihLength,
-  type TasbihSetId,
-} from '@/data/tasbih';
+  DEFAULT_DHIKR_SESSION_ID,
+  DEFAULT_FREE_PHRASE_ID,
+  DEFAULT_FREE_TARGET,
+  isDhikrSessionId,
+  isFreePhraseId,
+  isFreeTarget,
+  stepsForSession,
+  type DhikrSessionId,
+  type FreeTarget,
+} from '@/data/dhikrSessions';
 
-const STORAGE_KEY = '@ebadat/tasbih_prefs_v2';
-const LEGACY_KEY = '@ebadat/tasbih_prefs_v1';
+const STORAGE_KEY = '@ebadat/dhikr_prefs_v3';
+const LEGACY_KEYS = ['@ebadat/tasbih_prefs_v2', '@ebadat/tasbih_prefs_v1'] as const;
 
-export interface TasbihPrefs {
-  setId: TasbihSetId;
-  length: TasbihLength;
+export interface DhikrPrefs {
+  sessionId: DhikrSessionId;
+  stepIndex: number;
   count: number;
+  sessionTotal: number;
+  freePhraseId: string;
+  freeTarget: FreeTarget;
+  completed: boolean;
 }
 
-const DEFAULT_PREFS: TasbihPrefs = {
-  setId: DEFAULT_TASBIH_SET_ID,
-  length: DEFAULT_TASBIH_LENGTH,
+const DEFAULT_PREFS: DhikrPrefs = {
+  sessionId: DEFAULT_DHIKR_SESSION_ID,
+  stepIndex: 0,
   count: 0,
+  sessionTotal: 0,
+  freePhraseId: DEFAULT_FREE_PHRASE_ID,
+  freeTarget: DEFAULT_FREE_TARGET,
+  completed: false,
 };
 
-function sanitize(raw: unknown): TasbihPrefs {
+function clampInt(value: unknown, max: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return 0;
+  return Math.min(max, Math.floor(value));
+}
+
+function sanitize(raw: unknown): DhikrPrefs {
   if (!raw || typeof raw !== 'object') return { ...DEFAULT_PREFS };
   const record = raw as Record<string, unknown>;
 
-  let setId: TasbihSetId = DEFAULT_TASBIH_SET_ID;
-  if (isTasbihSetId(record.setId)) {
-    setId = record.setId;
-  } else if (isTasbihStoneId(record.stoneId)) {
-    setId = record.stoneId;
-  }
+  const sessionId = isDhikrSessionId(record.sessionId)
+    ? record.sessionId
+    : DEFAULT_DHIKR_SESSION_ID;
+  const freePhraseId = isFreePhraseId(record.freePhraseId)
+    ? record.freePhraseId
+    : DEFAULT_FREE_PHRASE_ID;
+  const freeTarget = isFreeTarget(record.freeTarget)
+    ? record.freeTarget
+    : DEFAULT_FREE_TARGET;
 
-  const length = isTasbihLength(record.length) ? record.length : DEFAULT_TASBIH_LENGTH;
-  const count =
-    typeof record.count === 'number' && Number.isFinite(record.count) && record.count >= 0
-      ? Math.floor(record.count)
-      : 0;
-  return { setId, length, count: count % (length * 1000 + 1) };
+  const steps = stepsForSession(sessionId, freePhraseId, freeTarget);
+  const stepIndex = Math.min(
+    Math.max(0, steps.length - 1),
+    clampInt(record.stepIndex, steps.length),
+  );
+  const target = steps[stepIndex]?.target ?? 1;
+  const count = Math.min(clampInt(record.count, target), target);
+  const completed = record.completed === true && count >= target;
+  const sessionTotal = clampInt(record.sessionTotal, 100_000);
+
+  return {
+    sessionId,
+    stepIndex: completed ? Math.max(0, steps.length - 1) : stepIndex,
+    count: completed ? target : count,
+    sessionTotal,
+    freePhraseId,
+    freeTarget,
+    completed,
+  };
 }
 
-export async function loadTasbihPrefs(): Promise<TasbihPrefs> {
+export async function loadTasbihPrefs(): Promise<DhikrPrefs> {
   try {
     const raw = await AsyncStorage.getItem(STORAGE_KEY);
     if (raw) return sanitize(JSON.parse(raw));
-
-    const legacy = await AsyncStorage.getItem(LEGACY_KEY);
-    if (legacy) {
-      const migrated = sanitize(JSON.parse(legacy));
-      await saveTasbihPrefs(migrated);
-      return migrated;
-    }
     return { ...DEFAULT_PREFS };
   } catch {
     return { ...DEFAULT_PREFS };
   }
 }
 
-export async function saveTasbihPrefs(prefs: TasbihPrefs): Promise<void> {
+export async function saveTasbihPrefs(prefs: DhikrPrefs): Promise<void> {
   try {
     await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(sanitize(prefs)));
   } catch {
     // Non-fatal — counting still works for the session.
+  }
+}
+
+/** Drop unused bead-era keys once, best-effort. */
+export async function clearLegacyTasbihPrefs(): Promise<void> {
+  try {
+    await AsyncStorage.multiRemove([...LEGACY_KEYS]);
+  } catch {
+    // ignore
   }
 }

@@ -16,10 +16,10 @@ import { useDua } from '@/context/DuaContext';
 import { Typography, Spacing, BorderRadius } from '@/constants/theme';
 import adhkarData from '@/data/adhkar.json';
 import {
-  DEFAULT_TASBIH_SET_ID,
-  getTasbihSet,
-  type TasbihSetId,
-} from '@/data/tasbih';
+  DEFAULT_DHIKR_SESSION_ID,
+  getDhikrSession,
+  type DhikrSessionId,
+} from '@/data/dhikrSessions';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { RtlText } from '@/components/ui/RtlText';
 import { forwardChevronName } from '@/utils/i18n/direction';
@@ -43,13 +43,13 @@ export default function AdhkarScreen() {
   const router = useRouter();
   const categories = adhkarData.categories as AdhkarCategory[];
   const chevron = forwardChevronName(language);
-  const [tasbihSetId, setTasbihSetId] = useState<TasbihSetId>(DEFAULT_TASBIH_SET_ID);
+  const [dhikrSessionId, setDhikrSessionId] = useState<DhikrSessionId>(DEFAULT_DHIKR_SESSION_ID);
 
   useFocusEffect(
     useCallback(() => {
       let active = true;
       void loadTasbihPrefs().then((prefs) => {
-        if (active) setTasbihSetId(prefs.setId);
+        if (active) setDhikrSessionId(prefs.sessionId);
       });
       return () => {
         active = false;
@@ -57,7 +57,7 @@ export default function AdhkarScreen() {
     }, []),
   );
 
-  const tasbihSet = getTasbihSet(tasbihSetId);
+  const dhikrSession = getDhikrSession(dhikrSessionId);
 
   const handleCategoryPress = (categoryId: string) => {
     router.push(`/adhkar/${categoryId}`);
@@ -169,7 +169,7 @@ export default function AdhkarScreen() {
               {t('adhkar.counter')}
             </RtlText>
             <RtlText align="center" style={[styles.counterSubtitle, { color: theme.textSecondary, fontFamily }]}>
-              {t(tasbihSet.nameKey)}
+              {t(dhikrSession.nameKey)}
             </RtlText>
           </View>
           <View style={styles.counterSideSlot}>

@@ -251,7 +251,7 @@ const styles = StyleSheet.create({
     alignItems: 'stretch',
     borderWidth: 1,
     borderRadius: BorderRadius.xl,
-    paddingVertical: Spacing.md,
+    paddingVertical: Spacing.sm,
     paddingHorizontal: Spacing.xs,
   },
   shadow: {

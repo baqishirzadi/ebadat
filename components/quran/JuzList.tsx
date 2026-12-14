@@ -196,7 +196,7 @@ const styles = StyleSheet.create({
     width: '100%',
     fontSize: Typography.ui.title,
     fontWeight: '600',
-    fontFamily: getUthmaniFont(),
+    fontFamily: 'Vazirmatn-Bold',
     textAlign: 'center',
     writingDirection: 'rtl',
   },
