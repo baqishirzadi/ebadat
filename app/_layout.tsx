@@ -261,13 +261,9 @@ function RootLayoutNav() {
     }
 
     if (type === 'ahadith_daily') {
-      const dateKey = (data as Record<string, unknown>).dateKey;
       router.push({
         pathname: '/(tabs)/ahadith',
-        params: {
-          section: 'daily',
-          ...(dateKey ? { dateKey: String(dateKey) } : {}),
-        },
+        params: { section: 'daily' },
       } as any);
       return;
     }

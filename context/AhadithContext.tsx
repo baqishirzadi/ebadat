@@ -18,13 +18,7 @@ import {
 } from '@/utils/ahadith/notifications';
 import { getCachedRemoteHadiths, syncPublishedHadiths } from '@/utils/ahadithRemoteService';
 import { useStartupPhase } from '@/context/StartupPhaseContext';
-import { addDaysToKabulDate, getKabulDateKey, getKabulNoon } from '@/utils/afghanistanCalendar';
-import {
-  registerHadithScheduleCallback,
-  unregisterHadithScheduleCallback,
-} from '@/utils/hadithScheduleCoordinator';
-import { syncNotificationCoverageFromStorage } from '@/utils/notificationCoverage';
-import { addDaysToDateKey } from '@/utils/prayerTimezone';
+import { addDaysToKabulDate, getKabulNoon } from '@/utils/afghanistanCalendar';
 
 const STORAGE_KEYS = {
   bookmarks: '@ebadat/ahadith_bookmarks',
@@ -57,7 +51,6 @@ interface AhadithContextValue {
   goToNextDay: () => void;
   goToPreviousDay: () => void;
   goToToday: () => void;
-  showDailyHadithForDateKey: (dateKey: string) => void;
   refreshDaily: () => Promise<void>;
   setSelectedTopic: (topic: string | null) => void;
   setSearchQuery: (query: string) => void;
@@ -245,48 +238,22 @@ export function AhadithProvider({ children }: { children: React.ReactNode }) {
     void AsyncStorage.setItem(STORAGE_KEYS.bookmarks, JSON.stringify(bookmarks));
   }, [bookmarks, isLoading]);
 
-  const rescheduleHadithNotifications = useCallback(async () => {
-    await scheduleAhadithNotifications(
-      hadiths,
-      notificationPrefs,
-      appState.preferences.appLanguage,
-    );
-    void syncNotificationCoverageFromStorage();
-  }, [hadiths, notificationPrefs, appState.preferences.appLanguage]);
-
   useEffect(() => {
     if (isLoading || !isAdhanSettled) return;
     void AsyncStorage.setItem(STORAGE_KEYS.notifications, JSON.stringify(notificationPrefs));
     const timer = setTimeout(() => {
-      void rescheduleHadithNotifications().catch((error) => {
+      void scheduleAhadithNotifications(
+        hadiths,
+        notificationPrefs,
+        appState.preferences.appLanguage,
+      ).catch((error) => {
         if (__DEV__) {
           console.warn('[Ahadith] Failed to schedule notifications', error);
         }
       });
-    }, 4_000);
+    }, 19_000);
     return () => clearTimeout(timer);
-  }, [notificationPrefs, hadiths, isAdhanSettled, isLoading, appState.preferences.appLanguage, rescheduleHadithNotifications]);
-
-  useEffect(() => {
-    registerHadithScheduleCallback(async () => {
-      await rescheduleHadithNotifications();
-    });
-    return () => {
-      unregisterHadithScheduleCallback();
-    };
-  }, [rescheduleHadithNotifications]);
-
-  useEffect(() => {
-    const subscription = AppState.addEventListener('change', (nextState) => {
-      if (nextState !== 'active' || isLoading || !isAdhanSettled) return;
-      void rescheduleHadithNotifications().catch((error) => {
-        if (__DEV__) {
-          console.warn('[Ahadith] Failed to refresh notifications on resume', error);
-        }
-      });
-    });
-    return () => subscription.remove();
-  }, [isAdhanSettled, isLoading, rescheduleHadithNotifications]);
+  }, [notificationPrefs, hadiths, isAdhanSettled, isLoading, appState.preferences.appLanguage]);
 
   const topicHadiths = useMemo(() => {
     if (!selectedTopic) return [];
@@ -308,25 +275,6 @@ export function AhadithProvider({ children }: { children: React.ReactNode }) {
 
   const goToToday = useCallback(() => {
     setDayOffset(0);
-  }, []);
-
-  const showDailyHadithForDateKey = useCallback((dateKey: string) => {
-    const todayKey = getKabulDateKey(getKabulNoon());
-    let offset = 0;
-    let cursor = todayKey;
-    if (dateKey < todayKey) {
-      while (cursor > dateKey && offset > -400) {
-        offset -= 1;
-        cursor = addDaysToDateKey(todayKey, offset);
-      }
-    } else if (dateKey > todayKey) {
-      while (cursor < dateKey && offset < 400) {
-        offset += 1;
-        cursor = addDaysToDateKey(todayKey, offset);
-      }
-    }
-    setSection('daily');
-    setDayOffset(cursor === dateKey ? offset : 0);
   }, []);
 
   const refreshDaily = useCallback(async () => {
@@ -403,7 +351,6 @@ export function AhadithProvider({ children }: { children: React.ReactNode }) {
       goToNextDay,
       goToPreviousDay,
       goToToday,
-      showDailyHadithForDateKey,
       refreshDaily,
       setSelectedTopic,
       setSearchQuery,
@@ -431,7 +378,6 @@ export function AhadithProvider({ children }: { children: React.ReactNode }) {
       goToNextDay,
       goToPreviousDay,
       goToToday,
-      showDailyHadithForDateKey,
       refreshDaily,
       toggleBookmark,
       isBookmarked,

@@ -21,8 +21,6 @@ import {
   getAdhanSoundFilename,
   getIosAzanRollingDays,
 } from '@/utils/notificationBudget';
-import { enforceIosNotificationBudget } from '@/utils/iosNotificationBudget';
-import { syncNotificationCoverageFromStorage } from '@/utils/notificationCoverage';
 import {
   ANDROID_ADHAN_ROLLING_DAYS,
   buildAdhanScheduleFingerprint,
@@ -759,10 +757,9 @@ export function PrayerProvider({ children }: { children: ReactNode }) {
           const isDuaReply = type === 'dua_reply' || type === 'dua_response';
           // Foreground adhan: expo-av plays full audio; suppress system sound to avoid double playback.
           // Dua replies (and other remote pushes) must chime so the user notices like prayer alerts.
-          const isHadithType = type === 'ahadith_daily' || type === 'hadith_published';
           const shouldPlaySound = isAdhanType
             ? false
-            : isDuaReply || isHadithType
+            : isDuaReply
               ? true
               : playSound === true;
 
@@ -1728,8 +1725,6 @@ async function configureAndroidNotificationChannels(
             } catch (error) {
               console.warn('Failed to reschedule on iOS activation health check:', error);
             }
-          } else {
-            void syncNotificationCoverageFromStorage();
           }
         } catch (error) {
           console.warn('iOS activation health check failed:', error);
@@ -2815,7 +2810,6 @@ async function configureAndroidNotificationChannels(
     };
 
     if (Platform.OS === 'ios' && !useNativeExactAdhan) {
-      await enforceIosNotificationBudget(NotificationsModule);
       const timezoneSnapshot = getDeviceTimezoneSnapshot();
       await saveIOSScheduleSyncMetadata({
         syncedAtMs: Date.now(),
@@ -2826,8 +2820,6 @@ async function configureAndroidNotificationChannels(
         pendingAdhanCount: scheduledAdhanCount,
       });
     }
-
-    void syncNotificationCoverageFromStorage();
 
     dispatch({ type: 'SET_ERROR', payload: null });
     lastSuccessfulScheduleAtRef.current = Date.now();

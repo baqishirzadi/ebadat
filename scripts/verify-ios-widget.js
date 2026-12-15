@@ -251,9 +251,7 @@ assert(sharedSource.includes('WidgetPrayerCalculator.daySnapshot'), 'WidgetShare
 assert(sharedSource.includes('for offset in 0...14'), 'Widget timeline horizon is not bounded');
 assert(sharedSource.includes('resolveNextPrayerStrip') && sharedSource.includes('insertCountdownTicks'), 'iOS widget is missing next-prayer strip data or 15-minute ticks');
 assert(widgetViewSource.includes('sunrise.fill') && widgetViewSource.includes('NextPrayerStripView'), 'iOS home widget is missing sun mark or next-prayer strip');
-assert(widgetViewSource.includes('Equal side widths keep the sunrise icon and label on the widget centerline.'), 'iOS home widget sunrise cluster is not pinned to the widget centerline');
 assert(calculatorSource.includes('islamicUmmAlQura') && calculatorSource.includes('Calendar(identifier: .persian)'), 'native calendar conversion is incomplete');
-assert(calculatorSource.includes('startDateKey: "2026-11-12"') && calculatorSource.includes('endDateKey: nil'), 'iOS widget is missing the open-ended November Afghan Hijri correction');
 assert(!calculatorSource.includes(' +۳'), 'iOS fallback widget must not expose offset metadata in prayer labels');
 
 const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ebadat-widget-'));
@@ -292,16 +290,13 @@ let june27Day = WidgetPrayerCalculator.daySnapshot(snapshot: snapshot, date: for
 let september13Day = WidgetPrayerCalculator.daySnapshot(snapshot: snapshot, date: formatter.date(from: "2026-09-13T07:30:00Z")!)
 let february17Day = WidgetPrayerCalculator.daySnapshot(snapshot: snapshot, date: formatter.date(from: "2026-02-17T07:30:00Z")!)
 let april18Day = WidgetPrayerCalculator.daySnapshot(snapshot: snapshot, date: formatter.date(from: "2026-04-18T07:30:00Z")!)
-let november12Day = WidgetPrayerCalculator.daySnapshot(snapshot: snapshot, date: formatter.date(from: "2026-11-12T07:30:00Z")!)
-let november26Day = WidgetPrayerCalculator.daySnapshot(snapshot: snapshot, date: formatter.date(from: "2026-11-26T07:30:00Z")!)
-let december14Day = WidgetPrayerCalculator.daySnapshot(snapshot: snapshot, date: formatter.date(from: "2026-12-14T07:30:00Z")!)
 let monthLabels = (1...12).map { month -> String in
   var calendar = Calendar(identifier: .gregorian)
   calendar.timeZone = TimeZone(identifier: "Asia/Kabul")!
   let monthDate = calendar.date(from: DateComponents(year: 2026, month: month, day: 15, hour: 12))!
   return WidgetPrayerCalculator.daySnapshot(snapshot: snapshot, date: monthDate).gregorianDisplay
 }
-let output = ["dateKey": day.dateKey, "gregorianDisplay": day.gregorianDisplay, "shamsiDisplayPashto": day.shamsiDisplayPashto ?? "", "hijriDisplay": day.hijriDisplay, "migratedHijriDisplay": migrated.hijriDisplay, "migratedGregorianDisplay": migrated.gregorianDisplay, "migratedPashtoFont": rawSnapshot.pashtoFont ?? "", "septemberHijriDisplay": septemberDay.hijriDisplay, "septemberGregorianDisplay": septemberDay.gregorianDisplay, "verifiedHijriDisplay": verifiedDay.hijriDisplay, "june27HijriDisplay": june27Day.hijriDisplay, "september13HijriDisplay": september13Day.hijriDisplay, "february17HijriDisplay": february17Day.hijriDisplay, "april18HijriDisplay": april18Day.hijriDisplay, "november12HijriDisplay": november12Day.hijriDisplay, "november26HijriDisplay": november26Day.hijriDisplay, "december14HijriDisplay": december14Day.hijriDisplay, "monthLabels": monthLabels, "dhuhr": day.prayers.first(where: { $0.key == "dhuhr" })!.atMs, "maghrib": day.prayers.first(where: { $0.key == "maghrib" })!.atMs, "rawMaghrib": calculated.rawMaghrib.timeIntervalSince1970 * 1000, "zeroOffsetMaghrib": rawDay.prayers.first(where: { $0.key == "maghrib" })!.atMs, "migratedMaghrib": migrated.prayers.first(where: { $0.key == "maghrib" })!.atMs, "strippedLegacyHadith": strippedLegacyHadith, "maghribLabel": day.prayers.first(where: { $0.key == "maghrib" })!.labelDari] as [String: Any]
+let output = ["dateKey": day.dateKey, "gregorianDisplay": day.gregorianDisplay, "shamsiDisplayPashto": day.shamsiDisplayPashto ?? "", "hijriDisplay": day.hijriDisplay, "migratedHijriDisplay": migrated.hijriDisplay, "migratedGregorianDisplay": migrated.gregorianDisplay, "migratedPashtoFont": rawSnapshot.pashtoFont ?? "", "septemberHijriDisplay": septemberDay.hijriDisplay, "septemberGregorianDisplay": septemberDay.gregorianDisplay, "verifiedHijriDisplay": verifiedDay.hijriDisplay, "june27HijriDisplay": june27Day.hijriDisplay, "september13HijriDisplay": september13Day.hijriDisplay, "february17HijriDisplay": february17Day.hijriDisplay, "april18HijriDisplay": april18Day.hijriDisplay, "monthLabels": monthLabels, "dhuhr": day.prayers.first(where: { $0.key == "dhuhr" })!.atMs, "maghrib": day.prayers.first(where: { $0.key == "maghrib" })!.atMs, "rawMaghrib": calculated.rawMaghrib.timeIntervalSince1970 * 1000, "zeroOffsetMaghrib": rawDay.prayers.first(where: { $0.key == "maghrib" })!.atMs, "migratedMaghrib": migrated.prayers.first(where: { $0.key == "maghrib" })!.atMs, "strippedLegacyHadith": strippedLegacyHadith, "maghribLabel": day.prayers.first(where: { $0.key == "maghrib" })!.labelDari] as [String: Any]
 print(String(data: try! JSONSerialization.data(withJSONObject: output), encoding: .utf8)!)
 `);
 try {
@@ -320,9 +315,6 @@ try {
   assert(output.september13HijriDisplay === '۳۰ ربیع‌الاول ۱۴۴۸', `iOS widget returned an unexpected Hijri boundary date: ${output.september13HijriDisplay}`);
   assert(output.february17HijriDisplay === '۲۹ شعبان ۱۴۴۷', `iOS widget has a discontinuity before Ramadan: ${output.february17HijriDisplay}`);
   assert(output.april18HijriDisplay === '۱ ذوالقعده ۱۴۴۷', `iOS widget has a discontinuity after Shawwal: ${output.april18HijriDisplay}`);
-  assert(output.november12HijriDisplay === '۱ جمادی‌الثانی ۱۴۴۸', `iOS widget did not start the November Afghan Hijri correction: ${output.november12HijriDisplay}`);
-  assert(output.november26HijriDisplay === '۱۵ جمادی‌الثانی ۱۴۴۸', `iOS widget did not honor the confirmed 15 Jumada al-Thani date: ${output.november26HijriDisplay}`);
-  assert(output.december14HijriDisplay === '۴ رجب ۱۴۴۸', `iOS widget returned ${output.december14HijriDisplay} for 14 December 2026`);
   assert(JSON.stringify(output.monthLabels) === JSON.stringify(['15 JAN 2026', '15 FEB 2026', '15 MAR 2026', '15 APR 2026', '15 MAY 2026', '15 JUN 2026', '15 JUL 2026', '15 AUG 2026', '15 SEP 2026', '15 OCT 2026', '15 NOV 2026', '15 DEC 2026']), 'iOS widget month-code coverage is incomplete');
   assert(output.strippedLegacyHadith, 'iOS widget snapshot did not discard legacy Hadith fields');
   assert(output.migratedPashtoFont === 'vazirmatn', 'iOS widget decoder did not migrate a stale Pashto font');

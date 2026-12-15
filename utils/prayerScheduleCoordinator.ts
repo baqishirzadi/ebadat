@@ -25,14 +25,6 @@ export async function triggerPrayerScheduleFromBackground(reason: string): Promi
   return false;
 }
 
-export async function waitForPrayerScheduleCallback(timeoutMs = 8000): Promise<boolean> {
-  const started = Date.now();
-  while (!scheduleCallback && Date.now() - started < timeoutMs) {
-    await new Promise((resolve) => setTimeout(resolve, 200));
-  }
-  return Boolean(scheduleCallback);
-}
-
 export async function runPendingBackgroundPrayerSchedule(
   schedule: (reason: string) => Promise<void>,
 ): Promise<void> {

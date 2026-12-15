@@ -30,14 +30,8 @@ enum WidgetPrayerCalculator {
 
   private struct AfghanHijriCorrectionRange {
     let startDateKey: String
-    let endDateKey: String?
+    let endDateKey: String
     let shiftDays: Int
-
-    func contains(_ dateKey: String) -> Bool {
-      if dateKey < startDateKey { return false }
-      guard let endDateKey else { return true }
-      return dateKey <= endDateKey
-    }
   }
 
   private static let maghribOffsetMinutes = 5
@@ -63,10 +57,6 @@ enum WidgetPrayerCalculator {
     AfghanHijriCorrectionRange(startDateKey: "2026-01-20", endDateKey: "2026-02-17", shiftDays: 2),
     AfghanHijriCorrectionRange(startDateKey: "2026-04-18", endDateKey: "2026-05-17", shiftDays: 2),
     AfghanHijriCorrectionRange(startDateKey: "2026-06-27", endDateKey: "2026-09-12", shiftDays: 1),
-    // User-confirmed Afghan calendar anchor: 2026-11-26 is 15 Jumada al-Thani
-    // 1448. Start the one-day adjustment at the local month opening so the
-    // fallback dates remain continuous before and after the anchor.
-    AfghanHijriCorrectionRange(startDateKey: "2026-11-12", endDateKey: nil, shiftDays: 1),
   ]
 
   static func calculate(snapshot: WidgetSnapshot, date: Date) -> WidgetPrayerTimes {
@@ -284,7 +274,7 @@ enum WidgetPrayerCalculator {
       parts = HijriDateParts(year: 1448, month: 3, day: 30)
     } else {
       let correction = afghanHijriCorrectionRanges.first(where: {
-        $0.contains(kabulDateKey)
+        kabulDateKey >= $0.startDateKey && kabulDateKey <= $0.endDateKey
       })?.shiftDays ?? 0
       let shifted = calendar.date(byAdding: .day, value: -2 + correction, to: adjustedDate) ?? adjustedDate
       let components = calendar.dateComponents([.year, .month, .day], from: shifted)

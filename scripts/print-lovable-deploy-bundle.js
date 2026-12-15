@@ -15,8 +15,6 @@ const functions = [
   'dua-client',
   'dua-admin',
   'dua-requests',
-  'notification-coverage',
-  'notification-dispatch',
 ];
 
 const lines = [];
@@ -24,9 +22,6 @@ lines.push('Deploy these EbadatApp Edge Functions to Lovable Cloud (Build mode).
 lines.push('Do NOT deploy dua-autonomous.');
 lines.push('Set secrets: ADMIN_PIN=0852, ARTICLE_ADMIN_PIN=0852, HADITH_ADMIN_PIN=0852, SUPPORT_ADMIN_PIN=0852, BROADCAST_ADMIN_PIN=0852');
 lines.push('Also ensure SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY are available to functions.');
-lines.push('Apply supabase/migrations/035_notification_coverage.sql before enabling notification-dispatch.');
-lines.push('Schedule notification-dispatch every minute so Adhan/Hadith continue after the local iOS window.');
-lines.push('Optional secret: NOTIFICATION_DISPATCH_SECRET, then send Authorization: Bearer <secret> from cron.');
 lines.push('');
 
 for (const name of functions) {

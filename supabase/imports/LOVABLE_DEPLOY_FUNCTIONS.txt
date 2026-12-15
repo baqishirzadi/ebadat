@@ -2,14 +2,11 @@ Deploy these EbadatApp Edge Functions to Lovable Cloud (Build mode).
 Do NOT deploy dua-autonomous.
 Set secrets: ADMIN_PIN=0852, ARTICLE_ADMIN_PIN=0852, HADITH_ADMIN_PIN=0852, SUPPORT_ADMIN_PIN=0852, BROADCAST_ADMIN_PIN=0852
 Also ensure SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY are available to functions.
-Apply supabase/migrations/035_notification_coverage.sql before enabling notification-dispatch.
-Schedule notification-dispatch every minute so Adhan/Hadith continue after the local iOS window.
-Optional secret: NOTIFICATION_DISPATCH_SECRET, then send Authorization: Bearer <secret> from cron.
 
 ========================================================================
 FUNCTION: article-admin
 PATH: supabase/functions/article-admin/index.ts
-BYTES: 15900
+BYTES: 15547
 Paste the file contents from the repo path above into Lovable Build.
 
 ========================================================================
@@ -27,13 +24,13 @@ Paste the file contents from the repo path above into Lovable Build.
 ========================================================================
 FUNCTION: support-admin
 PATH: supabase/functions/support-admin/index.ts
-BYTES: 3796
+BYTES: 3720
 Paste the file contents from the repo path above into Lovable Build.
 
 ========================================================================
 FUNCTION: broadcast-admin
 PATH: supabase/functions/broadcast-admin/index.ts
-BYTES: 4456
+BYTES: 4460
 Paste the file contents from the repo path above into Lovable Build.
 
 ========================================================================
@@ -45,24 +42,12 @@ Paste the file contents from the repo path above into Lovable Build.
 ========================================================================
 FUNCTION: dua-admin
 PATH: supabase/functions/dua-admin/index.ts
-BYTES: 7474
+BYTES: 7357
 Paste the file contents from the repo path above into Lovable Build.
 
 ========================================================================
 FUNCTION: dua-requests
 PATH: supabase/functions/dua-requests/index.ts
-BYTES: 6424
-Paste the file contents from the repo path above into Lovable Build.
-
-========================================================================
-FUNCTION: notification-coverage
-PATH: supabase/functions/notification-coverage/index.ts
-BYTES: 4271
-Paste the file contents from the repo path above into Lovable Build.
-
-========================================================================
-FUNCTION: notification-dispatch
-PATH: supabase/functions/notification-dispatch/index.ts
-BYTES: 7168
+BYTES: 6240
 Paste the file contents from the repo path above into Lovable Build.
 

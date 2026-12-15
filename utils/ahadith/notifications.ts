@@ -6,7 +6,6 @@ import type { DailyHadithLanguage } from '@/utils/ahadith/daily';
 import { getContextTitle } from '@/utils/ahadith/labels';
 import { translateUi } from '@/utils/i18n/catalog';
 import { IOS_AHADITH_DAYS_AHEAD } from '@/utils/notificationBudget';
-import { enforceIosNotificationBudget } from '@/utils/iosNotificationBudget';
 import { KABUL_TIME_ZONE, getKabulDateKey } from '@/utils/afghanistanCalendar';
 import { addDaysToDateKey, buildDateFromLocalTimeInTimezone } from '@/utils/prayerTimezone';
 
@@ -81,19 +80,14 @@ export async function scheduleAhadithNotifications(
   prefs: AhadithNotificationPreferences,
   language: DailyHadithLanguage = 'dari',
   daysAhead = Platform.OS === 'ios' ? IOS_AHADITH_DAYS_AHEAD : 30,
-): Promise<{ scheduled: number; enabled: boolean; localUntilMs: number }> {
+): Promise<{ scheduled: number; enabled: boolean }> {
   const NotificationsModule = await loadNotificationsIfAvailable();
-  if (!NotificationsModule) return { scheduled: 0, enabled: false, localUntilMs: Date.now() };
+  if (!NotificationsModule) return { scheduled: 0, enabled: false };
 
   await clearPreviousScheduled(NotificationsModule);
 
   if (!prefs.enabled) {
-    return { scheduled: 0, enabled: false, localUntilMs: Date.now() };
-  }
-
-  const permission = await NotificationsModule.getPermissionsAsync();
-  if (permission.status !== 'granted') {
-    return { scheduled: 0, enabled: true, localUntilMs: Date.now() };
+    return { scheduled: 0, enabled: false };
   }
 
   const channelId = await ensureChannel(NotificationsModule, language);
@@ -101,7 +95,6 @@ export async function scheduleAhadithNotifications(
   const now = new Date();
   const todayKey = getKabulDateKey(now);
   let scheduledCount = 0;
-  let localUntilMs = now.getTime();
 
   for (let offset = 0; offset < daysAhead; offset += 1) {
     const dateKey = addDaysToDateKey(todayKey, offset);
@@ -132,7 +125,6 @@ export async function scheduleAhadithNotifications(
           dateKey,
           hadithId: selection.hadith.id,
           sourceBook: selection.hadith.source_book,
-          playSound: true,
         },
         sound: true,
         ...(channelId ? { channelId } : {}),
@@ -144,14 +136,9 @@ export async function scheduleAhadithNotifications(
     });
 
     scheduledCount += 1;
-    localUntilMs = Math.max(localUntilMs, triggerDate.getTime());
   }
 
-  if (Platform.OS === 'ios') {
-    await enforceIosNotificationBudget(NotificationsModule);
-  }
-
-  return { scheduled: scheduledCount, enabled: true, localUntilMs };
+  return { scheduled: scheduledCount, enabled: true };
 }
 
 export async function requestAhadithNotificationPermission(): Promise<boolean> {
@@ -161,12 +148,6 @@ export async function requestAhadithNotificationPermission(): Promise<boolean> {
   const current = await NotificationsModule.getPermissionsAsync();
   if (current.status === 'granted') return true;
 
-  const requested = await NotificationsModule.requestPermissionsAsync({
-    ios: {
-      allowAlert: true,
-      allowBadge: true,
-      allowSound: true,
-    },
-  });
+  const requested = await NotificationsModule.requestPermissionsAsync();
   return requested.status === 'granted';
 }
