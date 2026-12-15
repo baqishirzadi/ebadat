@@ -6,15 +6,16 @@
 import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 
 import { View, StyleSheet, FlatList, Pressable, ActivityIndicator, Keyboard, ScrollView, Text } from 'react-native';
-import { LocalizedText, LocalizedTextInput } from '@/components/ui/LocalizedText';
+import { LocalizedTextInput } from '@/components/ui/LocalizedText';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useRouter, Stack, useLocalSearchParams } from 'expo-router';
 import { useApp, useLocalizedFontPreferences } from '@/context/AppContext';
 import { useQuranData } from '@/hooks/useQuranData';
-import { Typography, Spacing, BorderRadius, QuranFonts, DariFonts } from '@/constants/theme';
+import { getQuranFontFamily } from '@/hooks/useFonts';
+import { Typography, Spacing, BorderRadius, DariFonts } from '@/constants/theme';
 import { SearchResult, type AppLanguage } from '@/types/quran';
 import CenteredText from '@/components/CenteredText';
-import { stripQuranicMarks } from '@/utils/quranText';
+import { keepWaqfMarks } from '@/utils/quranText';
 import type { QuranSearchMode } from '@/utils/quranSearchEngine';
 import {
   findHighlightRanges,
@@ -31,7 +32,7 @@ import { languageChoiceStyle } from '@/utils/i18n/languageChoiceStyle';
 import type { UiMessageKey } from '@/utils/i18n/catalog';
 
 const PAGE_SIZE = 25;
-const ARABIC_FONT = QuranFonts.indopak.name;
+const ARABIC_FONT = getQuranFontFamily();
 const UI_FONT = DariFonts.vazirmatn.name;
 const UI_FONT_BOLD = DariFonts.vazirmatn.boldName;
 
@@ -64,6 +65,9 @@ const PLACEHOLDER_KEYS: Record<QuranSearchMode, UiMessageKey> = {
   english: 'quran.search.placeholder.english',
   all: 'quran.search.placeholder.all',
 };
+
+/** Arabic sample chips always use IndoPak, even when the UI language is Dari/Pashto. */
+const ARABIC_EXAMPLE_QUERIES = new Set(['الرحمن', 'نور']);
 
 function defaultModeForLanguage(language: AppLanguage): QuranSearchMode {
   if (language === 'dari' || language === 'pashto' || language === 'turkish' || language === 'english' || language === 'arabic') {
@@ -102,23 +106,25 @@ function parseAyahReference(raw: string): { surah: number; ayah: number } | null
   return { surah, ayah };
 }
 
-function exampleQueriesFor(language: AppLanguage, mode: QuranSearchMode): string[] {
+type ExampleGroups = { words: string[]; ayahRefs: string[] };
+
+function exampleGroupsFor(language: AppLanguage, mode: QuranSearchMode): ExampleGroups {
   if (mode === 'english' || (mode === 'all' && language === 'english')) {
-    return ['Most Merciful', 'straight path', '2:255'];
+    return { words: ['Most Merciful', 'straight path'], ayahRefs: ['2:255'] };
   }
   if (mode === 'turkish' || (mode === 'all' && language === 'turkish')) {
-    return ['Rahman', 'dosdoğru yol', '2:255'];
+    return { words: ['Rahman', 'dosdoğru yol'], ayahRefs: ['2:255'] };
   }
   if (mode === 'pashto' || (mode === 'all' && language === 'pashto')) {
-    return ['مهربان', 'الرحمن', '۲:۲۵۵'];
+    return { words: ['مهربان', 'الرحمن'], ayahRefs: ['۲:۲۵۵'] };
   }
   if (mode === 'dari' || (mode === 'all' && language === 'dari')) {
-    return ['جهانیان', 'الرحمن', '۲:۲۵۵'];
+    return { words: ['جهانیان', 'الرحمن'], ayahRefs: ['۲:۲۵۵'] };
   }
   if (mode === 'arabic') {
-    return ['الرحمن', 'نور', '۲:۲۵۵'];
+    return { words: ['الرحمن', 'نور'], ayahRefs: ['۲:۲۵۵'] };
   }
-  return ['الرحمن', 'جهانیان', '2:255'];
+  return { words: ['الرحمن', 'جهانیان'], ayahRefs: ['2:255'] };
 }
 
 function normalizeQueryForLanguage(query: string, language: SearchLanguage): string {
@@ -171,20 +177,22 @@ function HighlightedText({
   numberOfLines?: number;
 }) {
   const needle = normalizeQueryForLanguage(query, language);
+  const baseStyle = Array.isArray(style) ? style : [style];
+
   if (!needle || needle.length < 2) {
     return (
-      <CenteredText style={style} numberOfLines={numberOfLines}>
+      <Text style={baseStyle} numberOfLines={numberOfLines}>
         {text}
-      </CenteredText>
+      </Text>
     );
   }
 
   const ranges = mergeHighlightRanges(findHighlightRanges(text, needle, language));
   if (ranges.length === 0) {
     return (
-      <CenteredText style={style} numberOfLines={numberOfLines}>
+      <Text style={baseStyle} numberOfLines={numberOfLines}>
         {text}
-      </CenteredText>
+      </Text>
     );
   }
 
@@ -195,9 +203,9 @@ function HighlightedText({
       parts.push(text.slice(cursor, range.start));
     }
     parts.push(
-      <LocalizedText key={`hl-${index}`} style={[style, { backgroundColor: highlightColor }]}>
+      <Text key={`hl-${index}`} style={[...baseStyle, { backgroundColor: highlightColor }]}>
         {text.slice(range.start, range.end)}
-      </LocalizedText>,
+      </Text>,
     );
     cursor = range.end;
   });
@@ -206,9 +214,9 @@ function HighlightedText({
   }
 
   return (
-    <LocalizedText style={style} numberOfLines={numberOfLines}>
+    <Text style={baseStyle} numberOfLines={numberOfLines}>
       {parts}
-    </LocalizedText>
+    </Text>
   );
 }
 
@@ -225,6 +233,7 @@ export default function SearchScreen() {
 
   const [query, setQuery] = useState(initialQuery || '');
   const [searchMode, setSearchMode] = useState<QuranSearchMode>(initialMode);
+  const [inputFocused, setInputFocused] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [results, setResults] = useState<SearchResult[]>([]);
@@ -238,8 +247,11 @@ export default function SearchScreen() {
   const latestSearchRequestIdRef = useRef(0);
   const isNavigatingRef = useRef(false);
 
-  const highlightColor = theme.tint ? `${theme.tint}55` : 'rgba(26, 77, 62, 0.28)';
-  const examples = useMemo(() => exampleQueriesFor(language, searchMode), [language, searchMode]);
+  const highlightColor = theme.tint ? `${theme.tint}44` : 'rgba(26, 77, 62, 0.22)';
+  const exampleGroups = useMemo(() => exampleGroupsFor(language, searchMode), [language, searchMode]);
+  const useArabicInputFont = searchMode === 'arabic';
+  const inputTextAlign =
+    isEnglishUi || searchMode === 'english' || searchMode === 'turkish' ? 'left' : 'right';
 
   const languageLabel = useCallback(
     (matched?: SearchResult['matchedLanguage']): string => {
@@ -432,6 +444,38 @@ export default function SearchScreen() {
     };
   }, []);
 
+  const renderExampleChip = useCallback(
+    (example: string) => {
+      const useIndopak = searchMode === 'arabic' || ARABIC_EXAMPLE_QUERIES.has(example);
+      return (
+        <Pressable
+          key={example}
+          testID={`quran-search-example-${example}`}
+          onPress={() => setQuery(example)}
+          style={[
+            styles.exampleChip,
+            { backgroundColor: theme.card, borderColor: theme.cardBorder },
+          ]}
+        >
+          <Text
+            style={[
+              styles.exampleChipText,
+              {
+                color: theme.tint,
+                fontFamily: useIndopak ? ARABIC_FONT : UI_FONT,
+                fontSize: useIndopak ? 18 : Typography.ui.body,
+                lineHeight: useIndopak ? 28 : 22,
+              },
+            ]}
+          >
+            {example}
+          </Text>
+        </Pressable>
+      );
+    },
+    [theme, searchMode],
+  );
+
   const renderResult = useCallback(
     ({ item, index }: { item: SearchResult; index: number }) => {
       const matchedSnippet =
@@ -448,6 +492,7 @@ export default function SearchScreen() {
                   : '';
       const isEnglishMatch = item.matchedLanguage === 'english' || item.matchedLanguage === 'turkish';
       const showTranslation = item.matchedLanguage !== 'arabic' && !!matchedSnippet;
+      const showLangBadge = searchMode === 'all' && !!item.matchedLanguage;
 
       return (
         <Pressable
@@ -460,25 +505,30 @@ export default function SearchScreen() {
             {
               backgroundColor: theme.card,
               borderColor: theme.cardBorder,
-              shadowColor: theme.text,
             },
             pressed && styles.resultItemPressed,
           ]}
         >
           <View style={styles.resultHeader}>
-            <CenteredText style={[styles.surahName, { color: theme.text, fontFamily: UI_FONT_BOLD }]}>
+            <Text
+              style={[
+                styles.surahName,
+                { color: theme.text, fontFamily: ARABIC_FONT },
+              ]}
+              numberOfLines={1}
+            >
               {item.surahName}
-            </CenteredText>
+            </Text>
             <View style={styles.headerBadges}>
-              {!!item.matchedLanguage && (
-                <View style={[styles.langBadge, { backgroundColor: theme.tint }]}>
-                  <CenteredText style={[styles.langBadgeText, { color: theme.onTint, fontFamily: UI_FONT }]}>
+              {showLangBadge ? (
+                <View style={[styles.langBadge, { backgroundColor: `${theme.tint}18`, borderColor: `${theme.tint}44` }]}>
+                  <CenteredText style={[styles.langBadgeText, { color: theme.tint, fontFamily: UI_FONT }]}>
                     {languageLabel(item.matchedLanguage)}
                   </CenteredText>
                 </View>
-              )}
-              <View style={[styles.ayahBadge, { backgroundColor: theme.ayahNumber }]}>
-                <CenteredText style={[styles.ayahBadgeText, { fontFamily: UI_FONT_BOLD }]}>
+              ) : null}
+              <View style={[styles.ayahBadge, { borderColor: theme.ayahNumber }]}>
+                <CenteredText style={[styles.ayahBadgeText, { color: theme.ayahNumber, fontFamily: UI_FONT_BOLD }]}>
                   {n(item.ayahNumber)}
                 </CenteredText>
               </View>
@@ -486,15 +536,15 @@ export default function SearchScreen() {
           </View>
 
           <HighlightedText
-            text={stripQuranicMarks(item.text)}
+            text={keepWaqfMarks(item.text)}
             query={item.matchedLanguage === 'arabic' ? query : ''}
             language="arabic"
             highlightColor={highlightColor}
             style={[styles.arabicText, { color: theme.arabicText, fontFamily: ARABIC_FONT }]}
-            numberOfLines={2}
+            numberOfLines={3}
           />
 
-          {showTranslation && (
+          {showTranslation ? (
             <View style={[styles.translationContainer, { borderTopColor: theme.cardBorder }]}>
               <HighlightedText
                 text={matchedSnippet}
@@ -509,20 +559,18 @@ export default function SearchScreen() {
                 numberOfLines={3}
               />
             </View>
-          )}
+          ) : null}
 
           <View style={styles.resultFooter}>
-            <CenteredText style={[styles.surahNumber, { color: theme.textSecondary, fontFamily: UI_FONT }]}>
-              {t('quran.search.surahLabel', { number: n(item.surahNumber) })}
-              {' · '}
+            <CenteredText style={[styles.footerLabel, { color: theme.textSecondary, fontFamily: UI_FONT }]}>
               {t('quran.search.openTranslation')}
             </CenteredText>
-            <MaterialIcons name={forwardChevronName(language)} size={20} color={theme.icon} />
+            <MaterialIcons name={forwardChevronName(language)} size={18} color={theme.icon} />
           </View>
         </Pressable>
       );
     },
-    [theme, handleResultPress, query, languageLabel, n, t, language, highlightColor],
+    [theme, handleResultPress, query, languageLabel, n, t, language, highlightColor, searchMode],
   );
 
   const trimmedQuery = query.trim();
@@ -542,43 +590,56 @@ export default function SearchScreen() {
         }}
       />
 
-      <View style={[styles.searchHeader, { backgroundColor: theme.backgroundSecondary }]}>
+      <View style={[styles.searchHeader, { backgroundColor: theme.background }]}>
         <View
           style={[
             styles.searchInputContainer,
             {
               backgroundColor: theme.card,
-              borderColor: theme.cardBorder,
-              shadowColor: theme.text,
+              borderColor: inputFocused ? theme.tint : theme.cardBorder,
+              borderWidth: inputFocused ? 1.5 : 1,
             },
           ]}
         >
-          <MaterialIcons name="search" size={24} color={theme.tint} />
+          <MaterialIcons name="search" size={22} color={inputFocused ? theme.tint : theme.icon} />
           <LocalizedTextInput
             testID="quran-search-input"
             style={[
               styles.searchInput,
-              { color: theme.text, fontFamily: UI_FONT },
-              isEnglishUi && styles.searchInputEnglish,
+              {
+                color: theme.text,
+                fontFamily: useArabicInputFont ? ARABIC_FONT : UI_FONT,
+                fontSize: useArabicInputFont ? 20 : Typography.ui.body + 2,
+                lineHeight: useArabicInputFont ? 32 : undefined,
+              },
+              (isEnglishUi || searchMode === 'english' || searchMode === 'turkish') && styles.searchInputEnglish,
             ]}
             placeholder={placeholder}
             placeholderTextColor={theme.textSecondary}
             value={query}
             onChangeText={setQuery}
             onSubmitEditing={handleSearch}
+            onFocus={() => setInputFocused(true)}
+            onBlur={() => setInputFocused(false)}
             returnKeyType="search"
-            textAlign={isEnglishUi || searchMode === 'english' || searchMode === 'turkish' ? 'left' : 'right'}
+            textAlign={inputTextAlign}
             autoFocus
           />
-          {query.length > 0 && (
+          {query.length > 0 ? (
             <Pressable testID="quran-search-clear" onPress={() => setQuery('')} hitSlop={8}>
               <MaterialIcons name="close" size={20} color={theme.icon} />
             </Pressable>
-          )}
+          ) : null}
           {isSearching && results.length > 0 ? (
             <ActivityIndicator size="small" color={theme.tint} style={styles.inlineSpinner} />
           ) : null}
         </View>
+
+        {showMinChars ? (
+          <CenteredText style={[styles.minCharsHint, { color: theme.textSecondary, fontFamily: UI_FONT }]}>
+            {t('quran.search.minChars')}
+          </CenteredText>
+        ) : null}
 
         <ScrollView
           horizontal
@@ -601,8 +662,8 @@ export default function SearchScreen() {
                 style={[
                   styles.modeButton,
                   {
-                    backgroundColor: active ? theme.surahHeader : theme.card,
-                    borderColor: active ? theme.surahHeader : theme.cardBorder,
+                    backgroundColor: active ? theme.tint : theme.card,
+                    borderColor: active ? theme.tint : theme.cardBorder,
                   },
                 ]}
               >
@@ -610,8 +671,8 @@ export default function SearchScreen() {
                   <Text
                     numberOfLines={1}
                     style={[
-                      languageChoiceStyle(endonym.language, fonts, { bold: active, fontSize: 15 }),
-                      { color: active ? '#fff' : theme.text },
+                      languageChoiceStyle(endonym.language, fonts, { bold: active, fontSize: 14 }),
+                      { color: active ? theme.onTint : theme.text },
                     ]}
                   >
                     {endonym.label}
@@ -621,7 +682,7 @@ export default function SearchScreen() {
                     numberOfLines={1}
                     style={[
                       styles.modeButtonText,
-                      { color: active ? '#fff' : theme.text, fontFamily: active ? UI_FONT_BOLD : UI_FONT },
+                      { color: active ? theme.onTint : theme.text, fontFamily: active ? UI_FONT_BOLD : UI_FONT },
                     ]}
                   >
                     {label}
@@ -635,9 +696,6 @@ export default function SearchScreen() {
 
       {error ? (
         <View style={styles.emptyContainer} testID="quran-search-error">
-          <View style={[styles.emptyIconWrap, { backgroundColor: theme.card }]}>
-            <MaterialIcons name="error-outline" size={40} color={theme.textSecondary} />
-          </View>
           <CenteredText style={[styles.emptyTitle, { color: theme.text, fontFamily: UI_FONT_BOLD }]}>{error}</CenteredText>
           <Pressable
             testID="quran-search-retry"
@@ -671,6 +729,7 @@ export default function SearchScreen() {
           windowSize={7}
           onEndReached={handleLoadMore}
           onEndReachedThreshold={0.4}
+          keyboardShouldPersistTaps="handled"
           ListHeaderComponent={
             <CenteredText
               testID="quran-search-results-count"
@@ -690,9 +749,6 @@ export default function SearchScreen() {
         />
       ) : trimmedQuery.length >= 2 ? (
         <View style={styles.emptyContainer} testID="quran-search-empty">
-          <View style={[styles.emptyIconWrap, { backgroundColor: theme.card }]}>
-            <MaterialIcons name="search-off" size={40} color={theme.textSecondary} />
-          </View>
           <CenteredText style={[styles.emptyTitle, { color: theme.text, fontFamily: UI_FONT_BOLD }]}>
             {t('common.noResults')}
           </CenteredText>
@@ -701,37 +757,34 @@ export default function SearchScreen() {
           </CenteredText>
         </View>
       ) : (
-        <View style={styles.emptyContainer} testID="quran-search-idle">
-          <View style={[styles.emptyIconWrap, { backgroundColor: theme.card }]}>
-            <MaterialIcons name="menu-book" size={40} color={theme.tint} />
+        <ScrollView
+          testID="quran-search-idle"
+          contentContainerStyle={styles.idleContent}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <CenteredText style={[styles.idleHint, { color: theme.textSecondary, fontFamily: UI_FONT }]}>
+            {t('quran.search.idleHint')}
+          </CenteredText>
+
+          <View style={styles.exampleSection}>
+            <CenteredText style={[styles.examplesTitle, { color: theme.text, fontFamily: UI_FONT_BOLD }]}>
+              {t('quran.search.examplesWords')}
+            </CenteredText>
+            <View style={styles.examplesRow}>
+              {exampleGroups.words.map((example) => renderExampleChip(example))}
+            </View>
           </View>
-          <CenteredText style={[styles.emptyTitle, { color: theme.text, fontFamily: UI_FONT_BOLD }]}>
-            {t('quran.search.title')}
-          </CenteredText>
-          <CenteredText style={[styles.emptyText, { color: theme.textSecondary, fontFamily: UI_FONT }]}>
-            {showMinChars ? t('quran.search.minChars') : t('quran.search.idleHint')}
-          </CenteredText>
-          <CenteredText style={[styles.examplesTitle, { color: theme.text, fontFamily: UI_FONT_BOLD }]}>
-            {t('quran.search.examplesTitle')}
-          </CenteredText>
-          <View style={styles.examplesRow}>
-            {examples.map((example) => (
-              <Pressable
-                key={example}
-                testID={`quran-search-example-${example}`}
-                onPress={() => setQuery(example)}
-                style={[
-                  styles.exampleChip,
-                  { backgroundColor: theme.card, borderColor: theme.cardBorder },
-                ]}
-              >
-                <CenteredText style={[styles.exampleChipText, { color: theme.tint, fontFamily: UI_FONT }]}>
-                  {example}
-                </CenteredText>
-              </Pressable>
-            ))}
+
+          <View style={styles.exampleSection}>
+            <CenteredText style={[styles.examplesTitle, { color: theme.text, fontFamily: UI_FONT_BOLD }]}>
+              {t('quran.search.examplesAyah')}
+            </CenteredText>
+            <View style={styles.examplesRow}>
+              {exampleGroups.ayahRefs.map((example) => renderExampleChip(example))}
+            </View>
           </View>
-        </View>
+        </ScrollView>
       )}
     </View>
   );
@@ -745,46 +798,46 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
     paddingTop: Spacing.md,
     paddingBottom: Spacing.sm,
-    gap: Spacing.md,
+    gap: Spacing.sm,
   },
   searchInputContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    minHeight: 56,
+    minHeight: 58,
     paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
+    paddingVertical: Spacing.sm + 2,
     borderRadius: BorderRadius.xl,
-    borderWidth: 1,
     gap: Spacing.sm,
-    elevation: 2,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 6,
   },
   searchInput: {
     flex: 1,
-    fontSize: Typography.ui.body + 1,
     paddingVertical: Spacing.xs,
   },
   searchInputEnglish: {
     textAlign: 'left',
     writingDirection: 'ltr',
   },
+  minCharsHint: {
+    fontSize: Typography.ui.caption,
+    textAlign: 'center',
+    marginTop: 2,
+  },
   inlineSpinner: {
     marginStart: 2,
   },
   modeScroll: {
     flexGrow: 0,
+    marginTop: Spacing.xs,
   },
   modeToggle: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.sm,
+    gap: Spacing.xs + 2,
     paddingBottom: 2,
   },
   modeButton: {
-    height: 44,
-    paddingHorizontal: Spacing.md,
+    height: 38,
+    paddingHorizontal: Spacing.md - 2,
     borderRadius: BorderRadius.lg,
     borderWidth: 1,
     alignItems: 'center',
@@ -792,9 +845,9 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   modeButtonText: {
-    fontSize: Typography.ui.body,
+    fontSize: 14,
     fontWeight: '600',
-    lineHeight: 22,
+    lineHeight: 20,
   },
   loadingContainer: {
     flex: 1,
@@ -806,7 +859,8 @@ const styles = StyleSheet.create({
     fontSize: Typography.ui.body,
   },
   resultsContent: {
-    padding: Spacing.md,
+    paddingHorizontal: Spacing.md,
+    paddingTop: Spacing.sm,
     paddingBottom: Spacing.xxl,
   },
   resultsCount: {
@@ -814,20 +868,17 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.md,
   },
   separator: {
-    height: Spacing.sm,
+    height: Spacing.sm + 2,
   },
   resultItem: {
-    padding: Spacing.md,
+    paddingHorizontal: Spacing.md,
+    paddingTop: Spacing.md,
+    paddingBottom: Spacing.sm + 2,
     borderRadius: BorderRadius.xl,
-    borderWidth: 1,
-    elevation: 2,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 5,
+    borderWidth: StyleSheet.hairlineWidth,
   },
   resultItemPressed: {
-    opacity: 0.92,
-    transform: [{ scale: 0.995 }],
+    opacity: 0.9,
   },
   resultHeader: {
     flexDirection: 'row',
@@ -843,35 +894,38 @@ const styles = StyleSheet.create({
   },
   surahName: {
     flex: 1,
-    fontSize: Typography.ui.subtitle,
-    fontWeight: '600',
+    fontSize: 20,
+    lineHeight: 32,
+    textAlign: 'right',
+    writingDirection: 'rtl',
   },
   ayahBadge: {
-    minWidth: 30,
-    height: 30,
-    borderRadius: 15,
+    minWidth: 28,
+    height: 28,
+    borderRadius: 14,
     paddingHorizontal: 6,
+    borderWidth: 1.5,
     justifyContent: 'center',
     alignItems: 'center',
+    backgroundColor: 'transparent',
   },
   ayahBadgeText: {
-    color: '#fff',
     fontSize: 12,
     fontWeight: '700',
   },
   langBadge: {
     borderRadius: BorderRadius.sm,
+    borderWidth: 1,
     paddingHorizontal: Spacing.sm,
-    paddingVertical: 3,
+    paddingVertical: 2,
   },
   langBadgeText: {
-    color: '#fff',
     fontSize: 11,
     fontWeight: '600',
   },
   arabicText: {
     fontSize: Typography.arabic.small,
-    lineHeight: 36,
+    lineHeight: 40,
     textAlign: 'right',
     writingDirection: 'rtl',
   },
@@ -890,13 +944,12 @@ const styles = StyleSheet.create({
   },
   resultFooter: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    justifyContent: 'flex-end',
     alignItems: 'center',
     marginTop: Spacing.sm,
-    gap: Spacing.sm,
+    gap: 4,
   },
-  surahNumber: {
-    flex: 1,
+  footerLabel: {
     fontSize: Typography.ui.caption,
   },
   emptyContainer: {
@@ -905,17 +958,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: Spacing.xl,
   },
-  emptyIconWrap: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   emptyTitle: {
     fontSize: Typography.ui.title,
     fontWeight: '600',
-    marginTop: Spacing.lg,
     textAlign: 'center',
   },
   emptyText: {
@@ -924,12 +969,29 @@ const styles = StyleSheet.create({
     marginTop: Spacing.sm,
     lineHeight: 24,
   },
+  idleContent: {
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.xl,
+    paddingBottom: Spacing.xxl,
+    alignItems: 'center',
+  },
+  idleHint: {
+    fontSize: Typography.ui.body,
+    textAlign: 'center',
+    lineHeight: 24,
+    marginBottom: Spacing.xl,
+  },
+  exampleSection: {
+    width: '100%',
+    marginBottom: Spacing.lg,
+    alignItems: 'center',
+  },
   examplesTitle: {
-    marginTop: Spacing.xl,
-    fontSize: Typography.ui.subtitle,
+    fontSize: Typography.ui.caption,
+    marginBottom: Spacing.sm,
+    opacity: 0.9,
   },
   examplesRow: {
-    marginTop: Spacing.md,
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'center',
@@ -942,7 +1004,6 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.sm,
   },
   exampleChipText: {
-    fontSize: Typography.ui.body,
     fontWeight: '600',
   },
   retryButton: {
@@ -952,7 +1013,6 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.md,
   },
   retryButtonText: {
-    color: '#fff',
     fontWeight: '600',
   },
 });
