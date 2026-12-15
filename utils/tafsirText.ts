@@ -81,7 +81,8 @@ export function splitTafsirParagraph(text: string): TafsirParagraphParts {
   const withoutBullet = bullet ? trimmed.replace(/^•\s*/, '') : trimmed;
   const match = withoutBullet.match(STRUCTURAL_LABEL_RE);
   if (!match) {
-    return { body: raw, bullet };
+    // Strip the leading bullet from body — the UI re-adds «• » when bullet is true.
+    return { body: withoutBullet, bullet };
   }
   return {
     label: `${match[1]}:`,

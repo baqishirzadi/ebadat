@@ -110,12 +110,12 @@ function pauseSlotMetrics(
     ? labelWidth + pad * 2
     : Math.max(labelWidth + pad, Math.round(fontSize * 0.36));
   const left = Math.round((slot - labelWidth) / 2);
-  // Indopak's lam stem in «صلى» needs ~2.05em; other pause labels keep 1.15.
-  const isSalla = label === 'صلى';
-  const signLine = Math.round(signSize * (isSalla ? 2.05 : 1.15));
+  // Indopak's lam stem in «صلى» / «قلى» needs ~2.05em; other pause labels keep 1.15.
+  const tallLam = label === 'صلى' || label === 'قلى';
+  const signLine = Math.round(signSize * (tallLam ? 2.05 : 1.15));
   const boxHeight = Math.min(Math.round(fontSize * 1.55), Math.max(signLine + 2, Math.round(lineHeight * 0.9)));
-  // Nudge «صلى» down a few px so the lam tip stays inside the parent headroom.
-  const top = isSalla ? Math.max(0, Math.round((boxHeight - signLine) * 0.35)) : 0;
+  // Nudge tall-lam signs down a few px so the tip stays inside the parent headroom.
+  const top = tallLam ? Math.max(0, Math.round((boxHeight - signLine) * 0.35)) : 0;
   return { label, slot, labelWidth, left, top, signSize, signLine, boxHeight };
 }
 

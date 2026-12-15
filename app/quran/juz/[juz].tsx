@@ -148,7 +148,11 @@ export default function JuzReaderScreen() {
     () => resumeSurahNumber ?? getJuzRange(juzNumber)?.startSurah ?? juzNumber,
   );
   const [tafsirFocusAyah, setTafsirFocusAyah] = useState(() => resumeAyahNumber ?? 1);
+  /** Landing ayah for TafsirView — only changes on explicit jumps / surah changes, not scroll. */
+  const [tafsirAnchorAyah, setTafsirAnchorAyah] = useState(() => resumeAyahNumber ?? 1);
   const [tafsirJumpToken, setTafsirJumpToken] = useState(normalizedJumpToken ?? `juz-tafsir-${Date.now()}`);
+  const tafsirFocusSurahRef = useRef(tafsirFocusSurah);
+  tafsirFocusSurahRef.current = tafsirFocusSurah;
 
   const [currentlyPlaying, setCurrentlyPlaying] = useState<{ surah: number; ayah: number } | null>(null);
   const [showAudioPlayer, setShowAudioPlayer] = useState(false);
@@ -507,6 +511,7 @@ export default function JuzReaderScreen() {
     setCurrentVisibleSurahNumber(range?.startSurah ?? juzNumber);
     setTafsirFocusSurah(resumeSurahNumber ?? range?.startSurah ?? juzNumber);
     setTafsirFocusAyah(resumeAyahNumber ?? 1);
+    setTafsirAnchorAyah(resumeAyahNumber ?? 1);
     activeFollowRequestIdRef.current += 1;
     clearFollowRetryTimeouts();
     pendingScrollTargetRef.current = null;
@@ -569,7 +574,13 @@ export default function JuzReaderScreen() {
       setCurrentlyPlaying({ surah, ayah });
       setShowAudioPlayer(true);
       setIsPlaying(true);
-      setTafsirFocusSurah(surah);
+      // Same-surah audio only updates focus (no remount). Crossing into a new
+      // surah re-anchors TafsirView via jumpToken + surah key.
+      if (surah !== tafsirFocusSurahRef.current) {
+        setTafsirFocusSurah(surah);
+        setTafsirAnchorAyah(ayah);
+        setTafsirJumpToken(`audio-surah-${surah}-${ayah}-${Date.now()}`);
+      }
       setTafsirFocusAyah(ayah);
       if (!shouldSuppressNotificationResumeFollow(surah, ayah) && isTranslationMode) {
         followAyahSoftRef.current(surah, ayah, true);
@@ -651,6 +662,7 @@ export default function JuzReaderScreen() {
     setCurrentVisibleSurahNumber(resumeSurahNumber);
     setTafsirFocusSurah(resumeSurahNumber);
     setTafsirFocusAyah(resumeAyahNumber);
+    setTafsirAnchorAyah(resumeAyahNumber);
 
     if (isTafsirMode) {
       setTafsirJumpToken(normalizedJumpToken);
@@ -691,6 +703,7 @@ export default function JuzReaderScreen() {
     setCurrentVisibleSurahNumber(resumeSurahNumber);
     setTafsirFocusSurah(resumeSurahNumber);
     setTafsirFocusAyah(resumeAyahNumber);
+    setTafsirAnchorAyah(resumeAyahNumber);
     if (isTafsirMode) {
       setTafsirJumpToken(`plain-${key}`);
       return;
@@ -820,6 +833,7 @@ export default function JuzReaderScreen() {
     setShowAudioPlayer(target.audioFollowed);
     setTafsirFocusSurah(target.surah);
     setTafsirFocusAyah(target.ayah);
+    setTafsirAnchorAyah(target.ayah);
     setQuranReadingMode('translation');
     applyModeRoute({ ...target, mode: 'translation' });
   }, [applyModeRoute, isTranslationMode, resolveModeSwitchTarget, setQuranReadingMode]);
@@ -832,6 +846,7 @@ export default function JuzReaderScreen() {
     setShowAudioPlayer(target.audioFollowed);
     setTafsirFocusSurah(target.surah);
     setTafsirFocusAyah(target.ayah);
+    setTafsirAnchorAyah(target.ayah);
     setTafsirJumpToken(`mode-tafsir-${target.surah}-${target.ayah}-${Date.now()}`);
     setQuranReadingMode('tafsir');
     applyModeRoute({ ...target, mode: 'tafsir' });
@@ -860,6 +875,7 @@ export default function JuzReaderScreen() {
     setShowAudioPlayer(audioOnJuz);
     setTafsirFocusSurah(targetSurah);
     setTafsirFocusAyah(ayah);
+    setTafsirAnchorAyah(ayah);
     setTafsirJumpToken(`open-tafsir-${targetSurah}-${ayah}-${Date.now()}`);
     setQuranReadingMode('tafsir');
     applyModeRoute({ surah: targetSurah, ayah, mode: 'tafsir' });
@@ -1168,9 +1184,9 @@ export default function JuzReaderScreen() {
 
       {isTafsirMode ? (
         <TafsirView
-          key={`juz-tafsir-${tafsirFocusSurah}-${tafsirFocusAyah}-${tafsirJumpToken}`}
+          key={`juz-tafsir-${tafsirFocusSurah}-${tafsirJumpToken}`}
           surahNumber={tafsirFocusSurah}
-          initialAyah={tafsirFocusAyah}
+          initialAyah={tafsirAnchorAyah}
           jumpToken={tafsirJumpToken}
           onPlayAyah={handlePlayAyahFromTafsir}
           onAyahChange={handleTafsirAyahChange}

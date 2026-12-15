@@ -35,6 +35,8 @@ export type QuranSearchPage = {
   offset: number;
   limit: number;
   hasMore: boolean;
+  /** True when the candidate pool hit the engine ceiling before pagination. */
+  capped?: boolean;
 };
 
 type DbAyahRow = {
@@ -60,7 +62,33 @@ type DbAyahRow = {
 const DB_ASSET_NAME = 'quran-search.db';
 const DB_RUNTIME_NAME = 'quran-search-v3.db';
 const DEFAULT_LIMIT = 25;
-const MAX_CANDIDATES = 400;
+const MAX_CANDIDATES_SHORT = 800;
+const MAX_CANDIDATES_DEFAULT = 500;
+
+function candidateCeiling(normalizedQueryLength: number): number {
+  return normalizedQueryLength <= 3 ? MAX_CANDIDATES_SHORT : MAX_CANDIDATES_DEFAULT;
+}
+
+/** Quote each FTS token so multi-word Arabic phrases cannot break MATCH. */
+function buildArabicFtsMatch(arabic: string, arabicCompact: string): string | null {
+  const tokens = arabic
+    .replace(/"/g, ' ')
+    .split(/\s+/)
+    .map((token) => token.trim())
+    .filter((token) => token.length >= 2);
+  if (tokens.length === 0) return null;
+
+  const arabicClause = tokens.map((token) => `arabic_norm:"${token}"`).join(' AND ');
+  const compactTokens = arabicCompact
+    .replace(/"/g, ' ')
+    .split(/\s+/)
+    .map((token) => token.trim())
+    .filter((token) => token.length >= 2);
+  if (compactTokens.length === 0) return arabicClause;
+
+  const compactClause = compactTokens.map((token) => `arabic_compact:"${token}"`).join(' AND ');
+  return `(${arabicClause}) OR (${compactClause})`;
+}
 
 let dbPromise: Promise<SQLite.SQLiteDatabase> | null = null;
 let ftsAvailable: boolean | null = null;
@@ -246,6 +274,7 @@ async function queryLike(
   db: SQLite.SQLiteDatabase,
   clauses: string[],
   params: string[],
+  limit: number,
 ): Promise<DbAyahRow[]> {
   if (clauses.length === 0) return [];
   const sql = `
@@ -255,7 +284,7 @@ async function queryLike(
     ORDER BY surah_number ASC, ayah_number ASC
     LIMIT ?
   `;
-  return db.getAllAsync<DbAyahRow>(sql, [...params, MAX_CANDIDATES]);
+  return db.getAllAsync<DbAyahRow>(sql, [...params, limit]);
 }
 
 async function queryCandidates(
@@ -270,6 +299,7 @@ async function queryCandidates(
     turkish: string;
     arabicMeaning: string;
   },
+  maxCandidates: number,
 ): Promise<DbAyahRow[]> {
   const primaryClauses: string[] = [];
   const primaryParams: string[] = [];
@@ -304,9 +334,9 @@ async function queryCandidates(
     primaryParams.push(`%${escapeLike(norms.arabic)}%`);
   }
 
-  // Normalized LIKE first. Compact / FTS prefix only fill in when that returns nothing,
+  // Normalized LIKE first. Compact / FTS only fill in when that returns nothing,
   // so alif-stripped mid-word hits cannot bury exact word matches.
-  const primary = await queryLike(db, primaryClauses, primaryParams);
+  const primary = await queryLike(db, primaryClauses, primaryParams, maxCandidates);
   if (primary.length > 0) return primary;
 
   const fallbackClauses: string[] = [];
@@ -316,14 +346,14 @@ async function queryCandidates(
     fallbackParams.push(`%${escapeLike(norms.arabicCompact)}%`);
   }
   if (fallbackClauses.length > 0) {
-    const compactRows = await queryLike(db, fallbackClauses, fallbackParams);
+    const compactRows = await queryLike(db, fallbackClauses, fallbackParams, maxCandidates);
     if (compactRows.length > 0) return compactRows;
   }
 
   if (ftsAvailable && norms.arabic.length >= 2 && (mode === 'arabic' || mode === 'all')) {
     try {
-      const token = norms.arabic.replace(/"/g, '');
-      const compactToken = norms.arabicCompact.replace(/"/g, '');
+      const matchExpr = buildArabicFtsMatch(norms.arabic, norms.arabicCompact);
+      if (!matchExpr) return [];
       const ftsRows = await db.getAllAsync<DbAyahRow>(
         `
           SELECT a.*
@@ -332,12 +362,7 @@ async function queryCandidates(
           WHERE ayahs_fts MATCH ?
           LIMIT ?
         `,
-        [
-          compactToken
-            ? `arabic_norm:${token}* OR arabic_compact:${compactToken}*`
-            : `arabic_norm:${token}*`,
-          MAX_CANDIDATES,
-        ],
+        [matchExpr, maxCandidates],
       );
       if (ftsRows.length > 0) return ftsRows;
     } catch {
@@ -380,12 +405,14 @@ export async function searchQuranPaged(
                 : arabic || dari || pashto || english || turkish || arabicMeaning;
 
   if (!activeNorm || activeNorm.length < 2) {
-    return { results: [], total: 0, offset, limit, hasMore: false };
+    return { results: [], total: 0, offset, limit, hasMore: false, capped: false };
   }
 
   const db = await openSearchDatabase();
   const norms = { arabic, arabicCompact, dari, pashto, english, turkish, arabicMeaning };
-  const candidates = await queryCandidates(db, mode, norms);
+  const maxCandidates = candidateCeiling(activeNorm.length);
+  const candidates = await queryCandidates(db, mode, norms, maxCandidates);
+  const capped = candidates.length >= maxCandidates;
 
   const scored: SearchResult[] = [];
   for (const row of candidates) {
@@ -409,6 +436,7 @@ export async function searchQuranPaged(
     offset,
     limit,
     hasMore: offset + results.length < total,
+    capped,
   };
 }
 

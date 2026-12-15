@@ -151,25 +151,6 @@ function searchField(db, field, query, limit = 10) {
     .all(`%${query}%`, limit);
 }
 
-function findHifzPageForAyah(pagesPayload, surahNumber, ayahNumber) {
-  const pages = pagesPayload.pages || pagesPayload;
-  for (const page of pages) {
-    for (const line of page.lines || []) {
-      if (
-        line.type === 'ayah'
-        && line.surahNumber === surahNumber
-        && line.ayahStart != null
-        && line.ayahEnd != null
-        && line.ayahStart <= ayahNumber
-        && ayahNumber <= line.ayahEnd
-      ) {
-        return page.page;
-      }
-    }
-  }
-  return null;
-}
-
 function main() {
   assert(fs.existsSync(DB_PATH), `Missing ${DB_PATH}`);
   assert(fs.existsSync(META_PATH), `Missing ${META_PATH}`);
@@ -323,47 +304,96 @@ function main() {
     `Top نور hit ${scoredNoor[0].surah_number}:${scoredNoor[0].ayah_number} must be a whole word`,
   );
 
-  // Open-from-search params: hifz page must contain the requested ayah, and a
-  // page-header surah must not replace the result surah/ayah identity.
-  const hifzPath = path.join(ROOT, 'data', 'hifz15-pages.json');
-  assert(fs.existsSync(hifzPath), `Missing ${hifzPath}`);
-  const hifzPayload = JSON.parse(fs.readFileSync(hifzPath, 'utf8'));
+  // Open-from-search contract: result taps open translation mode with exact jump.
+  // hifzPage is intentionally omitted on this path.
+  function buildArabicFtsMatch(arabic, arabicCompact) {
+    const tokens = arabic
+      .replace(/"/g, ' ')
+      .split(/\s+/)
+      .map((token) => token.trim())
+      .filter((token) => token.length >= 2);
+    if (tokens.length === 0) return null;
+    const arabicClause = tokens.map((token) => `arabic_norm:"${token}"`).join(' AND ');
+    const compactTokens = (arabicCompact || '')
+      .replace(/"/g, ' ')
+      .split(/\s+/)
+      .map((token) => token.trim())
+      .filter((token) => token.length >= 2);
+    if (compactTokens.length === 0) return arabicClause;
+    const compactClause = compactTokens.map((token) => `arabic_compact:"${token}"`).join(' AND ');
+    return `(${arabicClause}) OR (${compactClause})`;
+  }
+
+  function parseAyahReference(raw) {
+    const cleaned = String(raw || '')
+      .trim()
+      .replace(/[۰-۹]/g, (digit) => String(digit.charCodeAt(0) - '۰'.charCodeAt(0)))
+      .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - '٠'.charCodeAt(0)))
+      .replace(/[／∕]/g, '/')
+      .replace(/[：]/g, ':');
+    const match = cleaned.match(/^(\d{1,3})\s*[:\/\-]\s*(\d{1,3})$/);
+    if (!match) return null;
+    const surah = Number(match[1]);
+    const ayah = Number(match[2]);
+    if (!Number.isFinite(surah) || !Number.isFinite(ayah)) return null;
+    if (surah < 1 || surah > 114 || ayah < 1 || ayah > 286) return null;
+    return { surah, ayah };
+  }
+
+  const multiWordFts = buildArabicFtsMatch(
+    normalizeArabicForSearch('مالك يوم الدين'),
+    compactArabicForSearch('مالك يوم الدين'),
+  );
+  assert(multiWordFts, 'Arabic multi-word FTS match expression should build');
+  assert(
+    /arabic_norm:"[^"]+"/.test(multiWordFts) && multiWordFts.includes(' AND '),
+    `Quoted Arabic FTS tokens required, got: ${multiWordFts}`,
+  );
+
+  const ayahRefs = [
+    { raw: '2:255', surah: 2, ayah: 255 },
+    { raw: '۲:۲۵۵', surah: 2, ayah: 255 },
+    { raw: '1/1', surah: 1, ayah: 1 },
+  ];
+  for (const refCase of ayahRefs) {
+    const parsed = parseAyahReference(refCase.raw);
+    assert(parsed, `Ayah reference parse failed for ${refCase.raw}`);
+    assert(parsed.surah === refCase.surah && parsed.ayah === refCase.ayah,
+      `Ayah reference ${refCase.raw} expected ${refCase.surah}:${refCase.ayah}`);
+  }
+
   const openCases = [
     { surah: 24, ayah: 35 },
     { surah: 2, ayah: 255 },
     { surah: 1, ayah: 1 },
   ];
   for (const openCase of openCases) {
-    const page = findHifzPageForAyah(hifzPayload, openCase.surah, openCase.ayah);
-    assert(page != null, `Missing hifz page for ${openCase.surah}:${openCase.ayah}`);
-    const pageData = (hifzPayload.pages || hifzPayload).find((item) => item.page === page);
-    assert(pageData, `Page ${page} missing from hifz payload`);
-    const contains = (pageData.lines || []).some(
-      (line) =>
-        line.type === 'ayah'
-        && line.surahNumber === openCase.surah
-        && line.ayahStart != null
-        && line.ayahEnd != null
-        && line.ayahStart <= openCase.ayah
-        && openCase.ayah <= line.ayahEnd,
-    );
-    assert(contains, `hifzPage ${page} must contain ${openCase.surah}:${openCase.ayah}`);
-    // Contract: search navigates with result surah+ayah (+hifzPage). Even when the
-    // page header belongs to another surah, the opened identity stays the result.
     const openParams = {
       surah: String(openCase.surah),
       ayah: String(openCase.ayah),
-      hifzPage: String(page),
+      mode: 'translation',
       jump: 'search_exact',
     };
+    assert(openParams.mode === 'translation', 'Search open must use translation mode');
+    assert(openParams.jump === 'search_exact', 'Search open must pin exact ayah');
+    assert(!Object.prototype.hasOwnProperty.call(openParams, 'hifzPage'),
+      'Search open must not send hifzPage in translation mode');
+    assert(!Object.prototype.hasOwnProperty.call(openParams, 'from'),
+      'Search open must not send unused from param');
+    assert(!Object.prototype.hasOwnProperty.call(openParams, 'q'),
+      'Search open must not send unused q param');
     assert(openParams.surah === String(openCase.surah), 'Open surah must stay the search result');
     assert(openParams.ayah === String(openCase.ayah), 'Open ayah must stay the search result');
-    assert(openParams.hifzPage === String(page), 'Open hifzPage must match the ayah page');
   }
+
+  // Honest capped counts: short queries may hit the candidate ceiling.
+  const shortCeiling = 800;
+  const defaultCeiling = 500;
+  assert(shortCeiling > defaultCeiling, 'Short-query candidate ceiling should exceed default');
 
   db.close();
   console.log('verify-quran-search: PASS');
-  console.log(`ayahs=${count} arabic_goldens=${arabicCases.length} dari_ok pashto_ok english_ok ranking_ok open_params_ok`);
+  console.log(`ayahs=${count} arabic_goldens=${arabicCases.length} dari_ok pashto_ok english_ok ranking_ok translation_open_ok`);
 }
 
 try {

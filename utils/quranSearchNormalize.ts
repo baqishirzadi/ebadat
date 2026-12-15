@@ -193,6 +193,7 @@ export function findHighlightRanges(
 
   for (const needle of needles) {
     let from = 0;
+    let foundForNeedle = false;
     while (from < haystack.length) {
       const idx = haystack.indexOf(needle, from);
       if (idx < 0) break;
@@ -206,12 +207,12 @@ export function findHighlightRanges(
           seen.add(key);
           ranges.push({ start, end });
         }
+        foundForNeedle = true;
       }
       from = idx + Math.max(1, needle.length);
-      // One span per needle is enough for result cards.
-      break;
     }
-    if (ranges.length > 0 && needle === normalizedQuery) break;
+    // Full-phrase hits are enough; skip per-token ranges that would overlap them.
+    if (foundForNeedle && needle === normalizedQuery) break;
   }
 
   return ranges.sort((a, b) => a.start - b.start);

@@ -106,9 +106,10 @@ export function findTafsirPassageIndexForAyah(
   data: TafsirSurahData | null | undefined,
   ayahNumber: number,
 ): number {
-  if (!data || !Number.isFinite(ayahNumber) || ayahNumber < 1) return 0;
+  const ayah = typeof ayahNumber === 'number' ? ayahNumber : Number(ayahNumber);
+  if (!data || !Number.isFinite(ayah) || ayah < 1) return 0;
   const index = data.passages.findIndex(
-    (passage) => ayahNumber >= passage.ayahStart && ayahNumber <= passage.ayahEnd,
+    (passage) => ayah >= passage.ayahStart && ayah <= passage.ayahEnd,
   );
   return index >= 0 ? index : 0;
 }
