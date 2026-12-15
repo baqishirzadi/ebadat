@@ -510,15 +510,6 @@ export default function SearchScreen() {
           ]}
         >
           <View style={styles.resultHeader}>
-            <Text
-              style={[
-                styles.surahName,
-                { color: theme.text, fontFamily: ARABIC_FONT },
-              ]}
-              numberOfLines={1}
-            >
-              {item.surahName}
-            </Text>
             <View style={styles.headerBadges}>
               {showLangBadge ? (
                 <View style={[styles.langBadge, { backgroundColor: `${theme.tint}18`, borderColor: `${theme.tint}44` }]}>
@@ -533,6 +524,15 @@ export default function SearchScreen() {
                 </CenteredText>
               </View>
             </View>
+            <Text
+              style={[
+                styles.surahName,
+                { color: theme.text, fontFamily: ARABIC_FONT },
+              ]}
+              numberOfLines={1}
+            >
+              {item.surahName}
+            </Text>
           </View>
 
           <HighlightedText
@@ -881,6 +881,8 @@ const styles = StyleSheet.create({
     opacity: 0.9,
   },
   resultHeader: {
+    // Force physical left/right: ayah number left, surah name right (app is RTL).
+    direction: 'ltr',
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
@@ -926,7 +928,7 @@ const styles = StyleSheet.create({
   arabicText: {
     fontSize: Typography.arabic.small,
     lineHeight: 40,
-    textAlign: 'right',
+    textAlign: 'center',
     writingDirection: 'rtl',
   },
   translationContainer: {
