@@ -337,7 +337,6 @@ struct PrayerTimesWidgetView: View {
         let dateSize = min(14, max(10, dateH * 0.55)) * max(0.85, widthScale)
         let sunSize = min(13, max(10, dateH * 0.5))
         let cellSpacing: CGFloat = 4
-        let cellsW = innerW - cellSpacing * 2
 
         VStack(alignment: .center, spacing: bandGap) {
           LockedLine(
@@ -351,6 +350,7 @@ struct PrayerTimesWidgetView: View {
           .frame(maxWidth: .infinity)
           .frame(height: titleH)
 
+          // Equal side widths keep the sunrise icon and label on the widget centerline.
           HStack(alignment: .center, spacing: cellSpacing) {
             LockedLine(
               text: gregorianCell(snapshot),
@@ -359,7 +359,7 @@ struct PrayerTimesWidgetView: View {
               color: .white.opacity(0.85),
               glyphScale: pashtoGlyphScale
             )
-            .frame(width: cellsW * 0.25)
+            .frame(maxWidth: .infinity)
             HStack(spacing: 3) {
               Image(systemName: "sunrise.fill")
                 .font(.system(size: sunSize, weight: .semibold))
@@ -371,7 +371,7 @@ struct PrayerTimesWidgetView: View {
                 .minimumScaleFactor(0.6)
                 .allowsTightening(true)
             }
-            .frame(width: cellsW * 0.38)
+            .fixedSize(horizontal: true, vertical: false)
             LockedLine(
               text: hijriPrimary ? solarCell(snapshot) : hijriCell(snapshot),
               font: uiFontBold,
@@ -379,7 +379,7 @@ struct PrayerTimesWidgetView: View {
               color: .white,
               glyphScale: pashtoGlyphScale
             )
-            .frame(width: cellsW * 0.37)
+            .frame(maxWidth: .infinity)
           }
           .frame(maxWidth: .infinity)
           .frame(height: dateH)
