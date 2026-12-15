@@ -1,22 +1,30 @@
 /**
  * Dua Request Sync Manager
- * Handles offline-to-online synchronization
+ * Network-aware offline-to-online synchronization with backoff.
  */
 
+import NetInfo from '@react-native-community/netinfo';
 import { isSupabaseConfigured } from './supabase';
 import * as duaService from './duaService';
-import * as duaStorage from './duaStorage';
 
 let syncInProgress = false;
 let syncListeners: Array<() => void> = [];
+let backoffMs = 0;
+let nextAllowedAt = 0;
+const BASE_INTERVAL_MS = 30_000;
+const MAX_BACKOFF_MS = 5 * 60_000;
 
 /**
  * Check if device is online (simplified - checks if Supabase is configured and available)
  */
 export async function isOnline(): Promise<boolean> {
-  // Simple check: if Supabase is configured, assume we can try to sync
-  // Actual network check happens when making the API call
-  return isSupabaseConfigured();
+  if (!isSupabaseConfigured()) return false;
+  try {
+    const netInfo = await NetInfo.fetch();
+    return netInfo.isConnected !== false;
+  } catch {
+    return isSupabaseConfigured();
+  }
 }
 
 /**
@@ -24,6 +32,10 @@ export async function isOnline(): Promise<boolean> {
  */
 export async function syncIfOnline(): Promise<void> {
   if (syncInProgress) {
+    return;
+  }
+
+  if (Date.now() < nextAllowedAt) {
     return;
   }
 
@@ -35,30 +47,39 @@ export async function syncIfOnline(): Promise<void> {
   syncInProgress = true;
   try {
     await duaService.syncPendingRequests();
+    backoffMs = 0;
+    nextAllowedAt = 0;
     notifySyncListeners();
   } catch (error) {
     console.error('Sync failed:', error);
+    backoffMs = backoffMs === 0 ? 15_000 : Math.min(MAX_BACKOFF_MS, backoffMs * 2);
+    nextAllowedAt = Date.now() + backoffMs;
   } finally {
     syncInProgress = false;
   }
 }
 
 /**
- * Subscribe to network changes and auto-sync
- * For Expo, we'll use a polling approach or manual triggers
+ * Subscribe to network changes and auto-sync with staggered polling.
  */
 export function startAutoSync(): () => void {
-  // Sync immediately
-  syncIfOnline();
+  void syncIfOnline();
 
-  // Set up periodic sync (every 30 seconds when app is active)
+  const unsubscribeNet = NetInfo.addEventListener((state) => {
+    if (state.isConnected !== false) {
+      backoffMs = 0;
+      nextAllowedAt = 0;
+      void syncIfOnline();
+    }
+  });
+
   const intervalId = setInterval(() => {
-    syncIfOnline();
-  }, 30000);
+    void syncIfOnline();
+  }, BASE_INTERVAL_MS);
 
-  // Return cleanup function
   return () => {
     clearInterval(intervalId);
+    unsubscribeNet();
   };
 }
 
@@ -89,5 +110,7 @@ function notifySyncListeners(): void {
  * Force sync (manual trigger)
  */
 export async function forceSync(): Promise<void> {
+  backoffMs = 0;
+  nextAllowedAt = 0;
   await syncIfOnline();
 }

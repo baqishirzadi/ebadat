@@ -10,21 +10,22 @@ import { BorderRadius, Spacing, Typography } from '@/constants/theme';
 import { useApp } from '@/context/AppContext';
 import { useDua } from '@/context/DuaContext';
 import { getResponder } from '@/constants/responders';
-import { DUA_CATEGORIES, DuaRequest, STATUS_INFO } from '@/types/dua';
+import { DUA_CATEGORIES, DuaRequest, STATUS_INFO, isQueuedDuaRequest } from '@/types/dua';
 import { MaterialIcons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { formatGregorianDateTimeCompact } from '@/utils/calendarDisplay';
 import { toArabicNumerals } from '@/utils/numbers';
 import { pickContent } from '@/utils/i18n/content';
 import { backIconName, directionStyle } from '@/utils/i18n/direction';
-import { LocalizedText } from '@/components/ui/LocalizedText';
+import { LocalizedText, LocalizedTextInput } from '@/components/ui/LocalizedText';
 import { CopiedNotice, useCopiedNotice } from '@/components/ui/CopiedNotice';
 import { useI18n } from '@/utils/i18n/useI18n';
 import {
   ActivityIndicator,
   Alert,
+  Keyboard,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -37,7 +38,7 @@ export default function DuaRequestDetailScreen() {
   const { t, language, isLatin } = useI18n();
   const { copiedVisible, showCopied } = useCopiedNotice();
   const isPashto = language === 'pashto';
-  const { getRequestById, refreshRequests, markRequestSeen } = useDua();
+  const { getRequestById, refreshRequests, markRequestSeen, submitFollowUp, retryQueuedRequest } = useDua();
   const router = useRouter();
   const navigation = useNavigation();
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -53,10 +54,14 @@ export default function DuaRequestDetailScreen() {
   const [request, setRequest] = useState<DuaRequest | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [followUpText, setFollowUpText] = useState('');
+  const [followUpSending, setFollowUpSending] = useState(false);
+  const [retrying, setRetrying] = useState(false);
+  const lastFocusRefreshAt = useRef(0);
 
-  const loadRequest = useCallback(async () => {
+  const loadRequest = useCallback(async (options?: { showSpinner?: boolean }) => {
     if (!id) return;
-    setLoading(true);
+    if (options?.showSpinner !== false) setLoading(true);
     try {
       const data = await getRequestById(id);
       setRequest(data);
@@ -66,14 +71,14 @@ export default function DuaRequestDetailScreen() {
     } catch (error) {
       console.error('Failed to load request:', error);
     } finally {
-      setLoading(false);
+      if (options?.showSpinner !== false) setLoading(false);
     }
   }, [id, getRequestById, markRequestSeen]);
 
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
-    await refreshRequests();
-    await loadRequest();
+    await refreshRequests({ silent: true });
+    await loadRequest({ showSpinner: false });
     setRefreshing(false);
   }, [refreshRequests, loadRequest]);
 
@@ -87,15 +92,73 @@ export default function DuaRequestDetailScreen() {
   }, [showCopied, t]);
 
   useEffect(() => {
-    loadRequest();
+    void loadRequest();
   }, [loadRequest]);
 
   useFocusEffect(
     useCallback(() => {
-      // Always refresh when screen is focused to get latest admin replies
-      handleRefresh();
-    }, [handleRefresh])
+      // Dedupe focus + mount refresh (mount already loads once).
+      const now = Date.now();
+      if (now - lastFocusRefreshAt.current < 1500) return;
+      lastFocusRefreshAt.current = now;
+      void refreshRequests({ silent: true }).then(() => loadRequest({ showSpinner: false }));
+    }, [refreshRequests, loadRequest])
   );
+
+  const handleRetry = useCallback(async () => {
+    if (!request || !isQueuedDuaRequest(request) || retrying) return;
+    setRetrying(true);
+    try {
+      const synced = await retryQueuedRequest(request.id);
+      if (synced) {
+        setRequest(synced);
+        router.replace(`/dua-request/${synced.id}`);
+      } else {
+        Alert.alert(t('common.error'), t('dua.list.retryFailure'));
+      }
+    } catch {
+      Alert.alert(t('common.error'), t('dua.list.retryFailure'));
+    } finally {
+      setRetrying(false);
+    }
+  }, [request, retrying, retryQueuedRequest, router, t]);
+
+  const handleFollowUp = useCallback(async () => {
+    if (!request || request.status !== 'answered') return;
+    const trimmed = followUpText.trim();
+    if (trimmed.length < 10) {
+      Alert.alert(t('common.error'), t('dua.new.validation.short'));
+      return;
+    }
+    if (trimmed.length > 2000) {
+      Alert.alert(t('common.error'), t('dua.new.validation.long'));
+      return;
+    }
+    Keyboard.dismiss();
+    setFollowUpSending(true);
+    try {
+      const created = await submitFollowUp(request.id, trimmed);
+      setFollowUpText('');
+      Alert.alert(t('dua.new.success.title'), t('dua.detail.followUp.success'), [
+        {
+          text: t('dua.new.viewRequest'),
+          onPress: () => router.replace(`/dua-request/${created.id}`),
+        },
+      ]);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '';
+      Alert.alert(
+        t('common.error'),
+        message === 'DUA_FOLLOWUP_OFFLINE' || message === 'DUA_REQUESTS_TIMEOUT'
+          ? t('dua.detail.followUp.offline')
+          : message === 'DUA_RATE_LIMITED'
+            ? t('dua.new.rateLimited')
+            : t('dua.detail.followUp.failure'),
+      );
+    } finally {
+      setFollowUpSending(false);
+    }
+  }, [request, followUpText, submitFollowUp, router, t]);
 
   const formatDate = (date: Date): string => {
     return formatGregorianDateTimeCompact(
@@ -182,7 +245,7 @@ export default function DuaRequestDetailScreen() {
       >
         {/* Status and Category */}
         <View style={styles.metaRow}>
-          <StatusBadge status={request.status} />
+          <StatusBadge status={request.status} requestId={request.id} />
           <View style={styles.categoryBadge}>
             <MaterialIcons
               name={category?.icon as any || 'help'}
@@ -301,10 +364,112 @@ export default function DuaRequestDetailScreen() {
           <View style={[styles.infoCard, { backgroundColor: theme.backgroundSecondary }]}>
             <MaterialIcons name="schedule" size={24} color={theme.tint} />
             <CenteredText style={[styles.infoText, { color: theme.textSecondary }]}>
-              {t('dua.detail.pending')}
+              {isQueuedDuaRequest(request)
+                ? t('dua.detail.queued')
+                : t('dua.detail.pending')}
             </CenteredText>
           </View>
         )}
+
+        {isQueuedDuaRequest(request) ? (
+          <Pressable
+            testID="dua-detail-retry"
+            accessibilityRole="button"
+            accessibilityLabel={t('dua.list.retry')}
+            onPress={() => void handleRetry()}
+            disabled={retrying}
+            style={({ pressed }) => [
+              styles.followUpSend,
+              {
+                backgroundColor: theme.tint,
+                opacity: retrying ? 0.7 : pressed ? 0.85 : 1,
+              },
+            ]}
+          >
+            {retrying ? (
+              <ActivityIndicator size="small" color={theme.onTint} />
+            ) : (
+              <>
+                <MaterialIcons name="cloud-upload" size={18} color={theme.onTint} />
+                <CenteredText style={[styles.followUpSendText, { color: theme.onTint }]}>
+                  {t('dua.list.retry')}
+                </CenteredText>
+              </>
+            )}
+          </Pressable>
+        ) : null}
+
+        {request.status === 'answered' ? (
+          <View style={[styles.followUpCard, { backgroundColor: theme.card, borderColor: theme.cardBorder }]}>
+            <CenteredText style={[styles.cardTitle, { color: theme.text }]}>
+              {t('dua.detail.followUp.title')}
+            </CenteredText>
+            <CenteredText style={[styles.followUpHint, { color: theme.textSecondary }]}>
+              {t('dua.detail.followUp.hint')}
+            </CenteredText>
+            <LocalizedTextInput
+              testID="dua-followup-input"
+              accessibilityLabel={t('dua.detail.followUp.title')}
+              style={[
+                styles.followUpInput,
+                isLatin && styles.followUpInputLatin,
+                { color: theme.text, borderColor: theme.cardBorder, backgroundColor: theme.background },
+              ]}
+              placeholder={t('dua.detail.followUp.placeholder')}
+              placeholderTextColor={theme.textSecondary}
+              value={followUpText}
+              onChangeText={setFollowUpText}
+              multiline
+              textAlignVertical="top"
+              textAlign={isLatin ? 'left' : 'right'}
+              maxLength={2000}
+            />
+            <Pressable
+              testID="dua-followup-submit"
+              accessibilityRole="button"
+              accessibilityLabel={t('dua.detail.followUp.send')}
+              onPress={() => void handleFollowUp()}
+              disabled={followUpSending || followUpText.trim().length < 10}
+              style={({ pressed }) => [
+                styles.followUpSend,
+                {
+                  backgroundColor:
+                    followUpSending || followUpText.trim().length < 10
+                      ? theme.backgroundSecondary
+                      : theme.tint,
+                },
+                pressed && styles.pressed,
+              ]}
+            >
+              {followUpSending ? (
+                <ActivityIndicator size="small" color={theme.tint} />
+              ) : (
+                <>
+                  <MaterialIcons
+                    name="reply"
+                    size={18}
+                    color={
+                      followUpText.trim().length < 10 ? theme.textSecondary : theme.onTint
+                    }
+                  />
+                  <CenteredText
+                    style={[
+                      styles.followUpSendText,
+                      {
+                        color:
+                          followUpText.trim().length < 10
+                            ? theme.textSecondary
+                            : theme.onTint,
+                      },
+                    ]}
+                  >
+                    {t('dua.detail.followUp.send')}
+                  </CenteredText>
+                </>
+              )}
+            </Pressable>
+          </View>
+        ) : null}
 
         <View style={styles.bottomPadding} />
       </ScrollView>
@@ -550,5 +715,46 @@ const styles = StyleSheet.create({
   },
   bottomPadding: {
     height: Spacing.xxl,
+  },
+  followUpCard: {
+    padding: Spacing.md,
+    borderRadius: BorderRadius.lg,
+    borderWidth: 1,
+    marginBottom: Spacing.md,
+    gap: Spacing.sm,
+  },
+  followUpHint: {
+    fontSize: Typography.ui.caption,
+    fontFamily: 'Vazirmatn',
+    textAlign: 'center',
+  },
+  followUpInput: {
+    minHeight: 96,
+    borderWidth: 1,
+    borderRadius: BorderRadius.md,
+    padding: Spacing.sm,
+    fontSize: Typography.ui.body,
+    fontFamily: 'Vazirmatn',
+    textAlign: 'right',
+    writingDirection: 'rtl',
+  },
+  followUpInputLatin: {
+    fontFamily: undefined,
+    textAlign: 'left',
+    writingDirection: 'ltr',
+  },
+  followUpSend: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.xs,
+    paddingVertical: Spacing.sm,
+    borderRadius: BorderRadius.md,
+    marginBottom: Spacing.sm,
+  },
+  followUpSendText: {
+    fontSize: Typography.ui.body,
+    fontWeight: '600',
+    fontFamily: 'Vazirmatn',
   },
 });

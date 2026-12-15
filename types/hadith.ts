@@ -26,6 +26,7 @@ export const HADITH_AUTHENTICITY_GRADES: readonly HadithAuthenticityGrade[] = [
 ] as const;
 
 export type HadithSpecialDay =
+  | 'ramadan_start'
   | 'ramadan'
   | 'laylat_al_qadr'
   | 'eid_al_fitr'

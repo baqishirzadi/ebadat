@@ -58,11 +58,14 @@ appId: com.afghandev.ebadat
     id: "dua-category-dua"
 - scrollUntilVisible:
     element:
-      text: "برادر"
+      id: "dua-gender-male"
     direction: DOWN
     timeout: 15000
 - tapOn:
+    id: "dua-gender-male"
+- tapOn:
     text: "برادر"
+    optional: true
 - tapOn:
     id: "dua-message-input"
 - inputText: "درخواست تست Maestro برای دعای خیر — لطفاً نادیده بگیرید."

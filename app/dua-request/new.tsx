@@ -1,11 +1,23 @@
 /**
  * New Dua Request Screen
- * Form to submit a new request
+ * Form to submit a new request — keyboard-safe, draft-backed, a11y labeled.
  */
 
-import React, { useState } from 'react';
-
-import { View, StyleSheet, ScrollView, Pressable, ActivityIndicator, Alert, KeyboardAvoidingView, Platform } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  View,
+  StyleSheet,
+  ScrollView,
+  Pressable,
+  ActivityIndicator,
+  Alert,
+  Keyboard,
+  Platform,
+  Dimensions,
+  TextInput,
+  type NativeSyntheticEvent,
+  type TextInputContentSizeChangeEventData,
+} from 'react-native';
 import { LocalizedTextInput } from '@/components/ui/LocalizedText';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useNavigation, useRouter } from 'expo-router';
@@ -20,6 +32,17 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RESPONDERS, type ResponderId } from '@/constants/responders';
 import { pickContent } from '@/utils/i18n/content';
 import { useI18n } from '@/utils/i18n/useI18n';
+import {
+  clearDuaDraft,
+  isDraftEmpty,
+  loadDuaDraft,
+  saveDuaDraft,
+} from '@/utils/duaDraft';
+
+const MIN_MESSAGE = 10;
+const MAX_MESSAGE = 2000;
+const INPUT_MIN_HEIGHT = 120;
+const INPUT_MAX_HEIGHT = 200;
 
 export default function NewDuaRequestScreen() {
   const { theme } = useApp();
@@ -30,7 +53,115 @@ export default function NewDuaRequestScreen() {
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
 
-  const handleBack = React.useCallback(() => {
+  const [category, setCategory] = useState<DuaCategory | null>(null);
+  const [message, setMessage] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [gender, setGender] = useState<UserGender | null>(null);
+  const [responderId, setResponderId] = useState<ResponderId | null>('qari_syed_safiullah_shirzadi');
+  const [messageHeight, setMessageHeight] = useState(INPUT_MIN_HEIGHT);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const [draftReady, setDraftReady] = useState(false);
+
+  const scrollRef = useRef<ScrollView>(null);
+  const inputRef = useRef<TextInput>(null);
+  const inputYRef = useRef(0);
+  const draftTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const leavingRef = useRef(false);
+
+  const trimmed = message.trim();
+  const characterCount = message.length;
+  const nearLimit = characterCount >= MAX_MESSAGE - 100;
+  const canSubmit =
+    Boolean(category && gender && responderId) &&
+    trimmed.length >= MIN_MESSAGE &&
+    trimmed.length <= MAX_MESSAGE &&
+    !isSubmitting;
+
+  const disabledReason = useMemo(() => {
+    if (isSubmitting) return null;
+    if (!category) return t('dua.new.hint.needCategory');
+    if (!responderId) return t('dua.new.hint.needResponder');
+    if (!gender) return t('dua.new.hint.needGender');
+    if (!trimmed) return t('dua.new.hint.needMessage');
+    if (trimmed.length < MIN_MESSAGE) return t('dua.new.hint.needShort');
+    return null;
+  }, [category, gender, responderId, trimmed, isSubmitting, t]);
+
+  const persistDraft = useCallback(
+    (next: {
+      message: string;
+      category: DuaCategory | null;
+      gender: UserGender | null;
+      responderId: ResponderId | null;
+    }) => {
+      if (draftTimerRef.current) clearTimeout(draftTimerRef.current);
+      draftTimerRef.current = setTimeout(() => {
+        void saveDuaDraft(next);
+      }, 350);
+    },
+    [],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const draft = await loadDuaDraft();
+      if (cancelled) return;
+      if (draft && !isDraftEmpty(draft)) {
+        setMessage(draft.message);
+        setCategory(draft.category);
+        setGender(draft.gender);
+        setResponderId(draft.responderId ?? 'qari_syed_safiullah_shirzadi');
+      }
+      setDraftReady(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!draftReady || leavingRef.current) return;
+    persistDraft({ message, category, gender, responderId });
+  }, [message, category, gender, responderId, draftReady, persistDraft]);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const onShow = Keyboard.addListener(showEvent, (event) => {
+      if (Platform.OS === 'android') {
+        const windowH = Dimensions.get('window').height;
+        const screenY = event.endCoordinates?.screenY;
+        const fromTop = typeof screenY === 'number' ? Math.max(0, Math.round(windowH - screenY)) : 0;
+        const reported = Math.round(event.endCoordinates?.height ?? 0);
+        setKeyboardHeight(Math.max(fromTop, reported));
+      } else {
+        setKeyboardHeight(Math.round(event.endCoordinates?.height ?? 0));
+      }
+      setTimeout(() => {
+        if (inputYRef.current > 0) {
+          scrollRef.current?.scrollTo({
+            y: Math.max(0, inputYRef.current - 24),
+            animated: true,
+          });
+        }
+      }, Platform.OS === 'android' ? 100 : 50);
+    });
+    const onHide = Keyboard.addListener(hideEvent, () => setKeyboardHeight(0));
+    return () => {
+      onShow.remove();
+      onHide.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (draftTimerRef.current) clearTimeout(draftTimerRef.current);
+    };
+  }, []);
+
+  const leaveScreen = useCallback(() => {
+    leavingRef.current = true;
     if (navigation.canGoBack()) {
       router.back();
       return;
@@ -38,121 +169,168 @@ export default function NewDuaRequestScreen() {
     router.replace('/dua-request');
   }, [navigation, router]);
 
-  const [category, setCategory] = useState<DuaCategory | null>(null);
-  const [message, setMessage] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [gender, setGender] = useState<UserGender | null>(null);
-  const [responderId, setResponderId] = useState<ResponderId | null>('qari_syed_safiullah_shirzadi');
-  const [messageHeight, setMessageHeight] = useState(120);
+  const handleBack = useCallback(() => {
+    const hasDraft =
+      trimmed.length > 0 || Boolean(category) || Boolean(gender);
+    if (!hasDraft) {
+      leaveScreen();
+      return;
+    }
+    Alert.alert(t('dua.new.draft.title'), t('dua.new.draft.body'), [
+      {
+        text: t('dua.new.draft.keep'),
+        onPress: () => {
+          void saveDuaDraft({ message, category, gender, responderId });
+          leaveScreen();
+        },
+      },
+      {
+        text: t('dua.new.draft.discard'),
+        style: 'destructive',
+        onPress: () => {
+          void clearDuaDraft();
+          leaveScreen();
+        },
+      },
+      { text: t('common.cancel'), style: 'cancel' },
+    ]);
+  }, [trimmed, category, gender, message, responderId, leaveScreen, t]);
 
-  const canSubmit = Boolean(category && message.trim() && gender && responderId) && !isSubmitting;
+  const onMessageChange = useCallback((text: string) => {
+    setMessage(text);
+  }, []);
+
+  const onContentSizeChange = useCallback(
+    (event: NativeSyntheticEvent<TextInputContentSizeChangeEventData>) => {
+      const nextHeight = Math.min(
+        INPUT_MAX_HEIGHT,
+        Math.max(INPUT_MIN_HEIGHT, Math.ceil(event.nativeEvent.contentSize.height)),
+      );
+      setMessageHeight((prev) => (prev === nextHeight ? prev : nextHeight));
+      if (keyboardHeight > 0) {
+        requestAnimationFrame(() => {
+          if (inputYRef.current > 0) {
+            scrollRef.current?.scrollTo({
+              y: Math.max(0, inputYRef.current - 24),
+              animated: false,
+            });
+          }
+        });
+      }
+    },
+    [keyboardHeight],
+  );
 
   const handleSubmit = async () => {
-    // Validation
     if (!category) {
       Alert.alert(t('common.error'), t('dua.new.validation.category'));
       return;
     }
-
     if (!gender) {
       Alert.alert(t('common.error'), t('dua.new.validation.gender'));
       return;
     }
-
-    if (!message.trim()) {
+    if (!trimmed) {
       Alert.alert(t('common.error'), t('dua.new.validation.message'));
       return;
     }
-
-    if (message.trim().length < 10) {
+    if (trimmed.length < MIN_MESSAGE) {
       Alert.alert(t('common.error'), t('dua.new.validation.short'));
       return;
     }
-
-    if (message.trim().length > 2000) {
+    if (trimmed.length > MAX_MESSAGE) {
       Alert.alert(t('common.error'), t('dua.new.validation.long'));
       return;
     }
-
     if (!responderId) {
       Alert.alert(t('common.error'), t('dua.new.validation.responder'));
       return;
     }
 
+    Keyboard.dismiss();
     setIsSubmitting(true);
     try {
-      const request = await submitRequest(category, message.trim(), false, gender, responderId);
+      const request = await submitRequest(category, trimmed, false, gender, responderId);
+      await clearDuaDraft();
+      leavingRef.current = true;
 
-      // Success copy follows the returned id, not NetInfo (Android often lies).
-      const isQueuedLocally = request.id.startsWith('offline_') || request.id.startsWith('accepted_');
+      const isQueuedLocally =
+        request.id.startsWith('offline_') || request.id.startsWith('accepted_');
       const successMessage = isQueuedLocally
         ? t('dua.new.success.queued')
         : t('dua.new.success.online');
 
-      // If OS notifications are off, say so — reply pushes otherwise stay silent.
       let pushNeedsSettings = false;
       try {
         const Notifications = await import('expo-notifications');
-        const { openSystemNotificationSettings } = await import('@/utils/duaNotifications');
         const permission = await Notifications.getPermissionsAsync();
-        if (permission.status !== 'granted') {
-          pushNeedsSettings = true;
-          Alert.alert(t('dua.new.notifyTitle'), t('dua.new.notifyBody'), [
-            { text: t('dua.new.notifyLater'), style: 'cancel' },
-            {
-              text: t('dua.new.notifyOpenSettings'),
-              onPress: () => {
-                void openSystemNotificationSettings();
-              },
-            },
-          ]);
-        }
+        pushNeedsSettings = permission.status !== 'granted';
       } catch (pushError) {
         console.warn('Post-submit notification permission check failed:', pushError);
       }
 
-      const showSuccess = () => {
+      if (pushNeedsSettings) {
+        const { openSystemNotificationSettings } = await import('@/utils/duaNotifications');
         Alert.alert(
           t('dua.new.success.title'),
-          successMessage,
+          `${successMessage}\n\n${t('dua.new.notifyBody')}`,
           [
+            {
+              text: t('dua.new.notifyLater'),
+              style: 'cancel',
+              onPress: () => router.replace(`/dua-request/${request.id}`),
+            },
+            {
+              text: t('dua.new.notifyOpenSettings'),
+              onPress: () => {
+                void openSystemNotificationSettings();
+                router.replace(`/dua-request/${request.id}`);
+              },
+            },
             {
               text: t('dua.new.viewRequest'),
               onPress: () => router.replace(`/dua-request/${request.id}`),
             },
-          ]
+          ],
         );
-      };
-
-      if (pushNeedsSettings) {
-        setTimeout(showSuccess, 400);
       } else {
-        showSuccess();
+        Alert.alert(t('dua.new.success.title'), successMessage, [
+          {
+            text: t('dua.new.viewRequest'),
+            onPress: () => router.replace(`/dua-request/${request.id}`),
+          },
+        ]);
       }
     } catch (error) {
       console.error('Failed to submit request:', error);
-      const message = error instanceof Error ? error.message : '';
+      const errMessage = error instanceof Error ? error.message : '';
       const isRateLimited =
-        message === 'DUA_RATE_LIMITED' || /rate[_ ]?limited/i.test(message);
+        errMessage === 'DUA_RATE_LIMITED' || /rate[_ ]?limited/i.test(errMessage);
+      const isTimeout = errMessage === 'DUA_REQUESTS_TIMEOUT';
       Alert.alert(
         t('common.error'),
-        isRateLimited ? t('dua.new.rateLimited') : t('dua.new.failure'),
-        [{ text: t('common.close') }]
+        isRateLimited
+          ? t('dua.new.rateLimited')
+          : isTimeout
+            ? t('dua.new.timeout')
+            : t('dua.new.failure'),
+        [{ text: t('common.close') }],
       );
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const characterCount = message.length;
-  const maxLength = 2000;
+  const barBottomPad =
+    keyboardHeight > 0 ? Spacing.sm : Math.max(insets.bottom, Spacing.sm);
 
   return (
-    <KeyboardAvoidingView
-      style={[styles.container, { backgroundColor: theme.background }]}
-      // Android already uses adjustResize; height behavior double-shrinks the form.
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? 100 : 0}
+    <View
+      style={[
+        styles.container,
+        { backgroundColor: theme.background },
+        keyboardHeight > 0 && { paddingBottom: keyboardHeight },
+      ]}
     >
       <ScreenHeader
         title={t('dua.new.title')}
@@ -162,58 +340,39 @@ export default function NewDuaRequestScreen() {
       />
 
       <ScrollView
+        ref={scrollRef}
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="interactive"
+        keyboardDismissMode="on-drag"
       >
-        {/* Message Input */}
         <View style={styles.section}>
           <CenteredText style={[styles.sectionTitle, { color: theme.text }]}>
-            {t('dua.new.messageLabel')}
+            {t('dua.new.requestType')}
           </CenteredText>
-          <View style={[styles.inputWrapper, { backgroundColor: theme.card, borderColor: theme.cardBorder }]}>
-            <View style={[styles.inputPattern, { borderColor: `${theme.tint}15` }]} />
-            <LocalizedTextInput
-              testID="dua-message-input"
-              style={[
-                styles.textInput,
-                isEnglish && styles.textInputEnglish,
-                { color: theme.text, height: messageHeight },
-              ]}
-              placeholder={t('dua.new.messagePlaceholder')}
-              placeholderTextColor={theme.textSecondary}
-              value={message}
-              onChangeText={setMessage}
-              multiline
-              textAlignVertical="top"
-              textAlign={isEnglish ? 'left' : 'right'}
-              maxLength={maxLength}
-              onContentSizeChange={(event) => {
-                const nextHeight = Math.min(220, Math.max(120, Math.ceil(event.nativeEvent.contentSize.height)));
-                if (nextHeight !== messageHeight) setMessageHeight(nextHeight);
-              }}
-            />
-            <View style={styles.composerFooter}>
-              <MaterialIcons name="edit" size={16} color={theme.textSecondary} />
-              <CenteredText style={[styles.characterCountText, { color: theme.textSecondary }]}>
-                {characterCount} / {maxLength}
-              </CenteredText>
-            </View>
-          </View>
+          <CategorySelector selectedCategory={category} onSelect={setCategory} />
         </View>
 
         <View style={styles.section}>
-          <CenteredText style={[styles.sectionTitle, { color: theme.text }]}>{t('dua.new.responders')}</CenteredText>
+          <CenteredText style={[styles.sectionTitle, { color: theme.text }]}>
+            {t('dua.new.responders')}
+          </CenteredText>
           <View style={styles.responderRow}>
             {RESPONDERS.map((responder) => {
               const selected = responderId === responder.id;
+              const label = pickContent(responder, 'name', language);
               return (
                 <Pressable
                   key={responder.id}
                   testID={`dua-responder-${responder.id}`}
-                  onPress={() => setResponderId(responder.id)}
+                  accessibilityRole="button"
+                  accessibilityLabel={label}
+                  accessibilityState={{ selected }}
+                  onPress={() => {
+                    Keyboard.dismiss();
+                    setResponderId(responder.id);
+                  }}
                   style={({ pressed }) => [
                     styles.responderChip,
                     {
@@ -224,21 +383,15 @@ export default function NewDuaRequestScreen() {
                   ]}
                 >
                   <CenteredText style={[styles.responderText, { color: selected ? theme.tint : theme.text }]}>
-                    {pickContent(responder, 'name', language)}
+                    {label}
                   </CenteredText>
                 </Pressable>
               );
             })}
           </View>
-          <CenteredText style={[styles.genderHint, { color: theme.textSecondary }]}>{t('dua.new.responderRequired')}</CenteredText>
-        </View>
-
-        {/* Category + Gender Row */}
-        <View style={styles.section}>
-          <CenteredText style={[styles.sectionTitle, { color: theme.text }]}>
-            {t('dua.new.requestType')}
+          <CenteredText style={[styles.genderHint, { color: theme.textSecondary }]}>
+            {t('dua.new.responderRequired')}
           </CenteredText>
-          <CategorySelector selectedCategory={category} onSelect={setCategory} />
         </View>
 
         <View style={styles.section}>
@@ -254,7 +407,16 @@ export default function NewDuaRequestScreen() {
               return (
                 <Pressable
                   key={option.id}
-                  onPress={() => setGender(option.id)}
+                  testID={`dua-gender-${option.id}`}
+                  nativeID={`dua-gender-${option.id}`}
+                  accessible
+                  accessibilityRole="button"
+                  accessibilityLabel={option.label}
+                  accessibilityState={{ selected }}
+                  onPress={() => {
+                    Keyboard.dismiss();
+                    setGender(option.id);
+                  }}
                   style={({ pressed }) => [
                     styles.genderChip,
                     {
@@ -264,12 +426,13 @@ export default function NewDuaRequestScreen() {
                     pressed && styles.buttonPressed,
                   ]}
                 >
-                  <MaterialIcons name={option.icon} size={20} color={selected ? theme.tint : theme.textSecondary} />
+                  <MaterialIcons
+                    name={option.icon}
+                    size={20}
+                    color={selected ? theme.tint : theme.textSecondary}
+                  />
                   <CenteredText
-                    style={[
-                      styles.genderText,
-                      { color: selected ? theme.tint : theme.text },
-                    ]}
+                    style={[styles.genderText, { color: selected ? theme.tint : theme.text }]}
                   >
                     {option.label}
                   </CenteredText>
@@ -281,6 +444,64 @@ export default function NewDuaRequestScreen() {
             {t('dua.new.genderHint')}
           </CenteredText>
         </View>
+
+        <View
+          style={styles.section}
+          onLayout={(event) => {
+            inputYRef.current = event.nativeEvent.layout.y;
+          }}
+        >
+          <CenteredText style={[styles.sectionTitle, { color: theme.text }]}>
+            {t('dua.new.messageLabel')}
+          </CenteredText>
+          <CenteredText style={[styles.minHint, { color: theme.textSecondary }]}>
+            {t('dua.new.messageMinHint')}
+          </CenteredText>
+          <View style={[styles.inputWrapper, { backgroundColor: theme.card, borderColor: theme.cardBorder }]}>
+            <View style={[styles.inputPattern, { borderColor: `${theme.tint}15` }]} />
+            <LocalizedTextInput
+              ref={inputRef}
+              testID="dua-message-input"
+              accessibilityLabel={t('dua.new.messageLabel')}
+              style={[
+                styles.textInput,
+                isEnglish && styles.textInputEnglish,
+                { color: theme.text, height: messageHeight },
+              ]}
+              placeholder={t('dua.new.messagePlaceholder')}
+              placeholderTextColor={theme.textSecondary}
+              value={message}
+              onChangeText={onMessageChange}
+              multiline
+              textAlignVertical="top"
+              textAlign={isEnglish ? 'left' : 'right'}
+              maxLength={MAX_MESSAGE}
+              scrollEnabled={messageHeight >= INPUT_MAX_HEIGHT}
+              onContentSizeChange={onContentSizeChange}
+              onFocus={() => {
+                setTimeout(() => {
+                  if (inputYRef.current > 0) {
+                    scrollRef.current?.scrollTo({
+                      y: Math.max(0, inputYRef.current - 24),
+                      animated: true,
+                    });
+                  }
+                }, 80);
+              }}
+            />
+            <View style={styles.composerFooter}>
+              <MaterialIcons name="edit" size={16} color={theme.textSecondary} />
+              <CenteredText
+                style={[
+                  styles.characterCountText,
+                  { color: nearLimit ? '#DC2626' : theme.textSecondary },
+                ]}
+              >
+                {characterCount} / {MAX_MESSAGE}
+              </CenteredText>
+            </View>
+          </View>
+        </View>
       </ScrollView>
 
       <View
@@ -289,12 +510,20 @@ export default function NewDuaRequestScreen() {
           {
             backgroundColor: theme.background,
             borderTopColor: theme.cardBorder,
-            paddingBottom: Math.max(insets.bottom, Spacing.sm),
+            paddingBottom: barBottomPad,
           },
         ]}
       >
+        {!canSubmit && disabledReason ? (
+          <CenteredText style={[styles.disabledHint, { color: theme.textSecondary }]}>
+            {disabledReason}
+          </CenteredText>
+        ) : null}
         <Pressable
           testID="dua-submit-request"
+          accessibilityRole="button"
+          accessibilityLabel={t('dua.new.submit')}
+          accessibilityState={{ disabled: !canSubmit }}
           onPress={handleSubmit}
           disabled={!canSubmit}
           style={({ pressed }) => [
@@ -326,7 +555,7 @@ export default function NewDuaRequestScreen() {
           )}
         </Pressable>
       </View>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
@@ -348,6 +577,11 @@ const styles = StyleSheet.create({
     fontSize: Typography.ui.subtitle,
     fontWeight: '600',
     marginBottom: Spacing.sm,
+    fontFamily: 'Vazirmatn',
+  },
+  minHint: {
+    marginBottom: Spacing.xs,
+    fontSize: Typography.ui.caption,
     fontFamily: 'Vazirmatn',
   },
   genderRow: {
@@ -407,7 +641,7 @@ const styles = StyleSheet.create({
   textInput: {
     fontSize: Typography.ui.body,
     fontFamily: 'Vazirmatn',
-    minHeight: 120,
+    minHeight: INPUT_MIN_HEIGHT,
     textAlign: 'right',
     writingDirection: 'rtl',
   },
@@ -433,6 +667,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
     paddingTop: Spacing.sm,
     borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  disabledHint: {
+    fontSize: Typography.ui.caption,
+    fontFamily: 'Vazirmatn',
+    textAlign: 'center',
+    marginBottom: Spacing.xs,
   },
   submitButton: {
     flexDirection: 'row',

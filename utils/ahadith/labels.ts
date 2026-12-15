@@ -132,6 +132,7 @@ const TOPIC_LABELS_FA: Record<string, string> = {
   qurbani: 'قربانی',
   quran: 'قرآن',
   ramadan: 'رمضان',
+  ramadan_start: 'آغاز رمضان',
   reconciliation: 'آشتی',
   relationships: 'روابط',
   salman: 'سلمان فارسی',
@@ -164,6 +165,7 @@ const TOPIC_LABELS_PS: Record<string, string> = {
   mindset: 'فکر', modesty: 'حیا', mosque: 'جومات', muharram: 'محرم', neighbors: 'ګاونډیان',
   orphans: 'یتیمان', parents: 'مور او پلار', prayer: 'لمونځ', privacy: 'شخصي حریم', prophet: 'پیغمبر',
   purification: 'پاکوالی', purity: 'طهارت', qurbani: 'قرباني', quran: 'قرآن', ramadan: 'رمضان',
+  ramadan_start: 'د رمضان پیل',
   reconciliation: 'روغه جوړه', relationships: 'اړیکې', salman: 'سلمان فارسي', service: 'خدمت',
   signs_of_hour: 'د قیامت نښې', sincerity: 'اخلاص', social_justice: 'ټولنیز عدالت', speech: 'خبرې',
   strength: 'ځواک', sunnah: 'سنت', taqwa: 'تقوا', tawakkul: 'توکل', tashreeq: 'د تشریق ورځې',
@@ -259,6 +261,7 @@ export function getContextTitleFa(
   if (context.specialDayKeys.includes('arafah')) return 'حدیث عرفه';
   if (context.specialDayKeys.includes('tashreeq')) return 'حدیث ایام تشریق';
   if (context.specialDayKeys.includes('hijri_new_year')) return 'حدیث سال نو هجری';
+  if (context.specialDayKeys.includes('ramadan_start')) return 'حدیث آغاز رمضان';
   if (context.specialDayKeys.includes('ramadan')) return 'حدیث رمضان';
   if (context.isFriday) return 'حدیث جمعه';
   return 'حدیث روز';
@@ -275,6 +278,7 @@ export function getContextTitle(
     if (context.specialDayKeys.includes('arafah')) return 'Day of Arafah hadith';
     if (context.specialDayKeys.includes('tashreeq')) return 'Days of Tashreeq hadith';
     if (context.specialDayKeys.includes('hijri_new_year')) return 'Islamic New Year hadith';
+    if (context.specialDayKeys.includes('ramadan_start')) return 'Start of Ramadan hadith';
     if (context.specialDayKeys.includes('ramadan')) return 'Ramadan hadith';
     if (context.isFriday) return 'Friday hadith';
     return 'Hadith of the day';
@@ -286,6 +290,7 @@ export function getContextTitle(
     if (context.specialDayKeys.includes('arafah')) return 'Arefe hadisi';
     if (context.specialDayKeys.includes('tashreeq')) return 'Teşrik günleri hadisi';
     if (context.specialDayKeys.includes('hijri_new_year')) return 'Hicri yılbaşı hadisi';
+    if (context.specialDayKeys.includes('ramadan_start')) return 'Ramazan başlangıcı hadisi';
     if (context.specialDayKeys.includes('ramadan')) return 'Ramazan hadisi';
     if (context.isFriday) return 'Cuma hadisi';
     return 'Günün hadisi';
@@ -297,6 +302,7 @@ export function getContextTitle(
     if (context.specialDayKeys.includes('arafah')) return 'حديث يوم عرفة';
     if (context.specialDayKeys.includes('tashreeq')) return 'حديث أيام التشريق';
     if (context.specialDayKeys.includes('hijri_new_year')) return 'حديث رأس السنة الهجرية';
+    if (context.specialDayKeys.includes('ramadan_start')) return 'حديث بداية رمضان';
     if (context.specialDayKeys.includes('ramadan')) return 'حديث رمضان';
     if (context.isFriday) return 'حديث الجمعة';
     return 'حديث اليوم';
@@ -308,6 +314,7 @@ export function getContextTitle(
   if (context.specialDayKeys.includes('arafah')) return 'د عرفې حدیث';
   if (context.specialDayKeys.includes('tashreeq')) return 'د تشریق ورځو حدیث';
   if (context.specialDayKeys.includes('hijri_new_year')) return 'د هجري نوي کال حدیث';
+  if (context.specialDayKeys.includes('ramadan_start')) return 'د رمضان د پیل حدیث';
   if (context.specialDayKeys.includes('ramadan')) return 'د رمضان حدیث';
   if (context.isFriday) return 'د جمعې حدیث';
   return 'د ورځې حدیث';
@@ -412,6 +419,7 @@ const TOPIC_LABELS_TR: Record<string, string> = {
   qurbani: 'Kurban',
   quran: 'Kur\'an',
   ramadan: 'Ramazan',
+  ramadan_start: 'Ramazan başlangıcı',
   reconciliation: 'Barışma',
   relationships: 'İlişkiler',
   salman: 'Selman-ı Farisi',
@@ -494,6 +502,7 @@ const TOPIC_LABELS_AR: Record<string, string> = {
   qurbani: 'الأضحية',
   quran: 'القرآن',
   ramadan: 'رمضان',
+  ramadan_start: 'بداية رمضان',
   reconciliation: 'الإصلاح',
   relationships: 'العلاقات',
   salman: 'سلمان الفارسي',

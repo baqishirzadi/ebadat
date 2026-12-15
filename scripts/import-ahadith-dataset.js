@@ -18,6 +18,7 @@ const ALLOWED_BOOKS = new Set([
 ]);
 const ALLOWED_GRADES = new Set(['sahih', 'hasan', 'daif']);
 const ALLOWED_SPECIAL_DAYS = new Set([
+  'ramadan_start',
   'ramadan',
   'laylat_al_qadr',
   'eid_al_fitr',

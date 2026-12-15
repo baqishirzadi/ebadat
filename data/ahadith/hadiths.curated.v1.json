@@ -46,9 +46,11 @@
     "is_muttafaq": true,
     "topics": [
       "ramadan",
-      "fasting"
+      "fasting",
+      "ramadan_start"
     ],
     "special_days": [
+      "ramadan_start",
       "ramadan"
     ],
     "hijri_range": {
@@ -921,9 +923,11 @@
     "is_muttafaq": true,
     "topics": [
       "ramadan",
-      "generosity"
+      "generosity",
+      "ramadan_start"
     ],
     "special_days": [
+      "ramadan_start",
       "ramadan"
     ],
     "daily_index": 48,
@@ -2611,5 +2615,89 @@
     "daily_index": 130,
     "english_translation": "The Muslim is the one from whose tongue and hand the Muslims are safe.",
     "turkish_translation": "Müslüman, Müslümanların dilinden ve elinden emin olduğu kimsedir."
+  },
+  {
+    "id": 131,
+    "arabic_text": "إِذَا دَخَلَ رَمَضَانُ فُتِّحَتْ أَبْوَابُ الْجَنَّةِ، وَغُلِّقَتْ أَبْوَابُ جَهَنَّمَ، وَسُلْسِلَتِ الشَّيَاطِينُ",
+    "dari_translation": "چون رمضان داخل شود، درهای بهشت گشوده، درهای دوزخ بسته، و شیاطین به زنجیر کشیده می‌شوند.",
+    "arabic_translation": "إذا دخل رمضان فتحت أبواب الجنة وغلقت أبواب جهنم وسلسلت الشياطين.",
+    "pashto_translation": "کله چې رمضان راشي، د جنت دروازې خلاصېږي، د دوزخ دروازې بندېږي، او شیاطین په زنځیر کېږي.",
+    "source_book": "Bukhari",
+    "source_number": "1899",
+    "is_muttafaq": true,
+    "authenticity_grade": "sahih",
+    "topics": [
+      "ramadan_start",
+      "ramadan",
+      "mercy"
+    ],
+    "special_days": [
+      "ramadan_start",
+      "ramadan"
+    ],
+    "hijri_range": {
+      "month": 9,
+      "day_start": 1,
+      "day_end": 3
+    },
+    "daily_index": 131,
+    "english_translation": "When Ramadan begins, the gates of Paradise are opened, the gates of Hellfire are closed, and the devils are chained.",
+    "turkish_translation": "Ramazan girince cennet kapıları açılır, cehennem kapıları kapanır ve şeytanlar zincire vurulur."
+  },
+  {
+    "id": 132,
+    "arabic_text": "أَتَاكُمْ رَمَضَانُ شَهْرٌ مُبَارَكٌ، فَرَضَ اللَّهُ عَزَّ وَجَلَّ عَلَيْكُمْ صِيَامَهُ، تُفْتَحُ فِيهِ أَبْوَابُ الْجَنَّةِ، وَتُغْلَقُ فِيهِ أَبْوَابُ الْجَحِيمِ، وَتُغَلُّ فِيهِ الشَّيَاطِينُ",
+    "dari_translation": "رمضان، ماهی مبارک، بر شما آمد؛ خداوند روزه‌اش را بر شما فرض کرد. در آن درهای بهشت گشوده، درهای دوزخ بسته، و شیاطین در بند می‌شوند.",
+    "arabic_translation": "أتاكم رمضان شهر مبارك فرض الله عليكم صيامه تفتح فيه أبواب الجنة وتغلق فيه أبواب الجحيم وتغل فيه الشياطين.",
+    "pashto_translation": "رمضان، یوه مبارکه میاشت، تاسو ته راغله؛ الله روژه یې پر تاسو فرض کړه. په دې کې د جنت دروازې خلاصېږي، د دوزخ دروازې بندېږي، او شیاطین بندیږي.",
+    "source_book": "Ahmad",
+    "source_number": "7148",
+    "is_muttafaq": false,
+    "authenticity_grade": "hasan",
+    "topics": [
+      "ramadan_start",
+      "ramadan",
+      "fasting"
+    ],
+    "special_days": [
+      "ramadan_start",
+      "ramadan"
+    ],
+    "hijri_range": {
+      "month": 9,
+      "day_start": 1,
+      "day_end": 3
+    },
+    "daily_index": 132,
+    "english_translation": "Ramadan, a blessed month, has come to you. Allah has made its fasting obligatory upon you. In it the gates of Paradise are opened, the gates of Hellfire are closed, and the devils are chained.",
+    "turkish_translation": "Mübarek bir ay olan Ramazan size geldi. Allah orucunu size farz kıldı. Bu ayda cennet kapıları açılır, cehennem kapıları kapanır ve şeytanlar zincire vurulur."
+  },
+  {
+    "id": 133,
+    "arabic_text": "مَنْ قَامَ رَمَضَانَ إِيمَانًا وَاحْتِسَابًا غُفِرَ لَهُ مَا تَقَدَّمَ مِنْ ذَنْبِهِ",
+    "dari_translation": "هرکس رمضان را از روی ایمان و به امید ثواب به قیام بگذراند، گناهان گذشته‌اش بخشیده می‌شود.",
+    "arabic_translation": "من قام رمضان إيمانا واحتسابا غفر له ما تقدم من ذنبه.",
+    "pashto_translation": "څوک چې رمضان په ایمان او د ثواب په نیت په قیام تېر کړي، پخواني ګناهونه یې بښل کېږي.",
+    "source_book": "Bukhari",
+    "source_number": "37",
+    "is_muttafaq": true,
+    "authenticity_grade": "sahih",
+    "topics": [
+      "ramadan_start",
+      "ramadan",
+      "worship"
+    ],
+    "special_days": [
+      "ramadan_start",
+      "ramadan"
+    ],
+    "hijri_range": {
+      "month": 9,
+      "day_start": 1,
+      "day_end": 30
+    },
+    "daily_index": 133,
+    "english_translation": "Whoever stands (in prayer) in Ramadan out of faith and seeking reward will have their past sins forgiven.",
+    "turkish_translation": "Kim Ramazan’ı iman ederek ve sevabını umarak kıyamla geçirirse geçmiş günahları bağışlanır."
   }
 ]

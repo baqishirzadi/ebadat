@@ -84,9 +84,12 @@ interface DuaContextType {
     gender: UserGender,
     responderId: ResponderId,
   ) => Promise<DuaRequest>;
+  retryQueuedRequest: (localId: string) => Promise<DuaRequest | null>;
+  submitFollowUp: (parentRequestId: string, message: string) => Promise<DuaRequest>;
   refreshRequests: (options?: { silent?: boolean }) => Promise<void>;
   getRequestById: (id: string) => Promise<DuaRequest | null>;
   syncPending: () => Promise<void>;
+  ensureReplyPushToken: () => Promise<void>;
 }
 
 const DuaContext = createContext<DuaContextType | undefined>(undefined);
@@ -242,6 +245,33 @@ export function DuaProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  const ensureReplyPushToken = useCallback(async () => {
+    try {
+      const userId = stateRef.current.userId || (await duaStorage.getOrCreateUserId());
+      if (!stateRef.current.userId) {
+        dispatch({ type: 'SET_USER_ID', payload: userId });
+      }
+      // Never await FCM/Expo token work on the UI path (Android can hang).
+      void import('@/utils/duaNotifications')
+        .then(({ ensureDuaPushRegistration }) =>
+          ensureDuaPushRegistration(userId, {
+            promptForPermission: false,
+            timeoutMs: 10_000,
+          }),
+        )
+        .then((result) => {
+          if (!result.ok) {
+            console.warn('[Dua] reply push ensure skipped:', result.reason, result.message);
+          }
+        })
+        .catch((error) => {
+          console.warn('[Dua] reply push ensure failed:', error);
+        });
+    } catch (error) {
+      console.warn('[Dua] reply push ensure failed:', error);
+    }
+  }, []);
+
   const submitRequest = useCallback(
     async (
       category: DuaCategory,
@@ -296,7 +326,37 @@ export function DuaProvider({ children }: { children: ReactNode }) {
         throw error;
       }
     },
-    []
+    [t]
+  );
+
+  const retryQueuedRequest = useCallback(async (localId: string): Promise<DuaRequest | null> => {
+    const synced = await duaService.retryQueuedRequest(localId);
+    if (synced) {
+      dispatch({ type: 'ADD_REQUEST', payload: synced });
+      dispatch({
+        type: 'SET_REQUESTS',
+        payload: [
+          synced,
+          ...stateRef.current.requests.filter(
+            (item) => item.id !== localId && item.id !== synced.id,
+          ),
+        ],
+      });
+      await duaStorage.cacheRequest(synced);
+    }
+    await refreshRequests({ silent: true });
+    return synced;
+  }, [refreshRequests]);
+
+  const submitFollowUp = useCallback(
+    async (parentRequestId: string, message: string): Promise<DuaRequest> => {
+      const followUp = await duaService.submitFollowUp(parentRequestId, message);
+      dispatch({ type: 'ADD_REQUEST', payload: followUp });
+      await duaStorage.cacheRequest(followUp);
+      void refreshRequests({ silent: true });
+      return followUp;
+    },
+    [refreshRequests],
   );
 
   const getRequestById = useCallback(async (id: string): Promise<DuaRequest | null> => {
@@ -348,9 +408,12 @@ export function DuaProvider({ children }: { children: ReactNode }) {
       isRequestUnread,
       markRequestSeen,
       submitRequest,
+      retryQueuedRequest,
+      submitFollowUp,
       refreshRequests,
       getRequestById,
       syncPending,
+      ensureReplyPushToken,
     }),
     [
       state,
@@ -358,9 +421,12 @@ export function DuaProvider({ children }: { children: ReactNode }) {
       isRequestUnread,
       markRequestSeen,
       submitRequest,
+      retryQueuedRequest,
+      submitFollowUp,
       refreshRequests,
       getRequestById,
       syncPending,
+      ensureReplyPushToken,
     ]
   );
 

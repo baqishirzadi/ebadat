@@ -3,11 +3,11 @@
  * Displays a request in the list
  */
 
-import React from 'react';
-import { View, StyleSheet, Pressable } from 'react-native';
+import React, { useState } from 'react';
+import { View, StyleSheet, Pressable, ActivityIndicator } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { DuaRequest, DUA_CATEGORIES } from '@/types/dua';
+import { DuaRequest, DUA_CATEGORIES, isQueuedDuaRequest } from '@/types/dua';
 import { useApp } from '@/context/AppContext';
 import { Typography, Spacing, BorderRadius } from '@/constants/theme';
 import { StatusBadge } from './StatusBadge';
@@ -25,6 +25,7 @@ interface RequestCardProps {
   disableNavigation?: boolean;
   showArrow?: boolean;
   unread?: boolean;
+  onRetry?: (request: DuaRequest) => Promise<void> | void;
 }
 
 export function RequestCard({
@@ -33,17 +34,19 @@ export function RequestCard({
   disableNavigation,
   showArrow = true,
   unread = false,
+  onRetry,
 }: RequestCardProps) {
   const { theme } = useApp();
   const { t, language } = useI18n();
   const router = useRouter();
+  const [retrying, setRetrying] = useState(false);
 
   const category = DUA_CATEGORIES.find((c) => c.id === request.category);
   const categoryName = category
     ? pickContent(category, 'name', language)
     : t('dua.gender.unknown');
+  const queued = isQueuedDuaRequest(request);
 
-  // Format date
   const formatDate = (date: Date): string => {
     return formatGregorianDateCompact(
       date,
@@ -57,6 +60,16 @@ export function RequestCard({
     (disableNavigation
       ? undefined
       : () => router.push(`/dua-request/${request.id}`));
+
+  const handleRetry = async () => {
+    if (!onRetry || retrying) return;
+    setRetrying(true);
+    try {
+      await onRetry(request);
+    } finally {
+      setRetrying(false);
+    }
+  };
 
   return (
     <Pressable
@@ -72,7 +85,6 @@ export function RequestCard({
         pressed && handlePress && styles.pressed,
       ]}
     >
-      {/* Header */}
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <MaterialIcons
@@ -89,15 +101,13 @@ export function RequestCard({
             testID={`dua-request-${request.id}-unread`}
           />
         </View>
-        <StatusBadge status={request.status} />
+        <StatusBadge status={request.status} requestId={request.id} />
       </View>
 
-      {/* Message Preview */}
       <CenteredText style={[styles.message, { color: theme.text }]} numberOfLines={2}>
         {request.message}
       </CenteredText>
 
-      {/* Footer */}
       <View style={styles.footer}>
         <CenteredText style={[styles.date, { color: theme.textSecondary }]}>
           {formatDate(request.createdAt)}
@@ -114,9 +124,39 @@ export function RequestCard({
             </CenteredText>
           </View>
         )}
+        {queued && onRetry ? (
+          <Pressable
+            testID={`dua-retry-${request.id}`}
+            accessibilityRole="button"
+            accessibilityLabel={t('dua.list.retry')}
+            onPress={(event) => {
+              event.stopPropagation?.();
+              void handleRetry();
+            }}
+            disabled={retrying}
+            style={({ pressed }) => [
+              styles.retryButton,
+              {
+                backgroundColor: `${theme.tint}15`,
+                borderColor: theme.tint,
+              },
+              pressed && styles.pressed,
+            ]}
+          >
+            {retrying ? (
+              <ActivityIndicator size="small" color={theme.tint} />
+            ) : (
+              <>
+                <MaterialIcons name="cloud-upload" size={16} color={theme.tint} />
+                <CenteredText style={[styles.retryText, { color: theme.tint }]}>
+                  {t('dua.list.retry')}
+                </CenteredText>
+              </>
+            )}
+          </Pressable>
+        ) : null}
       </View>
 
-      {/* Arrow */}
       {showArrow && (
         <MaterialIcons
           name={forwardChevronName(language)}
@@ -183,6 +223,21 @@ const styles = StyleSheet.create({
   answeredTextUnread: {
     color: UNREAD_BADGE_COLOR,
     fontFamily: 'Vazirmatn-Bold',
+  },
+  retryButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+    marginTop: Spacing.xs,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+    borderRadius: BorderRadius.md,
+    borderWidth: 1,
+  },
+  retryText: {
+    fontSize: Typography.ui.caption,
+    fontWeight: '600',
+    fontFamily: 'Vazirmatn',
   },
   arrow: {
     position: 'absolute',

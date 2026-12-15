@@ -24,6 +24,7 @@ import {
   QiblaCard,
   QuranGateway,
   QuickActions,
+  RamadanMubarakBanner,
   SectionHeader,
   TodayDateCard,
 } from '@/components/home';
@@ -146,6 +147,7 @@ function HomeDashboardScreen() {
           <RtlView>
             <HomeHeader onCityPress={() => setCityPickerVisible(true)} />
             <TodayDateCard />
+            <RamadanMubarakBanner />
             <QuranGateway />
             <SectionHeader title={t('home.section.prayerTimes')} />
             <PrayerTimesRow prayerTimes={state.prayerTimes} />

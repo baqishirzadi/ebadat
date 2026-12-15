@@ -120,18 +120,59 @@ serve(async (req) => {
         return jsonResponse({ error: "Missing id or response" }, 400);
       }
 
+      const answeredAt = new Date().toISOString();
+      const replyText = String(responseText);
+
+      // Load current thread so the new assistant reply is appended.
+      let nextThread: Array<{ role: string; text: string; at: string }> = [];
+      try {
+        const currentRes = await supabaseFetch(
+          `/rest/v1/dua_requests?id=eq.${encodeURIComponent(id)}&select=message,response,thread&limit=1`,
+          { method: "GET" },
+        );
+        const currentData = await currentRes.json().catch(() => []);
+        const current = Array.isArray(currentData) ? currentData[0] : null;
+        if (current) {
+          const prior = Array.isArray(current.thread) ? current.thread : [];
+          if (prior.length) {
+            nextThread = [...prior];
+          } else {
+            if (typeof current.message === "string" && current.message) {
+              nextThread.push({
+                role: "user",
+                text: current.message,
+                at: answeredAt,
+              });
+            }
+            if (typeof current.response === "string" && current.response) {
+              nextThread.push({
+                role: "assistant",
+                text: current.response,
+                at: answeredAt,
+              });
+            }
+          }
+          nextThread.push({ role: "assistant", text: replyText, at: answeredAt });
+        }
+      } catch (threadError) {
+        console.warn("dua-admin: thread load failed", threadError);
+      }
+
+      const patchBody: Record<string, unknown> = {
+        status: "answered",
+        response: replyText,
+        reviewer_name: reviewerName,
+        reviewer_id: reviewerId,
+        answered_at: answeredAt,
+      };
+      if (nextThread.length) patchBody.thread = nextThread;
+
       const res = await supabaseFetch(
         `/rest/v1/dua_requests?id=eq.${encodeURIComponent(id)}`,
         {
           method: "PATCH",
           headers: { Prefer: "return=minimal" },
-          body: JSON.stringify({
-            status: "answered",
-            response: String(responseText),
-            reviewer_name: reviewerName,
-            reviewer_id: reviewerId,
-            answered_at: new Date().toISOString(),
-          }),
+          body: JSON.stringify(patchBody),
         },
       );
       if (!res.ok) {
@@ -209,6 +250,46 @@ serve(async (req) => {
         } else {
           const result = await pushRes.json().catch(() => null);
           console.log("dua-admin: Expo push result", result);
+
+          // Inspect Expo ticket(s); clear DeviceNotRegistered tokens.
+          const tickets = Array.isArray(result?.data)
+            ? result.data
+            : result?.data
+            ? [result.data]
+            : [];
+          for (const ticket of tickets) {
+            const status = ticket?.status;
+            const errCode = ticket?.details?.error || ticket?.message;
+            if (status === "error") {
+              console.error("dua-admin: Expo push ticket error", errCode, ticket);
+              if (
+                errCode === "DeviceNotRegistered" ||
+                errCode === "InvalidCredentials" ||
+                /DeviceNotRegistered/i.test(String(errCode || ""))
+              ) {
+                const clearRes = await supabaseFetch(
+                  `/rest/v1/user_metadata?user_id=eq.${encodeURIComponent(userId)}`,
+                  {
+                    method: "PATCH",
+                    headers: { Prefer: "return=minimal" },
+                    body: JSON.stringify({ device_token: null }),
+                  },
+                );
+                if (!clearRes.ok) {
+                  const clearErr = await clearRes.text().catch(() => "");
+                  console.error(
+                    "dua-admin: failed to clear dead device_token",
+                    clearErr?.slice(0, 300),
+                  );
+                } else {
+                  console.log(
+                    "dua-admin: cleared dead device_token for user",
+                    userId,
+                  );
+                }
+              }
+            }
+          }
         }
       } catch (notifyError) {
         console.error("dua-admin: failed to send notification", notifyError);

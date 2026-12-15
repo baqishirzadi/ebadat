@@ -356,8 +356,8 @@ export function SurahList() {
   }, [hifz16Line, readingMode, router]);
 
   /**
-   * Mode chips and the continue card share one resume path with the home
-   * gateway: set the reading mode, then open the last ayah in that mode.
+   * Continue card resume path (shared with the home gateway): set the reading
+   * mode, then open the last ayah. List mode chips only call setQuranReadingMode.
    */
   const openLastRead = useCallback((mode: QuranReadingMode) => {
     openQuranInMode({
@@ -459,7 +459,7 @@ export function SurahList() {
             label: t('quran.reading.hifz16.chip'),
             a11y: t('quran.hifz16.hint'),
             testID: 'quran-reading-hifz16',
-            onPress: () => openLastRead('hifz15'),
+            onPress: () => setQuranReadingMode('hifz15'),
           },
           {
             key: 'translation',
@@ -468,7 +468,7 @@ export function SurahList() {
             label: t('quran.reading.translation'),
             a11y: t('quran.reading.translation'),
             testID: 'quran-reading-translation',
-            onPress: () => openLastRead('translation'),
+            onPress: () => setQuranReadingMode('translation'),
           },
           {
             key: 'tafsir',
@@ -479,7 +479,7 @@ export function SurahList() {
               ? `${tafsirSource.title} — ${tafsirSource.author}`
               : t(tafsirSubtitleKey),
             testID: 'quran-reading-tafsir',
-            onPress: () => openLastRead('tafsir'),
+            onPress: () => setQuranReadingMode('tafsir'),
           },
         ]}
       />

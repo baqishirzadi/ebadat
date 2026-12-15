@@ -1,0 +1,33 @@
+appId: com.afghandev.ebadat
+---
+# Lightweight dua form smoke (assumes onboarding already done).
+- launchApp
+- openLink: "ebadat:///dua-request/new"
+- extendedWaitUntil:
+    visible:
+      id: "dua-message-input"
+    timeout: 25000
+- tapOn:
+    id: "dua-category-dua"
+- scrollUntilVisible:
+    element:
+      id: "dua-gender-male"
+    direction: DOWN
+    timeout: 15000
+- tapOn:
+    id: "dua-gender-male"
+- tapOn:
+    text: "برادر"
+    optional: true
+- tapOn:
+    id: "dua-message-input"
+- inputText: "تست کیبورد و ارسال دعا از Maestro — نادیده بگیرید."
+- hideKeyboard
+- assertVisible:
+    id: "dua-submit-request"
+- tapOn:
+    id: "dua-submit-request"
+- extendedWaitUntil:
+    visible: ".*موفق|.*درخواست|.*ارسال|.*مشاهده.*"
+    timeout: 30000
+- takeScreenshot: ios-dua-form-smoke

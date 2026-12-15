@@ -1,4 +1,5 @@
 export { TodayDateCard } from './TodayDateCard';
+export { RamadanMubarakBanner } from './RamadanMubarakBanner';
 export { ContinueReadingCard } from './ContinueReadingCard';
 export { AdhanStatusCard } from './AdhanStatusCard';
 export { DreamInterpreterWidget } from './DreamInterpreterWidget';

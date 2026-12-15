@@ -7,6 +7,7 @@ const SERVICE_ROLE_KEY =
 const HADITH_ADMIN_PIN = Deno.env.get("HADITH_ADMIN_PIN") ?? "";
 
 const SPECIAL_DAY_KEYS = new Set([
+  "ramadan_start",
   "ramadan",
   "laylat_al_qadr",
   "eid_al_fitr",

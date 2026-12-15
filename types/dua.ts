@@ -9,6 +9,14 @@ export type RequestStatus = 'pending' | 'answered' | 'closed';
 export type UserGender = 'male' | 'female' | 'unspecified';
 import type { ResponderId } from '@/constants/responders';
 
+export type DuaThreadRole = 'user' | 'assistant';
+
+export interface DuaThreadTurn {
+  role: DuaThreadRole;
+  text: string;
+  at: string;
+}
+
 export interface DuaRequest {
   id: string;
   userId: string;
@@ -25,6 +33,18 @@ export interface DuaRequest {
   response?: string;
   reviewerId?: string;
   reviewerName?: string;
+  /** Client idempotency key — retries must reuse the same value. */
+  clientRequestId?: string;
+  /** When this row continues an earlier answered request. */
+  parentRequestId?: string;
+  /** Ordered conversation turns for follow-ups. */
+  thread?: DuaThreadTurn[];
+}
+
+/** Local offline / unresolved submissions not yet acknowledged by the server. */
+export function isQueuedDuaRequest(request: Pick<DuaRequest, 'id'> | string): boolean {
+  const id = typeof request === 'string' ? request : request.id;
+  return id.startsWith('offline_') || id.startsWith('accepted_');
 }
 
 export interface UserMetadata {

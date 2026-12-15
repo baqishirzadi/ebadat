@@ -31,6 +31,9 @@ export function CategorySelector({ selectedCategory, onSelect }: CategorySelecto
           <Pressable
             key={category.id}
             testID={`dua-category-${category.id}`}
+            accessibilityRole="button"
+            accessibilityLabel={pickContent(category, 'name', language)}
+            accessibilityState={{ selected: isSelected }}
             onPress={() => onSelect(category.id)}
             style={({ pressed }) => [
               styles.categoryChip,

@@ -89,7 +89,7 @@ for (let offset = 0; offset < 730; offset += 1) {
   }
 }
 
-assert(hadiths.length === 130, `expected 130 hadiths, got ${hadiths.length}`);
+assert(hadiths.length === 133, `expected 133 hadiths, got ${hadiths.length}`);
 
 // The reviewed collection is intentionally smaller than 365 distinct records,
 // but the calendar resolver must still deliver one stable, non-empty Hadith on
@@ -102,6 +102,18 @@ for (let offset = 0; offset < 365; offset += 1) {
   assert(canonical.dateKey === dateKey, `${dateKey}: canonical Kabul date changed`);
   assert(canonical.text.length > 0, `${dateKey}: daily Hadith text is empty`);
 }
+const ramadanStartDate = new Date('2026-02-18T12:00:00+04:30');
+const ramadanStartContext = getAhadithCalendarContext(ramadanStartDate);
+assert(
+  ramadanStartContext.specialDayKeys.includes('ramadan_start'),
+  'Official Afghanistan Ramadan 1 2026-02-18 must expose ramadan_start',
+);
+const ramadanStartSelection = selectDailyHadith(hadiths, ramadanStartDate);
+assert(
+  ramadanStartSelection.hadith.special_days?.includes('ramadan_start'),
+  `Official Afghanistan Ramadan 1: expected ramadan_start, got hadith ${ramadanStartSelection.hadith.id}`,
+);
+
 assertSpecial(3, 'arafah', 'Official Afghanistan Arafah 2026-05-26');
 assertSpecial(4, 'eid_al_adha', 'Official Afghanistan Eid al-Adha 2026-05-27');
 assertSpecial(5, 'tashreeq', 'Official Afghanistan Tashreeq day 1 2026-05-28');

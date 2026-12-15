@@ -103,6 +103,7 @@ export const ahadithMessages = {
   'ahadith.book.ibnMajah': { dari: 'ابن ماجه', pashto: 'ابن ماجه', english: 'Ibn Majah', turkish: 'İbn Mace', arabic: 'ابن ماجه' },
 
   'ahadith.specialDay.ramadan': { dari: 'رمضان', pashto: 'رمضان', english: 'Ramadan', turkish: 'Ramazan', arabic: 'رمضان' },
+  'ahadith.specialDay.ramadanStart': { dari: 'آغاز رمضان', pashto: 'د رمضان پیل', english: 'Start of Ramadan', turkish: 'Ramazan başlangıcı', arabic: 'بداية رمضان' },
   'ahadith.specialDay.laylatAlQadr': { dari: 'شب قدر (۲۷ رمضان)', pashto: 'د قدر شپه (۲۷ رمضان)', english: 'Laylat al-Qadr (27 Ramadan)', turkish: 'Kadir Gecesi (27 Ramazan)', arabic: 'ليلة القدر (٢٧ رمضان)' },
   'ahadith.specialDay.eidAlFitr': { dari: 'عید فطر', pashto: 'کوچنی اختر', english: 'Eid al-Fitr', turkish: 'Ramazan Bayramı', arabic: 'عيد الفطر' },
   'ahadith.specialDay.eidAlAdha': { dari: 'عید قربان', pashto: 'لوی اختر', english: 'Eid al-Adha', turkish: 'Kurban Bayramı', arabic: 'عيد الأضحى' },

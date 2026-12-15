@@ -51,6 +51,7 @@ function epochDayToKabulNoon(epochDay: number): Date {
 function keysForHijriDate(month: number, day: number): HadithSpecialDay[] {
   const keys: HadithSpecialDay[] = [];
   if (month === 9) {
+    if (day === 1) keys.push('ramadan_start');
     keys.push('ramadan');
     if (day === 27) keys.push('laylat_al_qadr');
   }

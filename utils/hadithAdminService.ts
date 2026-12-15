@@ -90,6 +90,7 @@ function rowToHadith(row: Partial<HadithEntryDTO>): Hadith | null {
   if (Array.isArray(row.special_days) && row.special_days.length > 0) {
     hadith.special_days = row.special_days.filter(
       (item): item is NonNullable<Hadith['special_days']>[number] =>
+        item === 'ramadan_start' ||
         item === 'ramadan' ||
         item === 'laylat_al_qadr' ||
         item === 'eid_al_fitr' ||

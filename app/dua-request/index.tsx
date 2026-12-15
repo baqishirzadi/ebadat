@@ -3,9 +3,9 @@
  * Lists all user's requests
  */
 
-import React, { useEffect } from 'react';
-import { View, StyleSheet, FlatList, ActivityIndicator, Pressable, RefreshControl } from 'react-native';
-import { useNavigation, useRouter } from 'expo-router';
+import React, { useCallback, useEffect } from 'react';
+import { View, StyleSheet, FlatList, ActivityIndicator, Pressable, RefreshControl, Alert } from 'react-native';
+import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useApp } from '@/context/AppContext';
 import { useDua } from '@/context/DuaContext';
@@ -15,12 +15,13 @@ import CenteredText from '@/components/CenteredText';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useI18n } from '@/utils/i18n/useI18n';
+import type { DuaRequest } from '@/types/dua';
 
 export default function DuaRequestsScreen() {
   const { theme } = useApp();
   const { t, isLatin } = useI18n();
   const isEnglish = isLatin;
-  const { state, refreshRequests, syncPending, isRequestUnread } = useDua();
+  const { state, refreshRequests, syncPending, isRequestUnread, retryQueuedRequest, ensureReplyPushToken } = useDua();
   const router = useRouter();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
@@ -38,6 +39,12 @@ export default function DuaRequestsScreen() {
     refreshRequests();
   }, []);
 
+  useFocusEffect(
+    useCallback(() => {
+      void ensureReplyPushToken();
+    }, [ensureReplyPushToken]),
+  );
+
   const handleRefresh = async () => {
     setRefreshing(true);
     await syncPending();
@@ -45,8 +52,29 @@ export default function DuaRequestsScreen() {
     setRefreshing(false);
   };
 
-  const renderRequest = ({ item }: { item: any }) => (
-    <RequestCard request={item} unread={isRequestUnread(item.id)} />
+  const handleRetry = useCallback(async (request: DuaRequest) => {
+    try {
+      const synced = await retryQueuedRequest(request.id);
+      if (!synced) {
+        Alert.alert(t('common.error'), t('dua.list.retryFailure'));
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '';
+      Alert.alert(
+        t('common.error'),
+        message === 'DUA_RETRY_OFFLINE' || message === 'DUA_REQUESTS_TIMEOUT'
+          ? t('dua.list.retryOffline')
+          : t('dua.list.retryFailure'),
+      );
+    }
+  }, [retryQueuedRequest, t]);
+
+  const renderRequest = ({ item }: { item: DuaRequest }) => (
+    <RequestCard
+      request={item}
+      unread={isRequestUnread(item.id)}
+      onRetry={handleRetry}
+    />
   );
 
   const renderEmpty = () => (

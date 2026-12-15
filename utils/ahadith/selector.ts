@@ -12,6 +12,7 @@ const SPECIAL_PRIORITY: ReadonlyArray<NonNullable<Hadith['special_days']>[number
   'first_10_dhul_hijjah',
   'hijri_new_year',
   'ashura',
+  'ramadan_start',
   'ramadan',
 ];
 function sortDeterministic(items: Hadith[]): Hadith[] {

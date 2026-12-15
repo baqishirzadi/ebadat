@@ -2,6 +2,7 @@ appId: com.afghandev.ebadat
 ---
 - launchApp:
     clearState: true
+    clearKeychain: true
 - waitForAnimationToEnd:
     timeout: 15000
 - extendedWaitUntil:

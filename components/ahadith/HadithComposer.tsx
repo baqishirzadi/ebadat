@@ -29,6 +29,7 @@ const GRADE_OPTIONS: { value: HadithAuthenticityGrade; label: string }[] = [
 ];
 
 const SPECIAL_DAYS: { key: HadithSpecialDay; label: string }[] = [
+  { key: 'ramadan_start', label: 'آغاز رمضان' },
   { key: 'ramadan', label: 'رمضان' },
   { key: 'laylat_al_qadr', label: 'شب قدر (۲۷ رمضان)' },
   { key: 'eid_al_fitr', label: 'عید فطر' },

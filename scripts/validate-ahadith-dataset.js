@@ -15,6 +15,7 @@ const ALLOWED_BOOKS = new Set([
 ]);
 const ALLOWED_GRADES = new Set(['sahih', 'hasan', 'daif']);
 const ALLOWED_SPECIAL_DAYS = new Set([
+  'ramadan_start',
   'ramadan',
   'laylat_al_qadr',
   'eid_al_fitr',
@@ -25,7 +26,7 @@ const ALLOWED_SPECIAL_DAYS = new Set([
   'hijri_new_year',
   'ashura',
 ]);
-const EXPECTED_PRODUCTION_COUNT = 130;
+const EXPECTED_PRODUCTION_COUNT = 133;
 
 function fail(message) {
   console.error(`[verify:ahadith-data] ${message}`);

@@ -87,6 +87,7 @@ function normalizeRemoteHadith(input: Partial<HadithEntryDTO>): Hadith | null {
   if (Array.isArray(input.special_days) && input.special_days.length > 0) {
     const special = input.special_days.filter(
       (item): item is NonNullable<Hadith['special_days']>[number] =>
+        item === 'ramadan_start' ||
         item === 'ramadan' ||
         item === 'laylat_al_qadr' ||
         item === 'eid_al_fitr' ||

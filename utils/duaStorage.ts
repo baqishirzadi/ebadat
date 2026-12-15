@@ -101,8 +101,9 @@ export async function getDeviceToken(): Promise<string | null> {
 export async function savePendingRequest(request: DuaRequest): Promise<void> {
   try {
     const pending = await getPendingRequests();
-    pending.push(request);
-    await AsyncStorage.setItem(STORAGE_KEYS.PENDING_REQUESTS, JSON.stringify(pending));
+    const next = pending.filter((item) => item.id !== request.id);
+    next.push(request);
+    await AsyncStorage.setItem(STORAGE_KEYS.PENDING_REQUESTS, JSON.stringify(next));
   } catch (error) {
     console.error('Failed to save pending request:', error);
     throw error;
