@@ -19,7 +19,12 @@ ios-articles.png
 # Local release artifacts and inspection output are not source inputs for the
 # remote iOS build. Keeping them out prevents EAS upload timeouts.
 build
+.tmp
+.tmp/
 .tmp-verify
+android/phone-*.png
+android/play-*.png
+android/tasbih-*.png
 .expo
 *.apk
 *.aab
