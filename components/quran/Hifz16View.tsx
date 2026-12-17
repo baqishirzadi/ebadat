@@ -3475,9 +3475,19 @@ export const Hifz16View = memo(function Hifz16View({
   const [listHeight, setListHeight] = useState(() => Math.max(1, Math.floor(Math.max(viewport.width, viewport.height))));
   const onListLayout = useCallback((event: LayoutChangeEvent) => {
     const nextHeight = Math.floor(event.nativeEvent.layout.height);
-    const nextWidth = Math.ceil(event.nativeEvent.layout.width);
+    const nextWidth = event.nativeEvent.layout.width;
     if (nextHeight > 0) setListHeight((prev) => (prev === nextHeight ? prev : nextHeight));
-    if (nextWidth > 0) setMeasuredPageWidth((prev) => (prev === nextWidth ? prev : nextWidth));
+    if (nextWidth > 0) {
+      // Keep the exact measured dp width instead of Math.ceil: on Android
+      // fractional densities (e.g. 1080px / 2.625 = 411.43dp), rounding up to
+      // 412dp widens the slot by ~2 physical pixels right after mount and makes
+      // native Hifz15PageView re-justify tatweel lines. Ignore <0.5px jitter.
+      const epsilon = 0.5 / PixelRatio.get();
+      setMeasuredPageWidth((prev) => {
+        const current = prev > 0 ? prev : layoutWidthRef.current;
+        return Math.abs(current - nextWidth) < epsilon ? prev : nextWidth;
+      });
+    }
   }, []);
 
   const pageHeight = listHeight;

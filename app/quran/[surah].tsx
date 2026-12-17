@@ -143,12 +143,26 @@ export default function QuranReaderScreen() {
   const [hifzOnKhatm, setHifzOnKhatm] = useState(false);
   const [hifzOnCredits, setHifzOnCredits] = useState(false);
   const [forcedHifz, setForcedHifz] = useState<ForcedHifzTarget | null>(null);
+  // Frozen initial target for non-chip entry so route-param echoes from
+  // onHifzVisiblePosition never change Hifz15View's mount key or initial props.
+  const [hifzMount, setHifzMount] = useState<{
+    surah: number;
+    ayah: number;
+    page: number | null;
+    rev: number;
+  }>(() => ({
+    surah: surahNumber,
+    ayah: initialAyah,
+    page: requestedHifzPage,
+    rev: 0,
+  }));
   const [forcedScrollTarget, setForcedScrollTarget] = useState<ForcedScrollTarget | null>(null);
   // Surah whose recitation this screen started. Playback of that surah keeps
   // the highlight and the player even after a swipe leaves the route surah.
   const followedPlaybackSurahRef = useRef<number | null>(null);
-  /** True while setParams echoes the settled hifz page — do not rewind the pager. */
-  const hifzRouteEchoRef = useRef(false);
+  /** Route keys echoed by setParams for settled hifz pages — do not rewind or remount. */
+  const hifzRouteEchoesRef = useRef<Set<string>>(new Set());
+  const hifzRouteInitializedRef = useRef(false);
   const hifzPageNumber = hifzVisiblePage ?? findHifzPageForAyah(hifzVisibleSurah, hifzVisibleAyah);
   const headerSurahNumber = useMemo(() => {
     if (!hifz16Line || hifzOnDedication || hifzOnKhatm || hifzOnCredits) return surahNumber;
@@ -225,7 +239,16 @@ export default function QuranReaderScreen() {
         String(routeAyah) !== String(initialAyah) ||
         String(page) !== String(requestedHifzPage ?? '')
       ) {
-        hifzRouteEchoRef.current = true;
+        const echoedPage = getHifzPage(page) ? page : null;
+        const echoedSurah = routeSurah > 0 ? routeSurah : 1;
+        const echoedAyah = routeAyah > 0 ? routeAyah : 1;
+        if (
+          echoedSurah !== surahNumber ||
+          echoedAyah !== initialAyah ||
+          echoedPage !== requestedHifzPage
+        ) {
+          hifzRouteEchoesRef.current.add(`${echoedSurah}:${echoedAyah}:${echoedPage ?? ''}`);
+        }
         router.setParams({
           surah: String(routeSurah),
           ayah: String(routeAyah),
@@ -237,15 +260,26 @@ export default function QuranReaderScreen() {
   }, [initialAyah, jumpMode, requestedHifzPage, router, surahNumber]);
 
   useEffect(() => {
-    if (hifzRouteEchoRef.current) {
-      hifzRouteEchoRef.current = false;
+    if (!hifzRouteInitializedRef.current) {
+      hifzRouteInitializedRef.current = true;
       return;
     }
+    const routeKey = `${surahNumber}:${initialAyah}:${requestedHifzPage ?? ''}`;
+    if (hifzRouteEchoesRef.current.delete(routeKey)) {
+      return;
+    }
+    hifzRouteEchoesRef.current.clear();
     setHifzVisibleSurah(surahNumber);
     setHifzVisibleAyah(initialAyah);
     setTranslationVisibleAyah(initialAyah);
     setTafsirVisibleAyah(initialAyah);
     setHifzVisiblePage(requestedHifzPage ?? findHifzPageForAyah(surahNumber, initialAyah));
+    setHifzMount((prev) => ({
+      surah: surahNumber,
+      ayah: initialAyah,
+      page: requestedHifzPage,
+      rev: prev.rev + 1,
+    }));
     setHifzOnDedication(false);
     setHifzOnKhatm(false);
     setHifzOnCredits(false);
@@ -966,12 +1000,15 @@ export default function QuranReaderScreen() {
       {hifz16Line ? (
         <View style={{ flex: 1 }}>
           <Hifz15View
-            // Page-only mount key: same mushaf page after a mode chip must not
-            // remount (and re-glide) just because ayah/surah params echoed.
-            key={`hifz16-page-${forcedHifz?.page ?? requestedHifzPage ?? hifzVisiblePage ?? 'boot'}`}
-            surahNumber={forcedHifz?.surah ?? surahNumber}
-            initialAyah={forcedHifz?.ayah ?? initialAyah}
-            initialPage={forcedHifz?.page ?? requestedHifzPage}
+            // Frozen mount key + initial props: route-param echoes from settled
+            // page turns (or audio follow) must not remount Hifz15View or trigger
+            // its internal reset effect; external jumps bump hifzMount.rev.
+            key={forcedHifz
+              ? `hifz16-page-${forcedHifz.page}`
+              : `hifz16-mount-${hifzMount.rev}-${hifzMount.page ?? 'auto'}`}
+            surahNumber={forcedHifz?.surah ?? hifzMount.surah}
+            initialAyah={forcedHifz?.ayah ?? hifzMount.ayah}
+            initialPage={forcedHifz?.page ?? hifzMount.page}
             contentPaddingTop={contentPaddingTop}
             contentPaddingBottom={contentPaddingBottom}
             chromeSuppressed={audioDockVisible}

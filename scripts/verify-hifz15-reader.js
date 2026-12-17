@@ -305,12 +305,13 @@ if (!androidView.includes('PorterDuff.Mode.CLEAR') || androidView.includes('priv
   fail('Android body bitmap must stay transparent (no opaque paper fill) so highlights show under text');
 }
 if (
-  !androidView.includes('val manzilBand = 24f * density')
+  !androidView.includes('val manzilBand = 20f * density')
   || !androidView.includes('bottomInset - manzilBand')
-  || !androidView.includes('val manzilBoxTop = outerBottom + 3f * density')
+  || !androidView.includes('val textBottom = outerBottom - 9f * density')
+  || !androidView.includes('val manzilBoxTop = outerBottom + 1.5f * density')
   || !androidView.includes('val manzilBoxH = 16f * density')
 ) {
-  fail('Android المنزل must sit in a box fully below the lowered gold frame (outerBottom + 3)');
+  fail('Android gold frame must sit 4dp lower with anchored textBottom (outerBottom - 9) and المنزل below (outerBottom + 1.5)');
 }
 if (
   !androidView.includes('val cardNudge = 3f * density')

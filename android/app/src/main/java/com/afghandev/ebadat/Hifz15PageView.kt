@@ -364,8 +364,9 @@ class Hifz15PageView(context: Context) : View(context) {
 
     val density = resources.displayMetrics.density
     val outerTop = topInset + 8f * density
-    // Extra manzil room; gold frame sits ~4dp lower than the old 8+20 reserve (28dp → 24dp).
-    val manzilBand = 24f * density
+    // Lower the gold frame 4dp (24dp → 20dp) while keeping textBottom anchored
+    // below so line 15 kasra clears the bottom border, with room left for المنزل.
+    val manzilBand = 20f * density
     val outerBottom = height.toFloat() - bottomInset - manzilBand
     val marksGutter = marksGutterDp * density
     val leftOuterPad = leftOuterPadDp * density
@@ -432,7 +433,7 @@ class Hifz15PageView(context: Context) : View(context) {
     }
 
     val textTop = ruleY + 6f * density
-    val textBottom = outerBottom - 5f * density
+    val textBottom = outerBottom - 9f * density
     val rowHeight = (textBottom - textTop) / lineCount.toFloat()
     if (rowHeight <= 8f * density) return
 
@@ -588,13 +589,13 @@ class Hifz15PageView(context: Context) : View(context) {
       density = density,
     )
 
-    // المنزل fully below the gold frame (match iOS manzilBox at outerBottom + 3).
+    // المنزل centered below the lowered gold frame, clear of the audio player dock.
     val manzilSurah = if (headerSurah > 0) headerSurah else firstSurahOnPage()
     val manzil = manzilNumber(manzilSurah)
     metaPaint.color = accentColor
     metaPaint.textAlign = Paint.Align.CENTER
     metaPaint.textSize = 13f * resources.displayMetrics.scaledDensity
-    val manzilBoxTop = outerBottom + 3f * density
+    val manzilBoxTop = outerBottom + 1.5f * density
     val manzilBoxH = 16f * density
     val manzilBaseline = manzilBoxTop + manzilBoxH * 0.72f
     canvas.drawText("المنزل ${toArabicNumerals(manzil)}", (frameLeft + frameRight) / 2f, manzilBaseline, metaPaint)

@@ -62,7 +62,7 @@
       </intent-filter>
       <meta-data android:name="android.appwidget.provider" android:resource="@xml/widgetprovider_prayertimeswidget"/>
     </receiver>
-    <receiver android:name=".widget.PrayerTimesLockWidget" android:exported="true" android:label="اوقات نماز">
+    <receiver android:name=".widget.PrayerTimesLockWidget" android:exported="true" android:label="@string/widget_prayertimeslockwidget_label">
       <intent-filter>
         <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
         <action android:name="android.appwidget.action.APPWIDGET_UPDATE_OPTIONS"/>

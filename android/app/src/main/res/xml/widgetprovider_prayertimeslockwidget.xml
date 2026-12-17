@@ -1,17 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:minWidth="110dp"
     android:minHeight="40dp"
     android:targetCellWidth="2"
     android:targetCellHeight="1"
     android:resizeMode="none"
     android:description="@string/widget_prayertimeslockwidget_description"
-    android:initialLayout="@layout/rn_widget"
-    android:previewImage="@drawable/prayertimeswidget_preview"
+    android:initialLayout="@layout/widget_prayertimeslock_preview"
+    android:initialKeyguardLayout="@layout/widget_prayertimeslock_preview"
+    android:previewImage="@drawable/prayertimeslockwidget_preview"
+    android:previewLayout="@layout/widget_prayertimeslock_preview"
     android:updatePeriodMillis="1800000"
     android:widgetCategory="home_screen"
     app:targetHost="lock_and_aod|cover"
     app:widgetSize="small"
-    app:widgetStyle="monotone">
+    app:widgetStyle="monotone"
+    tools:targetApi="s">
 </appwidget-provider>
