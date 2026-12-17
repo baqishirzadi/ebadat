@@ -517,6 +517,7 @@ export function QuranAyahArabic({
             fontSize={fontSize}
             color={numberColor ?? color}
             fillColor={numberFillColor}
+            standalone
           />
         </View>
       ) : null}
