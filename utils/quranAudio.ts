@@ -5,6 +5,7 @@ import TrackPlayer, { Event, RepeatMode, State as TrackPlayerState, type AddTrac
 import { getSurah as getSurahName, toArabicNumerals } from '@/data/surahNames';
 import type { AppLanguage } from '@/types/quran';
 import { translateUi } from '@/utils/i18n/catalog';
+import { RECITER_PORTRAITS } from '@/utils/quranReciterPortraits';
 import { ensureSharedTrackPlayerReady, isSharedTrackPlayerReady } from '@/utils/sharedTrackPlayer';
 
 export type ReciterKey =
@@ -963,6 +964,7 @@ class QuranAudioManager {
         title: this.buildTrackTitle(surah, ayahNumber),
         artist: RECITERS[reciter].name,
         album: 'القرآن الكريم',
+        artwork: RECITER_PORTRAITS[reciter],
         mediaType: 'quran',
         reciterKey: reciter,
         surah,
