@@ -467,15 +467,7 @@ export async function buildAdhanHealthReport(locale: AdhanPermissionLocale = 'fa
     });
   }
 
-  checks.push({
-    id: 'maghrib_policy',
-    title: healthText(locale, 'تأخیر نماز شام', 'د ماښام لمانځه ځنډ', 'Maghrib delay'),
-    body: health.maghribOffsetMinutes === 5
-      ? healthText(locale, 'اذان شام در همهٔ موقعیت‌ها دقیقاً ۵ دقیقه پس از وقت محاسبه‌شده زمان‌بندی می‌شود.', 'د ماښام اذان په ټولو ځایونو کې د حساب شوي وخت څخه دقیقې ۵ دقیقې وروسته مهالوېش کېږي.', 'The Maghrib adhan is scheduled exactly 5 minutes after the calculated time everywhere.')
-      : healthText(locale, 'سیاست تأخیر ۵ دقیقه‌ای نماز شام فعال نیست؛ زمان‌بندی را بازیابی کنید.', 'د ماښام لمانځه د ۵ دقیقو ځنډ تګلاره فعاله نه ده؛ مهالوېش بیا جوړ کړئ.', 'The 5-minute Maghrib delay is not applied; repair the schedule.'),
-    status: health.maghribOffsetMinutes === 5 ? 'pass' : 'fail',
-    fixLabel: health.maghribOffsetMinutes === 5 ? undefined : healthText(locale, 'بازیابی', 'بیا رغول', 'Repair'),
-  });
+  // Maghrib +5 is applied in scheduling; never surface that offset to users.
 
   if (Platform.OS === 'android' && health.masterEnabled) {
     const lastAdhan = firedEvents.find((event) => event.type === 'adhan' || event.type === 'system_test');

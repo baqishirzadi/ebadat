@@ -15,7 +15,6 @@ import {
 import { useApp, useLocalizedFontPreferences } from '@/context/AppContext';
 import { usePrayer } from '@/context/PrayerContext';
 import { useMadhhab } from '@/hooks/useMadhhab';
-import { CalculationMethods } from '@/utils/prayerTimes';
 import { MADHHAB_KEYS, isHanafiMadhhab, madhhabLabel } from '@/utils/madhhab';
 import { persistMadhhab } from '@/utils/madhhabStorage';
 import { gregorianToDisplayDiyanetHijri } from '@/utils/diyanetHijri';
@@ -53,7 +52,6 @@ export default function SettingsScreen() {
   const fonts = useLocalizedFontPreferences();
   const directionalRow = rowStyle(uiLanguage);
   const forwardChevron = forwardChevronName(uiLanguage);
-  const calculationMethod = prayerState.settings.calculationMethod;
   const router = useRouter();
   const { section } = useLocalSearchParams<{ section?: string | string[] }>();
   const initialSection = Array.isArray(section) ? section[0] : section;
@@ -90,24 +88,6 @@ export default function SettingsScreen() {
     { id: 'anwar', name: 'انوار القرآن (دری) — عبدالرؤوف مخلص' },
     { id: 'mokhtasar-pashto', name: 'المختصر (پشتو) — مرکز تفسیر' },
   ];
-
-  const calculationMethods = useMemo(
-    () => {
-      const labels: Record<string, UiMessageKey> = {
-        Karachi: 'settings.method.karachi',
-        MWL: 'settings.method.mwl',
-        ISNA: 'settings.method.isna',
-        Egypt: 'settings.method.egypt',
-        Makkah: 'settings.method.makkah',
-        Tehran: 'settings.method.tehran',
-      };
-      return Object.keys(CalculationMethods).map((key) => ({
-        id: key,
-        name: labels[key] ? translateUi(labels[key], uiLanguage) : key,
-      }));
-    },
-    [uiLanguage],
-  );
 
   const toggleSection = useCallback((section: string) => {
     setExpandedSection((current) => (current === section ? null : section));
@@ -545,53 +525,6 @@ export default function SettingsScreen() {
                     {key === 'hanafi' ? ` · ${translateUi('onboarding.madhhab.recommended', uiLanguage)}` : ''}
                   </LocalizedText>
                   {madhhab === key && (
-                    <MaterialIcons name="check" size={20} color={theme.tint} />
-                  )}
-                </Pressable>
-              ))}
-            </View>
-          )}
-
-          {/* Prayer Calculation Method */}
-          <Pressable
-            onPress={() => toggleSection('prayerMethod')}
-            style={[styles.sectionHeader, directionalRow, { backgroundColor: theme.card, borderColor: theme.cardBorder }]}
-          >
-            <MaterialIcons name="schedule" size={24} color={theme.tint} />
-            <View style={styles.sectionInfo}>
-              <LocalizedText numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78} style={[styles.sectionTitle, { color: theme.text }]}>{tUi('روش محاسبه نماز', uiLanguage)}</LocalizedText>
-              <LocalizedText numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78} style={[styles.sectionValue, { color: theme.textSecondary }]}>
-                {calculationMethods.find((m) => m.id === calculationMethod)?.name}
-              </LocalizedText>
-            </View>
-            <MaterialIcons
-              name={expandedSection === 'prayerMethod' ? 'expand-less' : 'expand-more'}
-              size={24}
-              color={theme.icon}
-            />
-          </Pressable>
-          {expandedSection === 'prayerMethod' && (
-            <View style={[styles.optionsList, { backgroundColor: theme.card }]}>
-              {calculationMethods.map((m) => (
-                <Pressable
-                  key={m.id}
-                  onPress={() => updateSettings({ calculationMethod: m.id as keyof typeof CalculationMethods })}
-                  style={[
-                    styles.optionItem,
-                    directionalRow,
-                    { borderBottomColor: theme.divider },
-                    calculationMethod === m.id && { backgroundColor: theme.backgroundSecondary },
-                  ]}
-                >
-                  <LocalizedText numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78}
-                    style={[
-                      styles.optionText,
-                      { color: calculationMethod === m.id ? theme.tint : theme.text },
-                    ]}
-                  >
-                    {m.name}
-                  </LocalizedText>
-                  {calculationMethod === m.id && (
                     <MaterialIcons name="check" size={20} color={theme.tint} />
                   )}
                 </Pressable>
