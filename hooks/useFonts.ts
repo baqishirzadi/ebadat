@@ -8,6 +8,11 @@ import { Platform } from 'react-native';
 const INDOPAK_IOS = 'AlQuran IndoPak by QuranWBW';
 const INDOPAK_ANDROID = 'IndopakNastaleeqQUL';
 
+/** Nastaliq face with a drawn چ, used only where IndoPak leaves that letter empty. */
+export function getNastaliqFontFamily(): string {
+  return 'NotoNastaliqUrdu';
+}
+
 /** Family name for the fixed 15-line mushaf. */
 export function getHifzFontFamily(_fontKey?: HifzFontFamily): string {
   const face = HifzFonts.indopak;

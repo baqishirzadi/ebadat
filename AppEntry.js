@@ -2,8 +2,8 @@
  * Custom entry point for Expo + react-native-track-player
  * Registers the Naat playback service for lock screen / notification controls
  *
- * Android cold-start: defer TrackPlayer service registration and widget handler
- * until after the first JS frame so the native splash can hand off quickly.
+ * TrackPlayer is registered before the router mounts so a media-notification
+ * cold open can read the active track immediately.
  */
 import '@expo/metro-runtime';
 
@@ -47,35 +47,26 @@ if (Platform.OS === 'android') {
   }
 }
 
+function registerPlaybackService() {
+  try {
+    const TrackPlayer = require('react-native-track-player').default;
+    const { NaatPlaybackService } = require('./services/naatPlaybackService');
+    TrackPlayer.registerPlaybackService(() => NaatPlaybackService);
+    entryMark('TrackPlayer service registered');
+    return true;
+  } catch (error) {
+    console.warn('[Startup] TrackPlayer register failed:', error);
+    return false;
+  }
+}
+
+if (!registerPlaybackService() && Platform.OS === 'android') {
+  setTimeout(registerPlaybackService, 0);
+}
+
 const { App } = require('expo-router/build/qualified-entry');
 const { renderRootComponent } = require('expo-router/build/renderRootComponent');
 entryMark('expo-router entry loaded');
 
 renderRootComponent(App);
 entryMark('renderRootComponent called');
-
-function deferAndroidStartupSideEffects() {
-  entryMark('Deferring TrackPlayer registration');
-  try {
-    const TrackPlayer = require('react-native-track-player').default;
-    const { NaatPlaybackService } = require('./services/naatPlaybackService');
-    TrackPlayer.registerPlaybackService(() => NaatPlaybackService);
-    entryMark('TrackPlayer service registered');
-  } catch (error) {
-    console.warn('[Startup] TrackPlayer register failed:', error);
-  }
-
-}
-
-if (Platform.OS === 'android') {
-  setTimeout(deferAndroidStartupSideEffects, 0);
-} else {
-  // iOS: keep previous eager registration for lock-screen reliability.
-  try {
-    const TrackPlayer = require('react-native-track-player').default;
-    const { NaatPlaybackService } = require('./services/naatPlaybackService');
-    TrackPlayer.registerPlaybackService(() => NaatPlaybackService);
-  } catch (error) {
-    console.warn('[Startup] TrackPlayer register failed:', error);
-  }
-}

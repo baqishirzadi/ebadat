@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Network from 'expo-network';
 import TrackPlayer, { Event, RepeatMode, State as TrackPlayerState, type AddTrack } from 'react-native-track-player';
+import { getJuzNumberForAyah } from '@/data/juzRanges';
 import { getSurah as getSurahName, toArabicNumerals } from '@/data/surahNames';
 import type { AppLanguage } from '@/types/quran';
 import { translateUi } from '@/utils/i18n/catalog';
@@ -226,20 +227,23 @@ export async function getPersistedQuranResumeContext(): Promise<PersistedQuranRe
 
     const parsed = JSON.parse(raw) as Partial<PersistedQuranResumeContext> | null;
     if (!parsed || parsed.mediaType !== 'quran') return null;
-    if (!Number.isFinite(parsed.surah) || !Number.isFinite(parsed.ayah)) return null;
+    const surah = readTrackNumber(parsed.surah);
+    const ayah = readTrackNumber(parsed.ayah);
+    if (surah == null || ayah == null || surah <= 0 || ayah <= 0) return null;
     if (parsed.scopeType !== 'surah' && parsed.scopeType !== 'juz') return null;
 
     const updatedAt = Number(parsed.updatedAt);
     if (!Number.isFinite(updatedAt)) return null;
     if (Date.now() - updatedAt > 12 * 60 * 60 * 1000) return null;
 
+    const juzNumber = readTrackNumber(parsed.juzNumber);
     return {
       mediaType: 'quran',
-      surah: Number(parsed.surah),
-      ayah: Number(parsed.ayah),
+      surah,
+      ayah,
       scopeType: parsed.scopeType,
-      juzNumber: parsed.scopeType === 'juz' && Number.isFinite(parsed.juzNumber)
-        ? Number(parsed.juzNumber)
+      juzNumber: parsed.scopeType === 'juz' && juzNumber != null && juzNumber > 0
+        ? juzNumber
         : null,
       updatedAt,
     };
@@ -296,14 +300,59 @@ function createDefaultSnapshot(reciter: ReciterKey): QuranPlaybackSnapshot {
   };
 }
 
+function readTrackNumber(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return value;
+  }
+  if (typeof value === 'string' && value.trim()) {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return null;
+}
+
+/** Android can round-trip TrackPlayer extras as strings; normalize before using them. */
+function asQuranTrack(track: unknown): QuranTrack | null {
+  if (!track || typeof track !== 'object') return null;
+  const raw = track as Record<string, unknown>;
+  if (raw.mediaType === 'naat') return null;
+  if (raw.mediaType != null && raw.mediaType !== '' && raw.mediaType !== 'quran') return null;
+
+  const surah = readTrackNumber(raw.surah);
+  const ayah = readTrackNumber(raw.ayah);
+  if (surah == null || ayah == null || surah <= 0 || ayah <= 0) return null;
+  if (raw.mediaType !== 'quran' && raw.reciterKey == null && raw.scopeType == null) {
+    return null;
+  }
+
+  const scopeStartAyah = readTrackNumber(raw.scopeStartAyah) ?? 1;
+  const scopeEndAyah = readTrackNumber(raw.scopeEndAyah) ?? ayah;
+  const totalAyahs = readTrackNumber(raw.totalAyahs) ?? Math.max(scopeEndAyah, ayah);
+  const parsedJuz = readTrackNumber(raw.juzNumber);
+  const scopeType: QuranPlaybackScopeType = raw.scopeType === 'juz' ? 'juz' : 'surah';
+  const juzNumber = parsedJuz != null && parsedJuz > 0
+    ? parsedJuz
+    : (scopeType === 'juz' ? getJuzNumberForAyah(surah, ayah) : null);
+  const reciterKey = typeof raw.reciterKey === 'string' && isReciterKey(raw.reciterKey)
+    ? raw.reciterKey
+    : DEFAULT_QURAN_RECITER;
+
+  return {
+    ...(track as QuranTrack),
+    mediaType: 'quran',
+    reciterKey,
+    surah,
+    ayah,
+    scopeType,
+    scopeStartAyah,
+    scopeEndAyah,
+    totalAyahs,
+    juzNumber,
+  };
+}
+
 function isQuranTrack(track: unknown): track is QuranTrack {
-  return Boolean(
-    track &&
-      typeof track === 'object' &&
-      (track as { mediaType?: string }).mediaType === 'quran' &&
-      typeof (track as { surah?: unknown }).surah === 'number' &&
-      typeof (track as { ayah?: unknown }).ayah === 'number'
-  );
+  return asQuranTrack(track) !== null;
 }
 
 class QuranAudioManager {
@@ -365,8 +414,8 @@ class QuranAudioManager {
     if (this.snapshot.isActive) {
       try {
         if (isSharedTrackPlayerReady()) {
-          const activeTrack = await TrackPlayer.getActiveTrack();
-          if (isQuranTrack(activeTrack)) {
+          const activeTrack = asQuranTrack(await TrackPlayer.getActiveTrack());
+          if (activeTrack) {
             await TrackPlayer.reset();
           }
         }
@@ -532,13 +581,13 @@ class QuranAudioManager {
 
     TrackPlayer.addEventListener(Event.PlaybackError, async (event) => {
       if (this.loadingRequestId !== null) return;
-      let activeTrack: unknown = null;
+      let activeTrack: QuranTrack | null = null;
       try {
-        activeTrack = await TrackPlayer.getActiveTrack();
+        activeTrack = asQuranTrack(await TrackPlayer.getActiveTrack());
       } catch {
         return;
       }
-      if (!isQuranTrack(activeTrack)) return;
+      if (!activeTrack) return;
       await this.recoverFromPlaybackError(activeTrack, event?.message);
     });
   }
@@ -623,13 +672,14 @@ class QuranAudioManager {
     if (this.loadingRequestId !== null) return;
 
     try {
-      const activeTrack = activeTrackOverride ?? (await TrackPlayer.getActiveTrack());
-      const nextTrackId = this.getTrackId(activeTrack);
+      const rawTrack = activeTrackOverride ?? (await TrackPlayer.getActiveTrack());
+      const activeTrack = asQuranTrack(rawTrack);
+      const nextTrackId = this.getTrackId(rawTrack);
       const playbackState = await TrackPlayer.getPlaybackState();
       const nextIsPlaying = this.getIsPlayingForTrackPlayerState(playbackState.state);
       const nextStatus = this.getStatusForTrackPlayerState(playbackState.state);
 
-      if (isQuranTrack(activeTrack)) {
+      if (activeTrack) {
         const trackChanged = nextTrackId !== this.lastKnownTrackId;
         this.lastKnownTrackId = nextTrackId;
         if (trackChanged && nextTrackId !== this.lastErrorRetryTrackId) {
@@ -1087,7 +1137,7 @@ class QuranAudioManager {
       if (!started || requestId !== this.playRequestId) return;
       const startPaused = started.paused;
 
-      const tailTrack = [...queue.tracks].reverse().find(isQuranTrack);
+      const tailTrack = [...queue.tracks].reverse().map(asQuranTrack).find((track) => track != null);
       this.queuedTailAyah = tailTrack?.ayah ?? ayah;
       this.queuedScopeEndAyah = queue.scopeEndAyah;
       this.queuedSurah = surah;
@@ -1206,8 +1256,8 @@ class QuranAudioManager {
    */
   async skipFromRemote(delta: 1 | -1): Promise<boolean> {
     if (!isSharedTrackPlayerReady()) return false;
-    const activeTrack = await TrackPlayer.getActiveTrack().catch(() => undefined);
-    if (!isQuranTrack(activeTrack)) return false;
+    const activeTrack = asQuranTrack(await TrackPlayer.getActiveTrack().catch(() => undefined));
+    if (!activeTrack) return false;
 
     if (delta < 0) {
       const progress = await TrackPlayer.getProgress().catch(() => null);
@@ -1226,8 +1276,8 @@ class QuranAudioManager {
     const activeIndex = await TrackPlayer.getActiveTrackIndex().catch(() => undefined);
     const queue = await TrackPlayer.getQueue().catch(() => [] as unknown[]);
     const nextIndex = typeof activeIndex === 'number' ? activeIndex + delta : -1;
-    const queued = nextIndex >= 0 ? queue[nextIndex] : undefined;
-    if (isQuranTrack(queued) && queued.surah === activeTrack.surah && queued.ayah === target) {
+    const queued = nextIndex >= 0 ? asQuranTrack(queue[nextIndex]) : null;
+    if (queued && queued.surah === activeTrack.surah && queued.ayah === target) {
       await TrackPlayer.skip(nextIndex).catch(() => undefined);
       return true;
     }
@@ -1251,8 +1301,8 @@ class QuranAudioManager {
     }
     await this.runQueueOperation(async () => {
       if (stopRequestId !== this.playRequestId) return;
-      const activeTrack = await TrackPlayer.getActiveTrack();
-      if (isQuranTrack(activeTrack)) {
+      const activeTrack = asQuranTrack(await TrackPlayer.getActiveTrack());
+      if (activeTrack) {
         await TrackPlayer.reset();
       }
     }).catch(() => undefined);

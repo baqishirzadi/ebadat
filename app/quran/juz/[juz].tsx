@@ -10,7 +10,7 @@ import { QuranReaderSettingsSheet } from '@/components/quran/QuranReaderSettings
 import { QuranText } from '@/components/quran/QuranText';
 import { Spacing, Typography } from '@/constants/theme';
 import { useApp, useReadingPosition } from '@/context/AppContext';
-import { getJuzRange } from '@/data/juzRanges';
+import { getJuzNumberForAyah, getJuzRange } from '@/data/juzRanges';
 import { getSurah as getSurahName } from '@/data/surahNames';
 import { getQuranFontFamily } from '@/hooks/useFonts';
 import { getPortraitWindowSize } from '@/hooks/usePortraitLock';
@@ -156,6 +156,7 @@ export default function JuzReaderScreen() {
 
   const [currentlyPlaying, setCurrentlyPlaying] = useState<{ surah: number; ayah: number } | null>(null);
   const [showAudioPlayer, setShowAudioPlayer] = useState(false);
+  const [audioSnapshotReady, setAudioSnapshotReady] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [playerHeight, setPlayerHeight] = useState(QURAN_FULL_PLAYER_RESERVED_HEIGHT + insets.bottom);
   const [showDownloadSheet, setShowDownloadSheet] = useState(false);
@@ -437,10 +438,31 @@ export default function JuzReaderScreen() {
 
   const syncFromAudioSnapshot = useCallback(() => {
     const snapshot = audioManager.getPlaybackSnapshot();
+    const snapshotJuz = snapshot.juzNumber
+      ?? (snapshot.surah > 0 && snapshot.ayah > 0
+        ? getJuzNumberForAyah(snapshot.surah, snapshot.ayah)
+        : null);
     const isMatchingJuz =
-      snapshot.isActive && snapshot.scopeType === 'juz' && snapshot.juzNumber === juzNumber;
+      snapshot.isActive
+      && snapshot.surah > 0
+      && snapshot.ayah > 0
+      && (
+        (snapshot.scopeType === 'juz' && snapshotJuz === juzNumber)
+        || (normalizedResumeSource === 'notification' && snapshotJuz === juzNumber)
+      );
 
     if (!isMatchingJuz) {
+      if (!audioSnapshotReady) {
+        if (
+          normalizedResumeSource === 'notification'
+          && resumeSurahNumber
+          && resumeAyahNumber
+        ) {
+          setCurrentlyPlaying({ surah: resumeSurahNumber, ayah: resumeAyahNumber });
+          setShowAudioPlayer(true);
+        }
+        return;
+      }
       setIsPlaying(false);
       setCurrentlyPlaying(null);
       setShowAudioPlayer(false);
@@ -453,7 +475,15 @@ export default function JuzReaderScreen() {
     if (!shouldSuppressNotificationResumeFollow(snapshot.surah, snapshot.ayah) && isTranslationMode) {
       followAyahSoftRef.current(snapshot.surah, snapshot.ayah, false);
     }
-  }, [isTranslationMode, juzNumber, shouldSuppressNotificationResumeFollow]);
+  }, [
+    audioSnapshotReady,
+    isTranslationMode,
+    juzNumber,
+    normalizedResumeSource,
+    resumeAyahNumber,
+    resumeSurahNumber,
+    shouldSuppressNotificationResumeFollow,
+  ]);
 
   const handleScrollToIndexFailed = useCallback(
     (info: { index: number; highestMeasuredFrameIndex: number; averageItemLength: number }) => {
@@ -603,6 +633,7 @@ export default function JuzReaderScreen() {
     });
 
     void audioManager.initialize().then(() => {
+      setAudioSnapshotReady(true);
       syncFromAudioSnapshot();
     });
 
@@ -665,6 +696,9 @@ export default function JuzReaderScreen() {
     setTafsirAnchorAyah(resumeAyahNumber);
 
     if (isTafsirMode) {
+      setTafsirFocusSurah(resumeSurahNumber);
+      setTafsirFocusAyah(resumeAyahNumber);
+      setTafsirAnchorAyah(resumeAyahNumber);
       setTafsirJumpToken(normalizedJumpToken);
       return;
     }

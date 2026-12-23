@@ -25,6 +25,15 @@ export function OnboardingStartupRedirect() {
       return;
     }
 
+    // A media-notification tap must land on the playing Naat or Quran session.
+    if (
+      path.startsWith('notification.click')
+      || path.startsWith('naat')
+      || path.startsWith('quran')
+    ) {
+      return;
+    }
+
     redirectedRef.current = true;
     if (hasCity) {
       getOnboardingResumeRoute()

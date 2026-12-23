@@ -67,6 +67,7 @@ type NaatCatalogContextValue = {
   syncError: string | null;
   syncSource: 'remote' | 'cache' | 'fallback';
   refresh: () => Promise<void>;
+  hydrateFromCache: () => Promise<void>;
   download: (naat: Naat) => Promise<void>;
 };
 
@@ -290,6 +291,47 @@ function getTrackId(track: unknown): string | null {
   return null;
 }
 
+function getTrackMediaType(track: unknown): string | null {
+  if (!track || typeof track !== 'object') return null;
+  const mediaType = (track as { mediaType?: unknown }).mediaType;
+  return typeof mediaType === 'string' && mediaType.trim() ? mediaType : null;
+}
+
+function looksLikeQuranTrack(track: unknown): boolean {
+  if (!track || typeof track !== 'object') return false;
+  const raw = track as { mediaType?: unknown; surah?: unknown; ayah?: unknown };
+  if (raw.mediaType === 'quran') return true;
+  if (raw.mediaType === 'naat') return false;
+  return raw.surah != null && raw.ayah != null;
+}
+
+function placeholderNaatFromTrack(track: unknown): Naat | null {
+  const id = getTrackId(track);
+  if (!id || looksLikeQuranTrack(track)) return null;
+  const raw = (track && typeof track === 'object' ? track : {}) as {
+    title?: unknown;
+    artist?: unknown;
+    url?: unknown;
+    duration?: unknown;
+  };
+  const title = typeof raw.title === 'string' && raw.title.trim() ? raw.title.trim() : 'نعت';
+  const reciter = typeof raw.artist === 'string' ? raw.artist : '';
+  const url = typeof raw.url === 'string' ? raw.url : '';
+  const duration = typeof raw.duration === 'number' && Number.isFinite(raw.duration)
+    ? raw.duration
+    : null;
+  return {
+    id,
+    title_fa: title,
+    title_ps: title,
+    reciter_name: reciter,
+    audio_url: url,
+    duration_seconds: duration,
+    created_at: '',
+    isDownloaded: false,
+  };
+}
+
 function shouldRetryPlaybackStart(error: unknown): boolean {
   const message = getErrorMessage(error);
   return /not initialized|setupPlayer first|active-track-mismatch/i.test(message);
@@ -380,6 +422,27 @@ export function NaatProvider({ children }: { children: React.ReactNode }) {
   const progressIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const downloadProgressTickRef = useRef<Record<string, number>>({});
 
+  const hydrateFromCache = useCallback(async () => {
+    if (naatsRef.current.length > 0) return;
+    try {
+      await ensureNaatDirectory();
+      const [cachedCatalog, localMeta] = await Promise.all([
+        loadMergedCatalog(),
+        loadLocalMeta(),
+      ]);
+      if (naatsRef.current.length > 0) return;
+      const source = cachedCatalog.length > 0 ? cachedCatalog : FALLBACK_NAATS;
+      if (source.length === 0) return;
+      const merged = mergeCatalogWithLocal(source, localMeta);
+      naatsRef.current = merged;
+      setNaats(merged);
+      setSyncSource(cachedCatalog.length > 0 ? 'cache' : 'fallback');
+      setLoading(false);
+    } catch {
+      // The delayed network refresh still fills the catalog on a normal launch.
+    }
+  }, []);
+
   const refresh = useCallback(async (options?: { skipVerify?: boolean }) => {
     setLoading(true);
     setSyncError(null);
@@ -441,6 +504,10 @@ export function NaatProvider({ children }: { children: React.ReactNode }) {
       setLoading(false);
     }
   }, []);
+
+  useEffect(() => {
+    void hydrateFromCache();
+  }, [hydrateFromCache]);
 
   useEffect(() => {
     if (!isAdhanSettled) {
@@ -520,10 +587,19 @@ export function NaatProvider({ children }: { children: React.ReactNode }) {
     return naatsRef.current.find((item) => item.id === trackId) ?? null;
   }, []);
 
+  const resolveNaatFromTrack = useCallback((track: unknown): Naat | null => {
+    const catalogNaat = findNaatByTrack(track);
+    if (catalogNaat) return catalogNaat;
+    if (looksLikeQuranTrack(track)) return null;
+    const mediaType = getTrackMediaType(track);
+    if (mediaType && mediaType !== 'naat') return null;
+    return placeholderNaatFromTrack(track);
+  }, [findNaatByTrack]);
+
   const syncPlayerSnapshot = useCallback(async (activeTrackOverride?: unknown) => {
     try {
       const activeTrack = activeTrackOverride ?? (await TrackPlayer.getActiveTrack());
-      const activeNaat = findNaatByTrack(activeTrack);
+      const activeNaat = resolveNaatFromTrack(activeTrack);
       const playbackState = await TrackPlayer.getPlaybackState();
 
       if (!activeNaat) {
@@ -587,7 +663,7 @@ export function NaatProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // ignore if player is not ready yet
     }
-  }, [findNaatByTrack]);
+  }, [resolveNaatFromTrack]);
 
   const ensurePlayerReady = useCallback(async (reason: string = 'unknown') => {
     try {
@@ -803,6 +879,10 @@ export function NaatProvider({ children }: { children: React.ReactNode }) {
   }, [playerReady, naats, syncPlayerSnapshot]);
 
   useEffect(() => {
+    if (AppState.currentState === 'active') {
+      ensurePlayerReady('provider-mount').catch(() => {});
+    }
+
     const subscription = AppState.addEventListener('change', (status) => {
       if (status === 'active') {
         if (!playerReady) {
@@ -835,7 +915,7 @@ export function NaatProvider({ children }: { children: React.ReactNode }) {
         );
       }
 
-      const nextNaat = findNaatByTrack(event.track);
+      const nextNaat = resolveNaatFromTrack(event.track);
       if (nextNaat && completedNaatIdRef.current !== nextNaat.id) {
         completedNaatIdRef.current = null;
       }
@@ -909,7 +989,7 @@ export function NaatProvider({ children }: { children: React.ReactNode }) {
       playbackErrorSub.remove();
       queueEndedSub.remove();
     };
-  }, [playerReady, findNaatByTrack, maybeAutoDownloadCompletedNaat, syncPlayerSnapshot, language, applyPlaybackRate]);
+  }, [playerReady, findNaatByTrack, resolveNaatFromTrack, maybeAutoDownloadCompletedNaat, syncPlayerSnapshot, language, applyPlaybackRate]);
 
   // Remote notification / lock-screen controls. The actions themselves live in
   // services/naatPlaybackService.ts (same JS runtime on iOS); performing them here
@@ -998,7 +1078,7 @@ export function NaatProvider({ children }: { children: React.ReactNode }) {
         if (Date.now() - lastProgressEventAtRef.current < PROGRESS_EVENT_STALE_MS) return;
         const generationAtStart = progressGenerationRef.current;
         const activeTrack = await TrackPlayer.getActiveTrack();
-        const resolvedNaat = findNaatByTrack(activeTrack) ?? currentNaatRef.current;
+        const resolvedNaat = resolveNaatFromTrack(activeTrack) ?? currentNaatRef.current;
         if (!resolvedNaat) return;
         if (completedNaatIdRef.current === resolvedNaat.id) return;
 
@@ -1074,7 +1154,7 @@ export function NaatProvider({ children }: { children: React.ReactNode }) {
         progressIntervalRef.current = null;
       }
     };
-  }, [playerReady, activeTrackId, findNaatByTrack]);
+  }, [playerReady, activeTrackId, resolveNaatFromTrack]);
 
   const playFromQueue = useCallback(async (
     items: Naat[],
@@ -1533,8 +1613,9 @@ export function NaatProvider({ children }: { children: React.ReactNode }) {
     syncError,
     syncSource,
     refresh,
+    hydrateFromCache,
     download,
-  }), [naats, loading, syncError, syncSource, refresh, download]);
+  }), [naats, loading, syncError, syncSource, refresh, hydrateFromCache, download]);
 
   const playbackValue = useMemo<NaatPlaybackContextValue>(() => ({
     player,

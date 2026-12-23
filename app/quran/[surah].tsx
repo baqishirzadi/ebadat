@@ -483,6 +483,60 @@ export default function QuranReaderScreen() {
     void audioManager.initialize();
   }, []);
 
+  // Notification resume can open hifz or tafsir before the shared player snapshot
+  // is ready. Re-sync until the playing ayah and dock are attached.
+  const notificationResumeLandedRef = useRef(false);
+  useEffect(() => {
+    if (normalizedResumeSource !== 'notification') return;
+    if (notificationResumeLandedRef.current) return;
+    let cancelled = false;
+    let tries = 0;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    const landOnPlayingAyah = () => {
+      if (cancelled) return;
+      const snapshot = audioManager.getPlaybackSnapshot();
+      if (snapshot.isActive && snapshot.surah > 0 && snapshot.ayah > 0) {
+        notificationResumeLandedRef.current = true;
+        syncFromAudioSnapshot();
+        if (hifz16Line) {
+          const page = findHifzPageForAyah(snapshot.surah, snapshot.ayah)
+            ?? requestedHifzPage
+            ?? findHifzPageForAyah(surahNumber, initialAyah);
+          if (page) {
+            setForcedHifz({ page, surah: snapshot.surah, ayah: snapshot.ayah });
+            setHifzVisibleSurah(snapshot.surah);
+            setHifzVisibleAyah(snapshot.ayah);
+            setHifzVisiblePage(page);
+          }
+        } else if (isTafsirMode) {
+          setTafsirVisibleAyah(snapshot.ayah);
+        } else {
+          setTranslationVisibleAyah(snapshot.ayah);
+        }
+        return;
+      }
+      tries += 1;
+      if (tries < 16) {
+        timer = setTimeout(landOnPlayingAyah, 150);
+      }
+    };
+
+    void audioManager.initialize().then(landOnPlayingAyah);
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [
+    hifz16Line,
+    initialAyah,
+    isTafsirMode,
+    normalizedResumeSource,
+    requestedHifzPage,
+    surahNumber,
+    syncFromAudioSnapshot,
+  ]);
+
   useFocusEffect(
     useCallback(() => {
       audioManager.setOnAyahChange((s, a) => {

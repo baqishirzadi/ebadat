@@ -26,6 +26,7 @@
 		HIFZ16BF0000000000000001 /* Hifz16PageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = HIFZ16FR0000000000000001 /* Hifz16PageView.swift */; };
 		HIFZ16BF0000000000000002 /* Hifz16PageManager.m in Sources */ = {isa = PBXBuildFile; fileRef = HIFZ16FR0000000000000002 /* Hifz16PageManager.m */; };
 		SCHRZBF00000000000000001 /* ScheherazadeNew-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = SCHRZFR00000000000000001 /* ScheherazadeNew-Regular.ttf */; };
+		NTLNQBF00000000000000001 /* NotoNastaliqUrdu-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = NTLNQFR00000000000000001 /* NotoNastaliqUrdu-Regular.ttf */; };
 		W1D2G3E4XT001 /* EbadatPrayerWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = W1D2G3E4XFR001 /* EbadatPrayerWidget.swift */; };
 		W1D2G3E4XT002 /* PrayerTimesWidgetProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = W1D2G3E4XFR002 /* PrayerTimesWidgetProvider.swift */; };
 		W1D2G3E4XT003 /* PrayerTimesWidgetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = W1D2G3E4XFR003 /* PrayerTimesWidgetView.swift */; };
@@ -89,6 +90,7 @@
 		HIFZ16FR0000000000000001 /* Hifz16PageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Hifz16PageView.swift; path = abadt/Hifz16PageView.swift; sourceTree = "<group>"; };
 		HIFZ16FR0000000000000002 /* Hifz16PageManager.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; name = Hifz16PageManager.m; path = abadt/Hifz16PageManager.m; sourceTree = "<group>"; };
 		SCHRZFR00000000000000001 /* ScheherazadeNew-Regular.ttf */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = undefined; includeInIndex = 0; lastKnownFileType = unknown; name = "ScheherazadeNew-Regular.ttf"; path = "../assets/fonts/ScheherazadeNew-Regular.ttf"; sourceTree = "<group>"; };
+		NTLNQFR00000000000000001 /* NotoNastaliqUrdu-Regular.ttf */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = undefined; includeInIndex = 0; lastKnownFileType = unknown; name = "NotoNastaliqUrdu-Regular.ttf"; path = "../assets/fonts/NotoNastaliqUrdu-Regular.ttf"; sourceTree = "<group>"; };
 		W1D2G3E4XFR001 /* EbadatPrayerWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EbadatPrayerWidget.swift; sourceTree = "<group>"; };
 		W1D2G3E4XFR002 /* PrayerTimesWidgetProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrayerTimesWidgetProvider.swift; sourceTree = "<group>"; };
 		W1D2G3E4XFR003 /* PrayerTimesWidgetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrayerTimesWidgetView.swift; sourceTree = "<group>"; };
@@ -175,6 +177,7 @@
 				C7AAF416978A422FB6AE300F /* Vazirmatn-Regular.ttf */,
 				A49739E0C47249188274C1F8 /* Vazirmatn-Bold.ttf */,
 				SCHRZFR00000000000000001 /* ScheherazadeNew-Regular.ttf */,
+				NTLNQFR00000000000000001 /* NotoNastaliqUrdu-Regular.ttf */,
 			);
 			name = Resources;
 			path = "";
@@ -362,6 +365,7 @@
 				C79F30A048B943ECB519CB63 /* Vazirmatn-Regular.ttf in Resources */,
 				E6DCE0B9CA9B468389137939 /* Vazirmatn-Bold.ttf in Resources */,
 				SCHRZBF00000000000000001 /* ScheherazadeNew-Regular.ttf in Resources */,
+				NTLNQBF00000000000000001 /* NotoNastaliqUrdu-Regular.ttf in Resources */,
 				67110609A39B4AA5B5632CDB /* barakatullah_salim_18sec.mp3 in Resources */,
 				A1B2C3D4E5F60718293A4B5C /* barakatullah_salim_18sec.caf in Resources */,
 				BDEA7F426C230A2FCEAEC264 /* PrivacyInfo.xcprivacy in Resources */,

@@ -34,7 +34,8 @@ import Svg, { Circle, Ellipse, G, Path, Rect } from 'react-native-svg';
 import { BorderRadius, Spacing, type HifzFontFamily } from '@/constants/theme';
 import { useApp, useAppLanguage, useBookmarks, useLocalizedFontPreferences, useReadingPosition } from '@/context/AppContext';
 import { getSurah, SURAH_NAMES } from '@/data/surahNames';
-import { getArabicBoldFontFamily, getArabicFontFamily, getDariFontFamily, getHifzFontFamily, getPashtoBoldFontFamily, getPashtoFontFamily, getUthmaniFont } from '@/hooks/useFonts';
+import { getArabicBoldFontFamily, getArabicFontFamily, getDariFontFamily, getHifzFontFamily, getNastaliqFontFamily, getPashtoBoldFontFamily, getPashtoFontFamily, getUthmaniFont } from '@/hooks/useFonts';
+import { useFonts } from 'expo-font';
 import { getPortraitWindowSize } from '@/hooks/usePortraitLock';
 import { useQuranReaderSettings } from '@/hooks/useQuranReaderSettings';
 import type { AppLanguage } from '@/types/quran';
@@ -2695,11 +2696,25 @@ const HifzKhatmPage = memo(function HifzKhatmPage({
 const CREDITS_NAMES_AR = [
   'سید عبدالإله شیرزادی',
   'سید صفی‌الله شیرزادی',
+  'سید محمد شیرزادی',
   'سید عبدالباقی شیرزادی',
   'سید عبدالله شیرزادی',
   'مولوی سیدآصف چشتی',
   'انجینر سیدمجیب الرحمن شیرزادی',
+  'دین محمد مبتکر',
+  'الیاس هوتک',
+  'اکمل هوتک',
+  'همزه هوتک',
+  'الماس هوتک',
+  'احمد ضیاء هوتک',
+  'محمد همزه اتل',
 ] as const;
+
+const CREDITS_NAME_ROWS = CREDITS_NAMES_AR.reduce<string[][]>((rows, name, index) => {
+  if (index % 2 === 0) rows.push([name]);
+  else rows[rows.length - 1].push(name);
+  return rows;
+}, []);
 
 type CreditsCopy = {
   title: string;
@@ -2755,6 +2770,9 @@ const HifzCreditsPage = memo(function HifzCreditsPage({
 }) {
   const language = useAppLanguage();
   const { family: mushafFamily } = useHifzMushafFont();
+  const [nastaliqLoaded] = useFonts({
+    NotoNastaliqUrdu: require('../../assets/fonts/NotoNastaliqUrdu-Regular.ttf'),
+  });
   const copy = CREDITS_BY_LANGUAGE[language] ?? CREDITS_BY_LANGUAGE.dari;
   const latin = isLatinLanguage(language);
   // Persian/Pashto prose uses the standard UI face (Vazirmatn). Names stay mushaf.
@@ -2771,8 +2789,8 @@ const HifzCreditsPage = memo(function HifzCreditsPage({
   const bodyLine = Math.round(bodySize * (latin ? 1.45 : 1.75));
   const titleSize = Math.round(bodySize * 1.35);
   const titleLine = Math.round(titleSize * (latin ? 1.35 : 1.7));
-  const nameSize = Math.round(bodySize * 1.05);
-  const nameLine = Math.round(nameSize * (latin ? 1.4 : 2.05));
+  const nameSize = Math.round(bodySize * 0.98);
+  const nameLine = Math.round(nameSize * (latin ? 1.35 : 2.15));
   const inkPad = Platform.OS === 'android' ? { includeFontPadding: false as const } : null;
   const [frameSize, setFrameSize] = useState({ width: Math.floor(pageWidth), height: 0 });
 
@@ -2840,24 +2858,57 @@ const HifzCreditsPage = memo(function HifzCreditsPage({
             {copy.intro}
           </Text>
           <View style={styles.creditsNames}>
-            {CREDITS_NAMES_AR.map((name) => {
-              // Indopak's چ glyph is empty; use Dari (Vazirmatn) only for this name.
-              const usesDariFace = name.includes('چشتی');
-              return (
-                <Text
-                  key={name}
-                  style={[
-                    styles.creditsName,
-                    nameStyle,
-                    usesDariFace ? { fontFamily: getDariFontFamily() } : null,
-                    { fontSize: nameSize, lineHeight: nameLine },
-                    inkPad,
-                  ]}
-                >
-                  {name}
-                </Text>
-              );
-            })}
+            {CREDITS_NAME_ROWS.map((row) => (
+              <View key={row.join('|')} style={styles.creditsNameRow}>
+                {row.map((name) => {
+                  // Indopak's چ glyph is empty; Noto Nastaliq draws that letter.
+                  const usesNastaliq = name.includes('چشتی');
+                  // These two names are longer than a half-width chip at the shared size.
+                  const compactName = usesNastaliq || name.includes('مجیب');
+                  // Nastaliq draws larger than the mushaf face at the same point size.
+                  const chipNameSize = usesNastaliq
+                    ? Math.max(10, Math.round(nameSize * 0.68))
+                    : compactName
+                      ? Math.max(10, Math.round(nameSize * 0.84))
+                      : nameSize;
+                  // Noto Nastaliq's yeh and cheh descend well below the baseline.
+                  // A tight line box, Android font padding off, and auto-fit all clip that ink.
+                  const chipNameLine = usesNastaliq
+                    ? Math.round(chipNameSize * 2.55)
+                    : Math.round(chipNameSize * (latin ? 1.35 : 1.7));
+                  return (
+                    <View
+                      key={name}
+                      style={[
+                        styles.creditsChip,
+                        usesNastaliq ? styles.creditsChipNastaliq : null,
+                        { borderColor: ink },
+                      ]}
+                    >
+                      <Text
+                        numberOfLines={1}
+                        adjustsFontSizeToFit={!usesNastaliq}
+                        minimumFontScale={0.72}
+                        style={[
+                          styles.creditsName,
+                          nameStyle,
+                          usesNastaliq && nastaliqLoaded ? { fontFamily: getNastaliqFontFamily() } : null,
+                          { fontSize: chipNameSize, lineHeight: chipNameLine },
+                          usesNastaliq
+                            ? [
+                                styles.creditsNameNastaliq,
+                                Platform.OS === 'android' ? { includeFontPadding: true as const } : null,
+                              ]
+                            : inkPad,
+                        ]}
+                      >
+                        {name}
+                      </Text>
+                    </View>
+                  );
+                })}
+              </View>
+            ))}
           </View>
           <Text
             style={[
@@ -4734,12 +4785,36 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   creditsNames: {
-    gap: 4,
-    marginTop: 6,
-    marginBottom: 6,
+    gap: 6,
+    marginTop: 4,
+    marginBottom: 4,
+  },
+  creditsNameRow: {
+    flexDirection: 'row-reverse',
+    alignItems: 'stretch',
+    gap: 6,
+  },
+  creditsChip: {
+    flex: 1,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 14,
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 36,
+  },
+  creditsChipNastaliq: {
+    paddingTop: 2,
+    paddingBottom: 6,
+    overflow: 'visible',
   },
   creditsName: {
     paddingVertical: 0,
+    width: '100%',
+  },
+  creditsNameNastaliq: {
+    paddingBottom: 2,
   },
   creditsClosing: {
     marginTop: 2,

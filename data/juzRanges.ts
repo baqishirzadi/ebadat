@@ -46,3 +46,23 @@ export const JUZ_RANGES: JuzRange[] = [
 export function getJuzRange(juzNumber: number): JuzRange | undefined {
   return JUZ_RANGES.find((item) => item.juzNumber === juzNumber);
 }
+
+export function getJuzNumberForAyah(surah: number, ayah: number): number | null {
+  if (!Number.isFinite(surah) || !Number.isFinite(ayah) || surah <= 0 || ayah <= 0) {
+    return null;
+  }
+
+  for (const range of JUZ_RANGES) {
+    const afterStart =
+      surah > range.startSurah
+      || (surah === range.startSurah && ayah >= range.startAyah);
+    const beforeEnd =
+      surah < range.endSurah
+      || (surah === range.endSurah && ayah <= range.endAyah);
+    if (afterStart && beforeEnd) {
+      return range.juzNumber;
+    }
+  }
+
+  return null;
+}

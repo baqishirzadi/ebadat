@@ -286,6 +286,7 @@ export default function NaatScreen() {
         <SectionList
           testID="naat-screen-list"
           sections={sections}
+          extraData={`${player.current?.id ?? ''}:${player.isPlaying ? '1' : '0'}`}
           keyExtractor={(item) => item.id}
           stickySectionHeadersEnabled={false}
           showsVerticalScrollIndicator={false}

@@ -34,12 +34,13 @@ export default function NaatNowPlayingScreen() {
   const language = state.preferences.appLanguage;
   const isPashto = language === 'pashto';
   const gradient = NAAT_GRADIENT[themeMode] ?? NAAT_GRADIENT.light;
-  const { naats, download } = useNaatCatalog();
+  const { naats, download, hydrateFromCache } = useNaatCatalog();
   const {
     player,
     session,
     playbackRate,
     setPlaybackRate,
+    ensurePlayerReady,
     playFromQueue,
     togglePlayPause,
     skipNext,
@@ -47,7 +48,22 @@ export default function NaatNowPlayingScreen() {
     seek,
   } = useNaatPlayer();
   const [queueVisible, setQueueVisible] = useState(false);
+  const [sessionRestoreDone, setSessionRestoreDone] = useState(Boolean(player.current));
   const hadTrackRef = useRef(Boolean(player.current));
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      await hydrateFromCache().catch(() => {});
+      await ensurePlayerReady('now-playing-resume').catch(() => {});
+      if (!cancelled) {
+        setSessionRestoreDone(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [ensurePlayerReady, hydrateFromCache]);
 
   const close = useCallback(() => {
     if (router.canGoBack?.()) {
@@ -62,14 +78,15 @@ export default function NaatNowPlayingScreen() {
       hadTrackRef.current = true;
       return;
     }
-    // Wait briefly for NaatContext to sync after a cold notification open.
+    if (!sessionRestoreDone) return;
+    // Keep the screen up until the native session has been restored.
     const timer = setTimeout(() => {
       if (!player.current) {
         close();
       }
-    }, hadTrackRef.current ? 0 : 1200);
+    }, hadTrackRef.current ? 0 : 1800);
     return () => clearTimeout(timer);
-  }, [player.current, close]);
+  }, [player.current, close, sessionRestoreDone]);
 
   const queueItems = useMemo(
     () => filterQueueItems(session.queueIds, naats),
